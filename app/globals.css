@@ -1,0 +1,214 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 54% 8%; /* HSL for Hex #070B1E - very dark navy */
+    --foreground: 43 74% 95%; /* Creamy white */
+
+    --card: 220 54% 6%;
+    --card-foreground: 43 74% 95%;
+
+    --popover: 220 54% 6%;
+    --popover-foreground: 43 74% 95%;
+
+    --primary: 43 74% 53%; /* Hex #D4AF37 - Warm Gold */
+    --primary-foreground: 220 54% 8%;
+
+    --secondary: 220 30% 15%;
+    --secondary-foreground: 43 74% 95%;
+
+    --muted: 220 30% 12%;
+    --muted-foreground: 43 20% 75%;
+
+    --accent: 43 74% 53%;
+    --accent-foreground: 220 54% 8%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 43 30% 25%; /* Subtle Gold-brown border */
+    --input: 220 30% 12%;
+    --ring: 43 74% 53%;
+
+    --radius: 0.5rem;
+  }
+
+  .admin-theme {
+    --background: 40 33% 98%; /* Warm off-white / ivory #FAF9F5 */
+    --foreground: 220 40% 12%; /* Deep navy / charcoal #121826 */
+
+    --card: 0 0% 100%; /* Pure white */
+    --card-foreground: 220 40% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 40% 12%;
+
+    --primary: 40 83% 32%; /* Refined saffron gold accent (contrast compliant on warm off-white) */
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 40 10% 93%;
+    --secondary-foreground: 220 40% 12%;
+
+    --muted: 40 10% 93%;
+    --muted-foreground: 215 16% 47%; /* Slate neutral gray */
+
+    --accent: 40 83% 32%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 43 30% 88%; /* Soft champagne / light gold */
+    --input: 40 10% 93%;
+    --ring: 40 83% 32%;
+  }
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    width: 100%;
+  }
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased selection:bg-primary selection:text-primary-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  
+  /* Focus outlines for accessibility */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-background;
+  }
+}
+
+@layer utilities {
+  /* Luxury gold text gradient representing premium Indian hospitality */
+  .text-gold-gradient {
+    @apply bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] bg-clip-text text-transparent;
+  }
+  
+  /* Luxury gold background gradient */
+  .bg-gold-gradient {
+    @apply bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728];
+  }
+  
+  /* Glassmorphic Panel styled subtly */
+  .glass-panel {
+    @apply bg-[#0A1128]/70 backdrop-blur-md border border-primary/20;
+  }
+  
+  /* Gold border glow on hover */
+  .gold-border-glow {
+    @apply transition-shadow duration-300;
+  }
+  .gold-border-glow:hover {
+    box-shadow: 0 0 12px rgba(212, 175, 55, 0.25);
+  }
+}
+
+/* Custom Scrollbar for unified dark/gold palette */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #050B1E;
+}
+::-webkit-scrollbar-thumb {
+  background: #D4AF37;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B38728;
+}
+
+/* Light Mode scrollbars for Admin panel */
+.admin-theme ::-webkit-scrollbar-track {
+  background: #FAF9F5;
+}
+.admin-theme ::-webkit-scrollbar-thumb {
+  background: #EBE4D5;
+  border-radius: 4px;
+}
+.admin-theme ::-webkit-scrollbar-thumb:hover {
+  background: #9E690A;
+}
+
+/* KDS: one-shot pulse for new order alert */
+@keyframes pulse-once {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5); }
+  50% { box-shadow: 0 0 20px 6px rgba(245, 158, 11, 0.3); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+.animate-pulse-once {
+  animation: pulse-once 1.5s ease-out 1;
+}
+
+/* Slide-in and slide-up animations for cart drawer */
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes slide-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-slide-up {
+  animation: slide-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Respect user prefers-reduced-motion configuration */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+/* Card Shimmer Glow & Spotlight animations */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.shimmer-sweep {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(212, 175, 55, 0.05) 20%,
+    rgba(212, 175, 55, 0.1) 60%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-100%);
+  animation: shimmer 3.5s infinite;
+}

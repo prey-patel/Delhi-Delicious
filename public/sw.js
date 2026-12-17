@@ -1,0 +1,150 @@
+const CACHE_NAME = 'namaste-cache-v1';
+const ASSETS_TO_CACHE = [
+  '/icon-192.png',
+  '/icon-512.png',
+  '/favicon.ico',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => {
+      return cache.addAll(ASSETS_TO_CACHE);
+    }).then(() => {
+      return self.skipWaiting();
+    })
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((cacheNames) => {
+      return Promise.all(
+        cacheNames.map((cache) => {
+          if (cache !== CACHE_NAME) {
+            return caches.delete(cache);
+          }
+        })
+      );
+    }).then(() => {
+      return self.clients.claim();
+    })
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+
+  if (request.method !== 'GET' || url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Bypass service worker for navigation/document requests to allow next-intl redirects to work natively
+  if (request.mode === 'navigate' || request.destination === 'document') {
+    return;
+  }
+
+  // Bypass service worker for Next.js router updates, RSC payloads, and prefetch requests
+  if (
+    request.headers.get('RSC') || 
+    request.headers.get('Next-Router-State-Tree') || 
+    request.headers.get('Next-Router-Prefetch') ||
+    url.searchParams.has('_rsc')
+  ) {
+    return;
+  }
+
+  // Network-only for admin panel and API endpoints — never cache authenticated data
+  if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/api') || url.pathname.includes('supabase')) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
+  // Stale-while-revalidate for static files (css, js, images, fonts)
+  event.respondWith(
+    caches.match(request).then((cachedResponse) => {
+      const fetchPromise = fetch(request).then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          const responseCopy = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(request, responseCopy);
+          });
+        }
+        return networkResponse;
+      });
+
+      // If we have a cached copy, return it and let the network update run in the background
+      if (cachedResponse) {
+        fetchPromise.catch(() => {
+          // Suppress background fetch errors to prevent console noise
+        });
+        return cachedResponse;
+      }
+
+      // If there is no cache copy, return the network fetch directly (propagating failure if offline)
+      return fetchPromise;
+    })
+  );
+});
+
+// PWA WEB PUSH EVENTS (Phase 13C)
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+
+  try {
+    const payload = event.data.json();
+    const { title, body, data } = payload;
+
+    const options = {
+      body: body || '',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      vibrate: [500, 200, 500, 200, 500],
+      data: data || {},
+      actions: [
+        { action: 'open', title: 'Open Panel' }
+      ]
+    };
+
+    event.waitUntil(
+      self.registration.showNotification(title || 'Namaste Alert', options)
+    );
+  } catch (err) {
+    console.error('Failed to process push payload:', err);
+    event.waitUntil(
+      self.registration.showNotification('Namaste Indian Restaurant', {
+        body: event.data.text(),
+        icon: '/icon-192.png',
+        badge: '/icon-192.png'
+      })
+    );
+  }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+
+  const clickPath = event.notification.data?.clickPath || '/admin/orders';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      // Find matching client if already open
+      for (const client of clientList) {
+        if (client.url.includes(self.location.origin)) {
+          if ('focus' in client) {
+            client.focus();
+          }
+          if ('navigate' in client) {
+            client.navigate(clickPath);
+          }
+          return;
+        }
+      }
+      // Otherwise open a new window
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(clickPath);
+      }
+    })
+  );
+});
+
