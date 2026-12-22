@@ -16,7 +16,7 @@ export default function PremiumCard({
 
   return (
     <div
-      className={`relative rounded-xl border border-border bg-card p-6 overflow-hidden transition-all duration-300 ${
+      className={`dd-card relative rounded-xl border border-border bg-card p-6 overflow-hidden transition-all duration-300 ${
         hoverable ? 'hover:border-primary/50 hover:-translate-y-1 gold-border-glow' : ''
       } ${className}`}
     >

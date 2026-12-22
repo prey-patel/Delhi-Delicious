@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import "server-only";
 
 export interface SendEmailPayload {
@@ -24,7 +25,7 @@ export interface SendEmailResult {
 export async function sendEmailViaBrevo(payload: SendEmailPayload): Promise<SendEmailResult> {
   const apiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
-  const senderName = process.env.BREVO_SENDER_NAME || "Namaste Indian Restaurant";
+  const senderName = process.env.BREVO_SENDER_NAME || restaurant.name;
 
   if (!apiKey) {
     return {

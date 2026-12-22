@@ -1,5 +1,7 @@
 'use client';
 
+import {useLocale} from 'next-intl';
+import {QuietState} from '../service-art';
 import React, { useState, useEffect, useTransition } from 'react';
 import Image from 'next/image';
 import QRCode from 'qrcode';
@@ -81,9 +83,15 @@ export default function TablesManagement({
   initialOrders,
   siteUrl
 }: Props) {
+  const pl=useLocale()==='pl';
+  const [room,setRoom]=useState('all');
   const [tables, setTables] = useState<TableRecord[]>(initialTables);
   const [sessions, setSessions] = useState<SessionRecord[]>(initialSessions);
   const [orders, setOrders] = useState<OrderSummaryRecord[]>(initialOrders);
+  const roomTables=tables.filter(t=>{
+    const busy=sessions.some(s=>s.table_id===t.id);
+    return room==='all'||(room==='occupied'?busy:room==='active'?t.is_active:t.is_active&&!busy);
+  });
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
 
@@ -264,7 +272,7 @@ export default function TablesManagement({
       <div className="bg-white text-[#070B1E] min-h-screen p-8 flex flex-col items-center justify-center space-y-8 animate-fade-in print:p-0">
         <div className="border-4 border-[#070B1E] p-8 max-w-sm w-full text-center space-y-6 rounded-xl flex flex-col items-center">
           <span className="text-3xl font-serif font-black tracking-widest text-[#070B1E] uppercase">
-            NAMASTE
+            DELHI DELICIOUS
           </span>
           <span className="text-[10px] tracking-[0.2em] text-[#070B1E] font-bold uppercase -mt-4">
             Indian Restaurant
@@ -319,7 +327,7 @@ export default function TablesManagement({
             <div key={t.id} className="border-4 border-[#070B1E] p-6 text-center space-y-4 rounded-xl flex flex-col items-center justify-between page-break-inside-avoid">
               <div className="space-y-1 text-center">
                 <span className="text-2xl font-serif font-black tracking-widest text-[#070B1E] uppercase block">
-                  NAMASTE
+                  DELHI DELICIOUS
                 </span>
                 <span className="text-[9px] tracking-[0.2em] text-[#070B1E] font-bold uppercase -mt-2 block">
                   Indian Restaurant
@@ -369,36 +377,17 @@ export default function TablesManagement({
   return (
     <div className="space-y-6">
       
-      {/* Metrics Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          label="Total Tables"
-          value={tables.length}
-          icon={Layers}
-          color="slate"
-        />
-        <StatCard
-          label="Active Tables"
-          value={tables.filter(t => t.is_active).length}
-          icon={Power}
-          color="emerald"
-        />
-        <StatCard
-          label="Occupied Sessions"
-          value={sessions.length}
-          icon={Users}
-          color="amber"
-        />
-        <StatCard
-          label="Active Dine-in Orders"
-          value={orders.length}
-          icon={ChefHat}
-          color="purple"
-        />
-      </div>
 
+      <div className="folio room-desk">
+      <aside><nav className="folio-index">
+        <button aria-pressed={room==='all'} onClick={()=>setRoom('all')}>{pl?'Wszystkie stoliki':'All tables'}<strong>{tables.length}</strong></button>
+        <button aria-pressed={room==='active'} onClick={()=>setRoom('active')}>{pl?'Aktywne':'Active'}<strong>{tables.filter(t=>t.is_active).length}</strong></button>
+        <button aria-pressed={room==='occupied'} onClick={()=>setRoom('occupied')}>{pl?'Zajęte':'Occupied'}<strong>{sessions.length}</strong></button>
+        <button aria-pressed={room==='free'} onClick={()=>setRoom('free')}>{pl?'Wolne':'Available'}<strong>{tables.filter(t=>t.is_active&&!sessions.some(s=>s.table_id===t.id)).length}</strong></button>
+      </nav><div className="dispatch-time"><ChefHat size={17}/>{pl?'Zamówienia na miejscu':'Dine-in orders'}<b>{orders.length}</b></div></aside>
+      <section>
       {/* Action Buttons */}
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-3 mb-5">
         <Button
           onClick={() => {
             setError(null);
@@ -422,9 +411,10 @@ export default function TablesManagement({
         )}
       </div>
 
-      {/* Grid of Tables */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-        {tables.map((t) => {
+{!roomTables.length?<QuietState scene="bookings" title={pl?'Brak stolików':'No tables in this view'}/>:(
+
+      <div className="folio-cards">
+        {roomTables.map((t) => {
           const activeSession = sessions.find(s => s.table_id === t.id);
           const tableOrders = orders.filter(o => o.table_id === t.id);
           const ordersSubtotal = tableOrders.reduce((sum, o) => sum + Number(o.total_amount), 0);
@@ -536,6 +526,8 @@ export default function TablesManagement({
         })}
       </div>
 
+)}
+      </section></div>
       {/* Add Table Dialog */}
       {addDialogOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">

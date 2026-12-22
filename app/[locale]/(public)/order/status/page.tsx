@@ -19,7 +19,7 @@ import OrderReviewForm from '@/components/public/order/order-review-form';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Track Order Request | Namaste Indian Restaurant',
+  title: 'Track Order Request | Delhi Delicious',
   robots: {
     index: false,
     follow: false,

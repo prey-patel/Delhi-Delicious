@@ -1,5 +1,6 @@
 'use server';
 
+import { sendOrderReadyForPickupCustomerEmail } from '@/lib/email/send-order-emails';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { validateKdsAccess } from '@/lib/auth/guards';
@@ -119,6 +120,9 @@ export async function kdsMarkReadyAction(orderId: string) {
       return { success: false, error: 'Failed to update order status.' };
     }
 
+    if (order.order_type === 'takeaway') {
+      await sendOrderReadyForPickupCustomerEmail(orderId);
+    }
     revalidatePath('/admin/kds', 'layout');
     revalidatePath('/admin/orders', 'layout');
     revalidatePath('/admin/delivery', 'layout');

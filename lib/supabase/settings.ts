@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import "server-only";
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
@@ -50,20 +51,20 @@ export type MaintenanceModeSetting = {
  */
 async function fetchPublicSystemSettings(): Promise<PublicSettings> {
   const defaults: PublicSettings = {
-    restaurant_address: 'Warszawska 1/3',
-    restaurant_full_address: 'Warszawska 1/3, 06-400 Ciechanów, Poland',
-    restaurant_phone: '511984331',
+    restaurant_address: restaurant.street,
+    restaurant_full_address: restaurant.address,
+    restaurant_phone: restaurant.phone,
     opening_status: { is_open: true, message: null },
-    public_messages: { alert_banner: null, welcome_message: 'Welcome to Namaste Indian Restaurant!' },
+    public_messages: { alert_banner: null, welcome_message: 'Welcome to Delhi Delicious!' },
     public_service_hours: { dine_in: '12:00 - 22:00', delivery: '12:00 - 21:30' },
     coordinates: { status: 'unverified', latitude: null, longitude: null },
-    restaurant_name: 'namaste-indian-restaurant',
-    public_display_name: 'Namaste Indian Restaurant',
+    restaurant_name: restaurant.name,
+    public_display_name: restaurant.name,
     restaurant_email: 'preyapatel247@gmail.com',
     google_maps_link: '',
-    short_description: 'Authentic Indian restaurant in Ciechanów',
-    restaurant_city: 'Ciechanów',
-    restaurant_postal_code: '06-400',
+    short_description: 'Authentic Indian restaurant in Ząbki',
+    restaurant_city: restaurant.city,
+    restaurant_postal_code: restaurant.postalCode,
     restaurant_country: 'Poland',
     reservation_max_guests: 8,
     reservation_min_lead_time_hours: 2,
@@ -76,7 +77,7 @@ async function fetchPublicSystemSettings(): Promise<PublicSettings> {
       headline_en: 'Scheduled Maintenance',
       message_pl: 'Nasza strona internetowa przechodzi obecnie zaplanowaną przerwę techniczną. Wkrótce wrócimy! W sprawach pilnych prosimy o kontakt telefoniczny.',
       message_en: 'Our website is temporarily undergoing scheduled maintenance. We will be back online shortly! For immediate phone orders or inquiries, please call us.',
-      phone: '511984331',
+      phone: restaurant.phone,
       estimated_return: ''
     }
   };

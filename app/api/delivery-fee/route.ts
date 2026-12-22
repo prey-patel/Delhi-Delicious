@@ -194,7 +194,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<DeliveryFeeRe
 
     const action = normaliseAction((matchingRule.rule_action as string) || 'allow');
     // Only charge a fee for 'allow' action
-    const fee = action === 'block' ? 0 : Number(matchingRule.fee_amount);
+    const fee = action === 'allow' ? Number(matchingRule.fee_amount) : 0;
 
     return NextResponse.json({
       success: true,

@@ -5,7 +5,7 @@ import KdsBoard from '@/components/admin/kds/kds-board';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Kitchen Display System — Namaste Admin',
+  title: 'Kitchen Display System — Delhi Delicious Admin',
   robots: { index: false, follow: false },
 };
 

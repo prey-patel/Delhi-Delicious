@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useCallback, useRef, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import {ArrowLeft, CircleCheck, Bell, ChevronDown} from 'lucide-react';
+import {useLocale, useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import KdsOrderCard, { type KdsOrder } from './kds-order-card';
 import { kdsStartPreparingAction, kdsMarkReadyAction } from '@/app/admin/kds/actions';
@@ -35,6 +37,8 @@ const POLL_INTERVAL = 30000; // 30 seconds fallback
 export default function KdsBoard({ initialOrders, userRole }: Props) {
   const router = useRouter();
   const t = useTranslations('kds');
+  const pl=useLocale()==='pl';
+  const [lane,setLane]=useState<'all'|'new'|'preparing'>('all');
   const [isPending, startTransition] = useTransition();
 
   const [orders, setOrders] = useState<KdsOrder[]>(initialOrders);
@@ -47,7 +51,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     unlockAudio
   } = useKdsAlerts(orders);
 
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [newOrderIds, setNewOrderIds] = useState<Set<string>>(new Set());
   const [unseenOrderIds, setUnseenOrderIds] = useState<Set<string>>(new Set());
@@ -58,20 +62,21 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   // Load preferences from localStorage
   useEffect(() => {
     setLastUpdated(new Date());
-    const storedTheme = localStorage.getItem('kds_theme') as 'dark' | 'light';
+    const storedTheme = localStorage.getItem('kds_display_v2') as 'dark' | 'light';
     if (storedTheme) {
       setTheme(storedTheme);
     }
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setTheme(prev => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('kds_theme', next);
-      window.dispatchEvent(new CustomEvent('kds-theme-change', { detail: next }));
-      return next;
-    });
-  }, []);
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    localStorage.setItem('kds_display_v2', next);
+    window.dispatchEvent(new CustomEvent('kds-theme-change', { detail: next }));
+  };
+  const themeLabel = theme === 'dark'
+    ? (pl ? 'Tryb jasny' : 'Light mode')
+    : (pl ? 'Tryb ciemny' : 'Dark mode');
 
   // Toggle fullscreen
   const toggleFullscreen = useCallback(() => {
@@ -240,6 +245,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   // Categorize orders into columns
   const newOrders = orders.filter(o => o.status === 'approved');
   const preparingOrders = orders.filter(o => o.status === 'preparing');
+  const tickets=lane==='all'?[...newOrders,...preparingOrders]:lane==='new'?newOrders:preparingOrders;
 
   const formatTime = (d: Date) =>
     d.toLocaleTimeString('en-GB', {
@@ -252,42 +258,24 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
 
   return (
     <div 
-      onClick={unlockAudio}
-      className={`notranslate ${
+      onClick={unlockAudio} data-night={theme==='dark'}
+      className={`cookboard notranslate ${
         isFullscreen 
           ? `fixed inset-0 z-50 overflow-auto p-6 transition-colors duration-300 ${
-              theme === 'light' ? 'admin-theme bg-background text-foreground' : 'bg-[#070B1E] text-white'
+              theme === 'light' ? 'admin-theme bg-background text-foreground' : 'bg-[#231711] text-white'
             }`
           : ''
       }`}
       translate="no"
     >
-      {/* KDS Header Bar */}
-      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-        isFullscreen ? 'mb-6' : 'mb-6'
-      }`}>
-        <div className="flex items-center gap-3">
-          <ChefHat className="w-7 h-7 text-primary" />
-          <h1 className="text-2xl sm:text-3xl font-serif font-bold text-primary tracking-wide">
-            {t('title')}
-          </h1>
+      <header className="folio-title kitchen-heading">
+        <div><Link href="/admin" aria-label={pl?'Panel':'Overview'}><ArrowLeft size={20}/></Link>
+          <h1>{pl?'Kuchnia':'Kitchen'}</h1>
+          <span className="folio-live" data-live={isConnected}>{isConnected?t('live'):t('reconnecting')}</span>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Connection Status */}
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-            isConnected
-              ? 'border-green-500/30 bg-green-500/10 text-green-400'
-              : 'border-yellow-500/30 bg-yellow-500/10 text-yellow-500'
-          }`}>
-            {isConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-            {isConnected ? t('live') : t('reconnecting')}
-          </div>
-
-          {/* Last Updated */}
-          <span className="text-[10px] text-muted-foreground/50 font-mono">
-            {t('lastUpdated')}: {lastUpdated ? formatTime(lastUpdated) : '--:--:--'}
-          </span>          {/* Refresh */}
+        <div>
+          <small>{pl?'Aktualizacja':'Updated'} {lastUpdated?formatTime(lastUpdated):''}</small>
+          {/* Refresh */}
           <button
             onClick={handleRefresh}
             className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
@@ -298,7 +286,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
  
           {/* Sound Toggle */}
           <button
-            onClick={toggleSound}
+            onClick={toggleSound} aria-pressed={soundEnabled}
             className={`p-2 rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-primary ${
               soundEnabled
                 ? 'border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400'
@@ -314,8 +302,8 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
           <button
             onClick={toggleTheme}
             className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
-            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={themeLabel}
+            title={themeLabel}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-primary" />}
           </button>
@@ -328,12 +316,12 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
           >
             {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
           </button>
+        
         </div>
-      </div>
-
+      </header>
       {/* Error Alert */}
       {errorMessage && (
-        <div className={`mx-${isFullscreen ? '6' : '0'} mb-4 p-3 text-xs bg-red-500/10 border border-red-500/30 rounded text-red-400 text-center`}>
+        <div className="kitchen-error" role="alert">
           {errorMessage}
           <button
             onClick={() => setErrorMessage(null)}
@@ -346,12 +334,6 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
 
       {/* Notifications / Alert Banners */}
       <div className={`mx-${isFullscreen ? '6' : '0'} mb-6 space-y-4`}>
-        <NotificationPermissionCard
-          soundEnabled={soundEnabled}
-          onToggleSound={toggleSound}
-          onUnlockAudio={unlockAudio}
-          alertType="kds"
-        />
         
         <KdsAlertBanner 
           unseenCount={unseenOrderIds.size}
@@ -359,79 +341,36 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         />
       </div>
 
-      {/* Two Column KDS Grid */}
-      <div className={`grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 ${
-        isFullscreen ? 'px-6 pb-6' : ''
-      }`}>
-        {/* Column 1: New / Confirmed */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 border-b-2 border-amber-500/30 dark:border-amber-400/40 pb-2">
-            <div className="w-3 h-3 rounded-full bg-amber-600 dark:bg-amber-400" />
-            <h2 className="text-lg font-bold text-amber-700 dark:text-amber-400 uppercase tracking-widest">
-              {t('columnNew')}
-            </h2>
-            <span className="ml-auto bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-mono font-bold px-2 py-0.5 rounded-full">
-              {newOrders.length}
-            </span>
-          </div>
 
-          {newOrders.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground/30">
-              <Clock className="w-10 h-10 mx-auto mb-2 opacity-30" />
-              <p className="text-sm">{t('noNewOrders')}</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              {newOrders.map(order => (
-                <KdsOrderCard
-                  key={order.id}
-                  order={order}
-                  onStartPreparing={handleStartPreparing}
-                  onMarkReady={handleMarkReady}
-                  isPending={isPending}
-                  isNew={newOrderIds.has(order.id)}
-                  isUnseen={unseenOrderIds.has(order.id)}
-                  theme={theme}
-                />
-              ))}
-            </div>
-          )}
+      <div className="kitchen-queue">
+        <div className="kitchen-controls">
+          <nav aria-label={pl?'Etap przygotowania':'Ticket stage'}>
+            <button onClick={()=>setLane('all')} aria-pressed={lane==='all'}>{pl?'Wszystkie':'All tickets'}<strong>{newOrders.length+preparingOrders.length}</strong></button>
+            <button onClick={()=>setLane('new')} aria-pressed={lane==='new'}>{pl?'Nowe':'New'}<strong>{newOrders.length}</strong></button>
+            <button onClick={()=>setLane('preparing')} aria-pressed={lane==='preparing'}>{t('columnPreparing')}<strong>{preparingOrders.length}</strong></button>
+          </nav>
+          <details>
+            <summary><Bell size={18}/>{pl?'D\u017awi\u0119k i powiadomienia':'Sound and notifications'}<ChevronDown size={18}/></summary>
+        <NotificationPermissionCard
+          soundEnabled={soundEnabled}
+          onToggleSound={toggleSound}
+          onUnlockAudio={unlockAudio}
+          alertType="kds"
+        />
+        
+        </details>
         </div>
-
-        {/* Column 2: Preparing */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 border-b-2 border-blue-500/30 dark:border-blue-400/40 pb-2">
-            <div className="w-3 h-3 rounded-full bg-blue-600 dark:bg-blue-400" />
-            <h2 className="text-lg font-bold text-blue-700 dark:text-blue-400 uppercase tracking-widest">
-              {t('columnPreparing')}
-            </h2>
-            <span className="ml-auto bg-blue-500/10 dark:bg-blue-500/20 text-blue-700 dark:text-blue-400 text-xs font-mono font-bold px-2 py-0.5 rounded-full">
-              {preparingOrders.length}
-            </span>
-          </div>
-
-          {preparingOrders.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground/30">
-              <ChefHat className="w-10 h-10 mx-auto mb-2 opacity-30" />
-              <p className="text-sm">{t('noPreparingOrders')}</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              {preparingOrders.map(order => (
-                <KdsOrderCard
-                  key={order.id}
-                  order={order}
-                  onStartPreparing={handleStartPreparing}
-                  onMarkReady={handleMarkReady}
-                  isPending={isPending}
-                  isUnseen={unseenOrderIds.has(order.id)}
-                  theme={theme}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
+        <section>
+          {tickets.length===0?<div className="kitchen-clear" role="status">
+            {isConnected ? <CircleCheck size={52} strokeWidth={2}/> : <WifiOff size={52}/>}
+            <h2>{!isConnected?t('reconnecting'):lane==='all'?(pl?'Brak aktywnych zam\u00f3wie\u0144':'No active tickets'):lane==='preparing'?t('noPreparingOrders'):t('noNewOrders')}</h2>
+            {!isConnected ? <button onClick={handleRefresh}>{t('refresh')}</button> :
+              lane==='all' ? <p>{pl?'Potwierdzone zam\u00f3wienia pojawi\u0105 si\u0119 tutaj automatycznie.':'Confirmed orders appear here automatically.'}</p> :
+              <button onClick={()=>setLane('all')}>{pl?'Wszystkie zam\u00f3wienia':'View all tickets'}</button>}
+          </div>:<div className="folio-cards">
+            {tickets.map(order=><KdsOrderCard key={order.id} order={order} onStartPreparing={handleStartPreparing} onMarkReady={handleMarkReady} isPending={isPending} isNew={newOrderIds.has(order.id)} isUnseen={unseenOrderIds.has(order.id)} theme={theme}/>)}
+          </div>}
+        </section>
       </div>
     </div>
   );

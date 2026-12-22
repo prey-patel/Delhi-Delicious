@@ -1,8 +1,19 @@
 -- Migration: Database Hardening v2
 -- Resolves all 21 Supabase Database Linter warnings securely.
 
--- 1. Fix Mutable Search Path on computed columns
--- Lock down search path for public.id_text(public.orders)
+-- 1. Ensure computed column function public.id_text(public.orders) exists and lock down its search path
+CREATE OR REPLACE FUNCTION public.id_text(ord public.orders)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+  SELECT ord.id::text;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.id_text(public.orders) TO anon, authenticated, service_role;
+
 ALTER FUNCTION public.id_text(public.orders) SET search_path = public;
 
 -- 2. Convert non-sensitive trigger and settings functions to SECURITY INVOKER

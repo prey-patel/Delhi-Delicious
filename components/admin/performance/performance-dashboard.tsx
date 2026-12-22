@@ -2,6 +2,8 @@
 
 import { useLocale } from 'next-intl';
 
+import WorkSections from '../work-sections';
+import {QuietState} from '../service-art';
 import React, { useState } from "react";
 import { 
   Clock, 
@@ -163,7 +165,7 @@ export default function PerformanceDashboard({
   return (
     <div className="space-y-6">
       {/* Date Filter selector */}
-      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+      <div className="date-line">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -254,8 +256,8 @@ export default function PerformanceDashboard({
         </div>
       ) : (
         <div className="space-y-6">
-          {/* KPI cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <WorkSections sections={[{label:["Summary","Podsumowanie"],content:<>{/* KPI cards Grid */}
+          <div className="station-metrics grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             
             {/* KPI 1: Average Prep Time */}
             <PremiumCard hoverable={false}>
@@ -345,7 +347,8 @@ export default function PerformanceDashboard({
             </PremiumCard>
           </div>
 
-          {/* Operational Insights Panel */}
+          </>},
+{label:["Insights","Wnioski"],content:<>{/* Operational Insights Panel */}
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-6 relative">
             <div className="absolute inset-1.5 rounded-[8px] border border-primary/10 pointer-events-none" />
             <div className="flex items-start space-x-3 text-primary">
@@ -405,7 +408,8 @@ export default function PerformanceDashboard({
             </div>
           </div>
 
-          {/* SVG Performance Trends */}
+          </>},
+{label:["Trends","Trendy"],content:<>{/* SVG Performance Trends */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             
             {/* SVG Prep time daily trend */}
@@ -594,7 +598,8 @@ export default function PerformanceDashboard({
             </PremiumCard>
           </div>
 
-          {/* Daily Performance Table */}
+          </>},
+{label:["Daily results","Wyniki dzienne"],content:<>{/* Daily Performance Table */}
           <div className="rounded-xl border border-border bg-card shadow-sm p-6 relative">
             <div className="absolute inset-1.5 rounded-[8px] border border-primary/5 pointer-events-none" />
             <div className="flex justify-between items-center mb-6">
@@ -612,7 +617,7 @@ export default function PerformanceDashboard({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="dd-records w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border/60 text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
                       <th className="py-2.5">{locale === 'en' ? 'Date' : 'Data'}</th>
@@ -631,22 +636,22 @@ export default function PerformanceDashboard({
 
                       return (
                         <tr key={row.date} className="hover:bg-primary/5 transition-all duration-150">
-                          <td className="py-3 font-semibold text-foreground">{row.date}</td>
-                          <td className="py-3 text-center">{row.totalOrders}</td>
-                          <td className="py-3 text-center">
+                          <td data-label={locale === 'en' ? 'Date' : 'Data'} className="py-3 font-semibold text-foreground">{row.date}</td>
+                          <td data-label={locale === 'en' ? 'Orders' : 'Zamówienia'} className="py-3 text-center">{row.totalOrders}</td>
+                          <td data-label={locale === 'en' ? 'Avg Prep' : 'Czas Kuchni'} className="py-3 text-center">
                             {row.avgPrepTime !== null ? `${row.avgPrepTime.toFixed(1)} min` : "—"}
                           </td>
-                          <td className="py-3 text-center">
+                          <td data-label={locale === 'en' ? 'On-Time %' : 'Na czas'} className="py-3 text-center">
                             {row.onTimeRate !== null ? `${row.onTimeRate.toFixed(1)}%` : "—"}
                           </td>
-                          <td className="py-3 text-center font-bold">
+                          <td data-label={locale === 'en' ? 'Reservations' : 'Rezerwacje'} className="py-3 text-center font-bold">
                             <span className="text-green-700">C: {row.reservationsConfirmed}</span>
                             <span className="text-muted-foreground/60 mx-1">/</span>
                             <span className="text-red-700">X: {row.reservationsCancelled}</span>
                             <span className="text-muted-foreground/60 mx-1">/</span>
                             <span className="text-yellow-700">NS: {row.reservationsNoShow}</span>
                           </td>
-                          <td className="py-3">
+                          <td data-label={locale === 'en' ? 'Flags' : 'Notatki'} className="py-3">
                             <div className="flex flex-wrap gap-1">
                               {row.flags.map((fl, idx) => {
                                 let status: "neutral" | "success" | "warning" = "neutral";
@@ -677,7 +682,7 @@ export default function PerformanceDashboard({
               </div>
             )}
           </div>
-
+</>}]}/>
         </div>
       )}
     </div>

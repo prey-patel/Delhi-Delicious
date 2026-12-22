@@ -1,3 +1,6 @@
+import './storefront.css';
+import './experience.css';
+import { restaurant } from "@/config/restaurant";
 import { ReactNode } from 'react';
 import Header from '@/components/layout/header';
 import Footer from '@/components/layout/footer';
@@ -45,7 +48,7 @@ export default async function PublicLayout({ children }: Props) {
   // If maintenance mode is ON and visitor is NOT owner/manager, render the maintenance splash screen
   if (isMaintenanceActive && !isOwnerOrManager) {
     return (
-      <div className="flex flex-col min-h-screen">
+      <div className="dd flex flex-col min-h-screen">
         <OfflineSyncManager />
         <RealtimeTableListener
           channelName="public-global-realtime"
@@ -54,15 +57,15 @@ export default async function PublicLayout({ children }: Props) {
         <MaintenanceScreen
           initialLocale={locale}
           settings={settings.maintenance_mode}
-          restaurantPhone={settings.restaurant_phone || '511984331'}
-          restaurantAddress={settings.restaurant_full_address || 'Warszawska 1/3, 06-400 Ciechanów'}
+          restaurantPhone={settings.restaurant_phone || restaurant.phone}
+          restaurantAddress={settings.restaurant_full_address || restaurant.address}
         />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="dd flex flex-col min-h-screen">
       {isMaintenanceActive && isOwnerOrManager && (
         <OwnerPreviewBanner locale={locale} />
       )}

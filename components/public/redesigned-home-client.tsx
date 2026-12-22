@@ -299,7 +299,7 @@ export default function RedesignedHomeClient({
                     className="object-cover scale-105 group-hover:scale-100 transition-transform duration-1000 ease-out pointer-events-none"
                   />
                   <div className="absolute inset-0 bg-gradient-to-tr from-slate-950/60 to-transparent pointer-events-none" />
-                  <span className="absolute bottom-3 right-3 text-[9px] uppercase tracking-widest text-primary/70 font-semibold font-sans">Namaste Ciechanów</span>
+                  <span className="absolute bottom-3 right-3 text-[9px] uppercase tracking-widest text-primary/70 font-semibold font-sans">Delhi Delicious Ząbki</span>
                 </div>
               </GoldFrame>
             </ThreeDTiltCard>
@@ -483,7 +483,7 @@ export default function RedesignedHomeClient({
               {t('locationTitle')}
             </h2>
             <div className="space-y-4 font-sans text-sm text-muted-foreground/90 font-light leading-relaxed">
-              <p className="font-bold text-foreground text-base">Namaste Indian Restaurant</p>
+              <p className="font-bold text-foreground text-base">Delhi Delicious</p>
               <a 
                 href={googleMapsLink && googleMapsLink.trim().startsWith('http') ? googleMapsLink.trim() : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`}
                 target="_blank"

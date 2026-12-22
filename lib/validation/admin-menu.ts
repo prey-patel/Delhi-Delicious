@@ -29,6 +29,8 @@ export const menuItemFormSchema = z.object({
     (val) => (val === '' ? 0 : Number(val)),
     z.number().int().min(0).max(3, 'Spiciness must be between 0 and 3')
   ),
+  is_available: z.boolean().optional(),
+  is_active: z.boolean().optional(),
   allergens: z.array(z.string()).default([]),
   is_vegetarian: z.boolean().default(false),
   is_vegan: z.boolean().default(false),

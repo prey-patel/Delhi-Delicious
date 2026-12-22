@@ -1,5 +1,10 @@
 'use client';
 
+import { restaurant } from "@/config/restaurant";
+import {DishPicker} from './dish-picker';
+import Image from 'next/image';
+import {useSearchParams} from 'next/navigation';
+import {Search,Bike} from 'lucide-react';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -14,7 +19,7 @@ import { Plus, Minus, Trash2, ShoppingBag, MapPin, Phone, User, Mail, CreditCard
 import { type ServiceStatusInfo } from '@/lib/public/opening-hours';
 import DeliveryHoursCard from '@/components/public/opening-hours/delivery-hours-card';
 
-type Category = {
+export type Category = {
   id: string;
   name_pl: string;
   name_en: string;
@@ -22,7 +27,7 @@ type Category = {
   display_order: number;
 };
 
-type MenuItem = {
+export type MenuItem = {
   id: string;
   category_id: string;
   name_pl: string;
@@ -43,7 +48,7 @@ type MenuItem = {
   is_available: boolean;
 };
 
-type BasketItem = {
+export type BasketItem = {
   menuItem: MenuItem;
   quantity: number;
   customerNotes: string;
@@ -68,6 +73,8 @@ type MenuItemPackagingRule = {
 };
 
 type Props = {
+  preview:boolean;
+  routingConfigured:boolean;
   categories: Category[];
   items: MenuItem[];
   operationalStatus: {
@@ -86,6 +93,8 @@ type Props = {
 };
 
 export default function OrderingWorkflowClient({
+  preview,
+  routingConfigured,
   categories,
   items,
   operationalStatus,
@@ -98,16 +107,21 @@ export default function OrderingWorkflowClient({
 }: Props) {
   const t = useTranslations('order');
 
-  // Order Type State (defaults to takeaway or whichever is enabled)
-  const defaultOrderType = operationalStatus.takeaway_enabled ? 'takeaway' : 'delivery';
+  // Order Type State (defaults to delivery or whichever is enabled)
+  const defaultOrderType = operationalStatus.delivery_enabled ? 'delivery' : 'takeaway';
   const [orderType, setOrderType] = useState<'delivery' | 'takeaway'>(defaultOrderType);
 
+  useEffect(()=>{
+    if(orderType==='delivery'&&!operationalStatus.delivery_enabled&&operationalStatus.takeaway_enabled)setOrderType('takeaway')
+    if(orderType==='takeaway'&&!operationalStatus.takeaway_enabled&&operationalStatus.delivery_enabled)setOrderType('delivery')
+  },[orderType,operationalStatus.delivery_enabled,operationalStatus.takeaway_enabled]);
   // Workflow Step State ('menu' | 'checkout')
   const [workflowStep, setWorkflowStep] = useState<'menu' | 'checkout'>('menu');
   // State for side drawer cart (desktop & mobile)
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
 
   // Form Fields State
+  const [consent,setConsent]=useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -118,11 +132,64 @@ export default function OrderingWorkflowClient({
   const [streetAddress, setStreetAddress] = useState('');
   const [apartment, setApartment] = useState('');
   const [postalCode, setPostalCode] = useState('');
-  const [city, setCity] = useState('');
+  const [city, setCity] = useState(restaurant.city);
 
   // Basket State
   const [basket, setBasket] = useState<BasketItem[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>('featured');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const pl=locale==='pl';
+  const search=useSearchParams();
+  const dish=search.get('dish'), initialCategory=search.get('category'), initialQuery=search.get('q');
+  const requestedMode=search.get('mode');
+  useEffect(()=>{
+    if(requestedMode==='takeaway'&&operationalStatus.takeaway_enabled)setOrderType('takeaway');
+    if(requestedMode==='delivery'&&operationalStatus.delivery_enabled)setOrderType('delivery');
+  },[requestedMode,operationalStatus.takeaway_enabled,operationalStatus.delivery_enabled]);
+  const [query,setQuery]=useState('');
+  useEffect(()=>{
+    const selected=items.find(i=>i.id===dish);
+    setQuery(selected?(pl?selected.name_pl:selected.name_en):initialQuery||'');
+    setSelectedCategoryId(categories.find(c=>c.slug===initialCategory)?.id||null)
+  },[dish,pl,items,categories,initialCategory,initialQuery]);
+  const key=preview?'dd-preview-v1':'dd-cart-v1';
+  const [ready,setReady]=useState(false);
+  const restored=useRef<string | null>(null);
+  useEffect(()=>{
+    if(restored.current===key)return;
+    restored.current=key;
+    try{
+      const data:Record<string,number>=JSON.parse(sessionStorage.getItem(key)||'{}');
+      const notes=JSON.parse(sessionStorage.getItem(key+'-notes')||'{}');
+      setBasket(items.filter(i=>Number.isInteger(data[i.id])&&data[i.id]>0).map(menuItem=>({menuItem,quantity:Math.min(data[menuItem.id],50),customerNotes:typeof notes?.[menuItem.id]==='string'?notes[menuItem.id].slice(0,200):''})));
+    }catch{setBasket([])}
+    setReady(true);
+  },[key,items]); // restore quantities only; never trust stored prices
+  useEffect(()=>{
+    if(ready && restored.current===key)try{sessionStorage.setItem(key+'-notes',JSON.stringify(Object.fromEntries(basket.map(b=>[b.menuItem.id,b.customerNotes]))));sessionStorage.setItem(key,JSON.stringify(Object.fromEntries(basket.map(b=>[b.menuItem.id,b.quantity]))))}catch{}
+  },[basket,ready,key]);
+  useEffect(()=>{
+    setBasket(prev=>prev.flatMap(b=>{
+      const current=items.find(i=>i.id===b.menuItem.id);
+      return current?[{...b,menuItem:current}]:[];
+    }))
+  },[items]);
+  useEffect(()=>{
+    if(!cartDrawerOpen)return;
+    const previous=document.activeElement as HTMLElement|null;
+    const panel=document.querySelector<HTMLElement>('.basket-sheet');
+    panel?.querySelector('button')?.focus();
+    const close=(e:KeyboardEvent)=>{
+      if(e.key==='Escape')setCartDrawerOpen(false)
+      if(e.key==='Tab'&&panel){
+        const nodes=panel.querySelectorAll<HTMLElement>('button:not(:disabled),input,a[href]');
+        const first=nodes[0],last=nodes[nodes.length-1];
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}
+        if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
+      }
+    };
+    document.addEventListener('keydown',close);
+    return ()=>{document.removeEventListener('keydown',close);previous?.focus({preventScroll:true})}
+  },[cartDrawerOpen]);
 
   // Submission & Message States
   const [loading, setLoading] = useState(false);
@@ -180,8 +247,8 @@ export default function OrderingWorkflowClient({
   }, [orderType]);
 
   // Real-time delivery fee lookup — debounced, fires when address fields are filled
-  const lookupDeliveryFee = useCallback(async (street: string, postal: string, city: string) => {
-    if (!street || street.length < 3 || !city || city.length < 2) {
+  const lookupDeliveryFee = useCallback(async (street: string, postal: string, city: string, signal: AbortSignal) => {
+    if (!street || street.length < 3 || !/^\d{2}-\d{3}$/.test(postal) || !city || city.length < 2) {
       setDeliveryFeeInfo(null);
       return;
     }
@@ -201,12 +268,13 @@ export default function OrderingWorkflowClient({
 
     try {
       const res = await fetch('/api/delivery-fee', {
-        method: 'POST',
+        method: 'POST', signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ street, postalCode: postal, city }),
       });
 
       const data = await res.json();
+      if(signal.aborted)return;
 
       if (data.success) {
         setDeliveryFeeInfo({
@@ -229,6 +297,7 @@ export default function OrderingWorkflowClient({
         }));
       }
     } catch {
+      if(signal.aborted)return;
       setDeliveryFeeInfo(prev => ({
         ...(prev ?? { fee: 0, distanceKm: 0, durationMinutes: 0, zoneName: '', action: 'allow' as const, geocodedAddress: '', errorCode: null }),
         loading: false,
@@ -239,24 +308,22 @@ export default function OrderingWorkflowClient({
   }, [locale]);
 
   useEffect(() => {
-    if (orderType !== 'delivery') return;
+    setDeliveryFeeInfo(null);
+    if (orderType !== 'delivery' || !routingConfigured || preview) return;
+    const controller=new AbortController();
 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
     debounceTimerRef.current = setTimeout(() => {
-      lookupDeliveryFee(streetAddress, postalCode, city);
+      lookupDeliveryFee(streetAddress, postalCode, city,controller.signal);
     }, 600);
 
     return () => {
+      controller.abort();
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, [streetAddress, postalCode, city, orderType, lookupDeliveryFee]);
+  }, [streetAddress, postalCode, city, orderType, lookupDeliveryFee, preview,routingConfigured]);
 
-
-  // Group items by category
-  const getItemsByCategory = (categoryId: string) => {
-    return items.filter(item => item.category_id === categoryId);
-  };
 
   // Add to basket helper
   const handleAddToBasket = (menuItem: MenuItem) => {
@@ -322,11 +389,12 @@ export default function OrderingWorkflowClient({
   })();
 
   const estimatedTotal = itemsSubtotal + packagingTotal + liveDeliveryFee;
-  const isDeliveryBlocked = orderType === 'delivery' && deliveryFeeInfo && !deliveryFeeInfo.loading && (deliveryFeeInfo.action === 'block' || deliveryFeeInfo.errorCode === 'NO_ZONE');
+  const isDeliveryBlocked = orderType==='delivery' && (!routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action==='block');
 
   // Submit Handler
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(preview || !basket.length || isDeliveryBlocked || isBelowMinimumOrder || loading || (orderType==='delivery' && !deliveryHours.isOpen)) return;
     setError(null);
     setLoading(true);
 
@@ -351,7 +419,7 @@ export default function OrderingWorkflowClient({
         quantity: i.quantity,
         customer_notes: i.customerNotes || null
       })),
-      consent: true,
+      consent,
       source_language: locale,
       idempotency_key: idempotencyKey
     };
@@ -470,7 +538,7 @@ export default function OrderingWorkflowClient({
   if (successData) {
     const trackingUrl = `/${locale}/order/status?id=${successData.id}&token=${successData.token}`;
     return (
-      <div className="relative overflow-hidden bg-gradient-to-b from-[#0e1329] via-[#070b1e] to-[#040614] border border-amber-500/25 rounded-2xl shadow-2xl p-8 max-w-xl mx-auto text-center space-y-6 font-sans gold-border-glow">
+      <div className="relative overflow-hidden bg-white border border-amber-500/25 rounded-2xl shadow-2xl p-8 max-w-xl mx-auto text-center space-y-6 font-sans gold-border-glow">
         
         {/* Decorative elements representing traditional Indian patterns */}
         <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500" />
@@ -657,318 +725,39 @@ export default function OrderingWorkflowClient({
     );
   }
 
-  const featuredItems = items.filter(item => item.is_chef_special || item.is_popular);
-
   return (
     <div className="w-full relative font-sans">
+      {preview && <p className="dd-alert">{pl?'Podgląd lokalny · wysyłanie zamówień wyłączone':'Local preview · submission disabled'}</p>}
+      {!routingConfigured && orderType==='delivery' && <p className="dd-alert">{pl?'Dostawę zamów telefonicznie.':'Call to order delivery.'} <a className="underline" href={'tel:'+restaurantInfo.phone}>{restaurantInfo.phone}</a> {operationalStatus.takeaway_enabled && <button className="underline font-semibold" onClick={()=>setOrderType('takeaway')}>{pl?'Wybierz odbiór':'Switch to pickup'}</button>}</p>}
       {workflowStep === 'menu' ? (
-        // ================= MENU CATALOG STEP =================
-        <div className="w-full space-y-8 animate-fade-in">
-          {/* Menu Catalog Section */}
-          <section className="space-y-6 text-left">
-            <h2 className="text-2xl font-serif font-bold text-primary tracking-wide">
-              {locale === 'pl' ? 'Karta Dań' : 'Menu Selection'}
-            </h2>
-
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-3 overflow-x-auto pb-4 pt-1 no-scrollbar select-none scroll-smooth -mx-4 px-4 sm:mx-0 sm:px-0">
-              <button
-                onClick={() => setSelectedCategoryId('featured')}
-                className={`px-5 py-2.5 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-all duration-300 whitespace-nowrap cursor-pointer ${
-                  selectedCategoryId === 'featured'
-                    ? 'bg-amber-500 text-[#050B1E] border border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.35)] font-black'
-                    : 'border border-amber-500/20 hover:border-amber-500/50 text-amber-300 bg-[#070B1E]/40 hover:bg-amber-500/5'
-                }`}
-              >
-                ⭐ {locale === 'pl' ? 'Rekomendacje' : 'Recommendations'}
-              </button>
-
-              <button
-                onClick={() => setSelectedCategoryId(null)}
-                className={`px-5 py-2.5 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-all duration-300 whitespace-nowrap cursor-pointer ${
-                  selectedCategoryId === null
-                    ? 'bg-primary text-[#050B1E] border border-primary shadow-[0_0_12px_rgba(212,175,55,0.25)]'
-                    : 'border border-primary/20 hover:border-primary/50 text-slate-300 bg-[#070B1E]/40 hover:bg-primary/5'
-                }`}
-              >
-                {locale === 'pl' ? 'Wszystkie kategorie' : 'All Categories'}
-              </button>
-
-              {categories.map((category) => {
-                const isSelected = selectedCategoryId === category.id;
-                let categoryItems = getItemsByCategory(category.id);
-                if (selectedCategoryId === 'featured') {
-                  categoryItems = categoryItems.filter(item => item.is_chef_special || item.is_popular);
-                }
-                if (categoryItems.length === 0) return null;
-
-                return (
-                  <button
-                    key={category.id}
-                    onClick={() => setSelectedCategoryId(category.id)}
-                    className={`px-5 py-2.5 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-all duration-300 whitespace-nowrap cursor-pointer ${
-                      isSelected
-                        ? 'bg-primary text-[#050B1E] border border-primary shadow-[0_0_12px_rgba(212,175,55,0.25)]'
-                        : 'border border-primary/20 hover:border-primary/50 text-slate-300 bg-[#070B1E]/40 hover:bg-primary/5'
-                    }`}
-                  >
-                    {locale === 'pl' ? category.name_pl : category.name_en}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Featured Horizontal Recommendations Carousel */}
-            {selectedCategoryId === 'featured' && featuredItems.length > 0 && (
-              <div className="space-y-4 pt-2">
-                <div className="text-left space-y-1">
-                  <h3 className="text-lg font-serif font-black uppercase tracking-wider text-amber-400">
-                    {t('featuredTitle')}
-                  </h3>
-                  <p className="text-xs text-muted-foreground/80 leading-relaxed max-w-2xl font-light">
-                    {t('featuredSubtitle')}
-                  </p>
-                </div>
-
-                {/* Horizontal scroll container */}
-                <div className="flex gap-4 overflow-x-auto pb-4 pt-1 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 scroll-smooth select-none">
-                  {featuredItems.map((item) => {
-                    const basketQty = basket.find(b => b.menuItem.id === item.id)?.quantity || 0;
-                    return (
-                      <div 
-                        key={`carousel-${item.id}`}
-                        className="w-72 sm:w-80 flex-shrink-0 bg-gradient-to-br from-[#0c122c] via-[#050b1e] to-[#0f111a] border border-amber-500/30 rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden shadow-[0_0_15px_rgba(245,158,11,0.05)] hover:border-amber-500/50 hover:shadow-[0_0_20px_rgba(245,158,11,0.12)] transition-all duration-300"
-                      >
-                        {/* Shimmer sweep effect */}
-                        <div className="shimmer-sweep rounded-2xl" />
-
-                        {/* Top: Image and Badges */}
-                        <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-[#070B1E] border border-amber-500/10 mb-3 flex items-center justify-center z-10">
-                          {item.signed_image_url ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img 
-                              src={item.signed_image_url} 
-                              alt={locale === 'pl' ? item.name_pl : item.name_en} 
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <ShoppingBag className="w-10 h-10 text-amber-500/20" />
-                          )}
-                          
-                          {/* Badges Overlay */}
-                          <div className="absolute top-2 left-2 flex flex-wrap gap-1.5 z-10">
-                            {item.is_chef_special && (
-                              <span className="bg-amber-500 text-[#050B1E] text-[8px] font-sans font-black uppercase tracking-wider px-2 py-0.5 rounded-full border border-amber-400 flex items-center gap-1 shadow-md">
-                                👨‍🍳 {locale === 'pl' ? 'Specjał Szefa' : "Chef's Special"}
-                              </span>
-                            )}
-                            {item.is_popular && (
-                              <span className="bg-red-500 text-white text-[8px] font-sans font-black uppercase tracking-wider px-2 py-0.5 rounded-full border border-red-400 flex items-center gap-1 shadow-md">
-                                🔥 {locale === 'pl' ? 'Popularne' : 'Popular'}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Middle: Item Details */}
-                        <div className="space-y-1 text-left flex-1 flex flex-col justify-between relative z-10">
-                          <div>
-                            <div className="flex justify-between items-start gap-2">
-                              <h4 className="font-serif font-bold text-amber-100 text-sm sm:text-base line-clamp-1">
-                                {locale === 'pl' ? item.name_pl : item.name_en}
-                              </h4>
-                              <span className="text-xs sm:text-sm text-amber-400 font-mono font-black whitespace-nowrap">
-                                {item.price.toFixed(2)} PLN
-                              </span>
-                            </div>
-                            <p className="text-[10px] sm:text-xs text-muted-foreground/85 line-clamp-2 leading-relaxed font-light mt-1">
-                              {locale === 'pl' ? item.description_pl : item.description_en}
-                            </p>
-                          </div>
-
-                          {/* Bottom: Action bar */}
-                          <div className="flex justify-between items-center pt-3 border-t border-amber-500/10 mt-3">
-                            <div className="flex gap-0.5">
-                              {Array.from({ length: item.spiciness }).map((_, i) => (
-                                <span key={i} className="text-red-500 text-[10px]" title="Spiciness">🌶️</span>
-                              ))}
-                              {item.is_vegetarian && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-green-500 self-center ml-1" title="Vegetarian" />
-                              )}
-                            </div>
-
-                            {basketQty > 0 ? (
-                              <div className="flex items-center bg-[#070B1E] border border-amber-500/30 rounded-full px-1 py-0.5 shadow-inner">
-                                <button
-                                  onClick={() => handleDecreaseQuantity(item.id)}
-                                  className="p-1 text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none"
-                                >
-                                  <Minus className="w-3 h-3" />
-                                </button>
-                                <span className="px-2 text-xs font-bold text-foreground font-mono">
-                                  {basketQty}
-                                </span>
-                                <button
-                                  onClick={() => handleAddToBasket(item)}
-                                  className="p-1 text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                onClick={() => handleAddToBasket(item)}
-                                className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-[#070B1E] rounded-full text-xs font-black uppercase tracking-wider shadow-[0_0_8px_rgba(245,158,11,0.15)] hover:shadow-[0_0_15px_rgba(245,158,11,0.3)] transition-all duration-300 cursor-pointer"
-                              >
-                                {locale === 'pl' ? 'Dodaj' : 'Add'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-10">
-              {categories
-                .filter((category) => selectedCategoryId === null || selectedCategoryId === 'featured' || category.id === selectedCategoryId)
-                .map((category) => {
-                  let categoryItems = getItemsByCategory(category.id);
-                  if (selectedCategoryId === 'featured') {
-                    categoryItems = categoryItems.filter(item => item.is_chef_special || item.is_popular);
-                  }
-                  if (categoryItems.length === 0) return null;
-
-                  return (
-                    <div key={category.id} className="space-y-4">
-                      <h3 className="text-lg font-serif font-bold text-foreground border-b border-primary/15 pb-1">
-                        {locale === 'pl' ? category.name_pl : category.name_en}
-                      </h3>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {categoryItems.map((item) => {
-                          const basketQty = basket.find(b => b.menuItem.id === item.id)?.quantity || 0;
-                          const isSpotlight = item.is_chef_special || item.is_popular;
-                          return (
-                            <div 
-                              key={item.id} 
-                              className={`bg-[#050B1E] border rounded-lg p-4 flex gap-4 transition-all duration-300 relative overflow-hidden ${
-                                isSpotlight 
-                                  ? 'bg-gradient-to-br from-[#0c122c] via-[#050b1e] to-[#0f111a] border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.06)] hover:border-amber-500/50 hover:shadow-[0_0_20px_rgba(245,158,11,0.12)]' 
-                                  : 'border-primary/10 hover:border-primary/25'
-                              }`}
-                            >
-                              {/* Shimmer sweep effect */}
-                              {isSpotlight && <div className="shimmer-sweep rounded-lg" />}
-
-                              {/* Image preview (placeholder if missing) */}
-                              <div className={`w-20 h-20 bg-[#070B1E] border rounded overflow-hidden flex-shrink-0 flex items-center justify-center relative z-10 ${isSpotlight ? 'border-amber-500/20' : 'border-primary/15'}`}>
-                                {item.signed_image_url ? (
-                                  /* eslint-disable-next-line @next/next/no-img-element */
-                                  <img 
-                                    src={item.signed_image_url} 
-                                    alt={locale === 'pl' ? item.name_pl : item.name_en} 
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <ShoppingBag className={`w-6 h-6 ${isSpotlight ? 'text-amber-500/30' : 'text-primary/30'}`} />
-                                )}
-
-                                {/* Overlay Badge on Image */}
-                                <div className="absolute top-1 left-1 flex flex-col gap-0.5 pointer-events-none z-10">
-                                  {item.is_chef_special && (
-                                    <span className="bg-amber-500 text-[#050B1E] text-[7px] font-black uppercase px-1 py-0.5 rounded shadow">
-                                      👨‍🍳
-                                    </span>
-                                  )}
-                                  {item.is_popular && (
-                                    <span className="bg-red-500 text-white text-[7px] font-black uppercase px-1 py-0.5 rounded shadow">
-                                      🔥
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Info */}
-                              <div className="flex-1 flex flex-col justify-between text-left space-y-1 relative z-10">
-                                <div>
-                                  <div className="flex justify-between items-start gap-1">
-                                    <h4 className={`font-semibold text-sm ${isSpotlight ? 'text-amber-100 font-serif font-bold' : 'text-foreground'}`}>
-                                      {locale === 'pl' ? item.name_pl : item.name_en}
-                                    </h4>
-                                    <span className={`text-xs font-bold whitespace-nowrap ${isSpotlight ? 'text-amber-400 font-mono font-black' : 'text-primary'}`}>
-                                      {item.price.toFixed(2)} PLN
-                                    </span>
-                                  </div>
-                                  <p className="text-[10px] text-muted-foreground/85 line-clamp-2 leading-relaxed font-light pt-0.5">
-                                    {locale === 'pl' ? item.description_pl : item.description_en}
-                                  </p>
-                                </div>
-
-                                {/* Spiciness Level & Add Button */}
-                                <div className="flex justify-between items-center pt-2">
-                                  {/* Spiciness dots */}
-                                  <div className="flex gap-0.5">
-                                    {Array.from({ length: item.spiciness }).map((_, i) => (
-                                      <span key={i} className="text-red-500 text-[10px]" title="Spiciness">🌶️</span>
-                                    ))}
-                                    {item.is_vegetarian && (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-green-500 self-center ml-1" title="Vegetarian" />
-                                    )}
-                                  </div>
-
-                                  {/* Quantity indicator or Add button */}
-                                  {basketQty > 0 ? (
-                                    <div className={`flex items-center gap-2.5 border px-2 py-0.5 rounded-full text-xs ${isSpotlight ? 'bg-amber-500/10 border-amber-500/30' : 'bg-primary/15 border-primary/30'}`}>
-                                      <button 
-                                        onClick={() => handleDecreaseQuantity(item.id)}
-                                        className={`font-bold p-0.5 focus:outline-none cursor-pointer ${isSpotlight ? 'text-amber-400 hover:text-white' : 'text-primary hover:text-white'}`}
-                                        aria-label="Decrease quantity"
-                                      >
-                                        <Minus className="w-3 h-3" />
-                                      </button>
-                                      <span className="font-bold text-foreground min-w-[12px] text-center font-mono">{basketQty}</span>
-                                      <button 
-                                        onClick={() => handleAddToBasket(item)}
-                                        className={`font-bold p-0.5 focus:outline-none cursor-pointer ${isSpotlight ? 'text-amber-400 hover:text-white' : 'text-primary hover:text-white'}`}
-                                        aria-label="Increase quantity"
-                                      >
-                                        <Plus className="w-3 h-3" />
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <button 
-                                      onClick={() => handleAddToBasket(item)}
-                                      className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider transition-all focus:outline-none cursor-pointer ${
-                                        isSpotlight 
-                                          ? 'bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-[#070B1E]' 
-                                          : 'bg-primary/10 hover:bg-primary/20 text-primary hover:text-white border border-primary/20'
-                                      }`}
-                                    >
-                                      {locale === 'pl' ? 'Dodaj' : 'Add'}
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </section>
-        </div>
+        <div className="store">
+ <div className="order-cover"><Image src="/images/delhi-table.avif" alt="" fill unoptimized priority/>
+ <div><div className="label">Delhi Delicious · Ząbki</div><h1>{pl?'Co dziś zamawiasz?':'What’s for dinner?'}</h1>
+ <a href={'/'+locale+'/my-status'}>{pl?'Śledź zamówienie':'Track an order'} →</a></div></div>
+ <div className="fulfill">
+ <div className="dd-modes">
+ {operationalStatus.delivery_enabled&&<button aria-pressed={orderType==='delivery'} onClick={()=>setOrderType('delivery')}><Bike size={18}/>{pl?'Dostawa':'Delivery'}</button>}
+ {operationalStatus.takeaway_enabled&&<button aria-pressed={orderType==='takeaway'} onClick={()=>setOrderType('takeaway')}><ShoppingBag size={18}/>{pl?'Odbiór':'Pickup'}</button>}
+ </div>
+ {orderType==='delivery'?<div><b>{deliveryHours.isOpen?(pl?'Dostawa dzisiaj':'Delivery today'):(pl?'Dostawa zamknięta':'Delivery closed')} · {deliveryHours.hoursText}</b>
+ {deliveryMinimumOrderValue>0&&<small>Min. {deliveryMinimumOrderValue} zł</small>}</div>:<div><b>{restaurantInfo.address}</b></div>}
+ <a href={'tel:'+restaurantInfo.phone}><Phone size={16}/> {restaurantInfo.phone}</a></div>
+ {orderType==='delivery' && routingConfigured && !preview && <details className="early-address"><summary><MapPin size={18}/>{pl?'Sprawdź koszt dostawy':'Check delivery cost'} {deliveryFeeInfo?.action==='allow'&&!deliveryFeeInfo.error&&!deliveryFeeInfo.loading&&' · '+deliveryFeeInfo.fee.toFixed(2)+' zł'}</summary>
+ <div><input aria-label={t('streetLabel')} placeholder={t('streetLabel')} autoComplete="address-line1" value={streetAddress} onChange={e=>setStreetAddress(e.target.value)}/>
+ <input aria-label={t('postalCodeLabel')} placeholder="00-000" autoComplete="postal-code" value={postalCode} onChange={e=>setPostalCode(e.target.value)}/>
+ <input aria-label={t('cityLabel')} placeholder={t('cityLabel')} autoComplete="address-level2" value={city} onChange={e=>setCity(e.target.value)}/></div>
+ <p role="status">{deliveryFeeInfo?.loading?(pl?'Sprawdzamy adres…':'Checking address…'):deliveryFeeInfo?.error||deliveryFeeInfo?.action==='block'?(pl?'Nie możemy potwierdzić dostawy. Sprawdź adres lub wybierz odbiór.':'Delivery unavailable. Check your address or choose pickup.'):deliveryFeeInfo?.action==='contact'?(pl?'Zadzwoń, aby potwierdzić dostawę.':'Call to confirm delivery.'):!deliveryFeeInfo?(pl?'Wpisz ulicę z numerem, kod pocztowy i miejscowość.':'Enter street and number, postal code and town.'):null}</p></details>}
+ <div className="catalog-start" id="catalog-start">
+ <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null);if(document.activeElement===e.target)document.getElementById('catalog-start')?.scrollIntoView()}}/></label>
+ <DishPicker items={items} categories={categories} basket={basket} pl={pl} query={query} selected={selectedCategoryId} filter={id=>{setQuery('');setSelectedCategoryId(id)}} add={handleAddToBasket} remove={handleDecreaseQuantity} save={(menuItem,quantity,customerNotes)=>setBasket(prev=>[...prev.filter(i=>i.menuItem.id!==menuItem.id),{menuItem,quantity,customerNotes}])} review={()=>setCartDrawerOpen(true)} total={estimatedTotal} phone={restaurantInfo.phone}/>
+ </div></div>
       ) : (
         // ================= CHECKOUT STEP =================
-        <div className="space-y-6 animate-fade-in text-left">
-          {/* Back to menu button */}
+        <div className="order-checkout space-y-6 animate-fade-in text-left">
+          <h1>{pl?'Finalizacja zamówienia':'Checkout'}</h1>
           <button 
-            onClick={() => setWorkflowStep('menu')}
-            className="flex items-center gap-2 text-xs font-extrabold text-primary uppercase tracking-wider hover:text-white transition-colors cursor-pointer focus:outline-none"
+            onClick={() => {setWorkflowStep('menu');window.scrollTo(0,0)}}
+            className="flex items-center gap-2 text-xs font-extrabold text-primary uppercase tracking-wider hover:text-foreground transition-colors cursor-pointer focus:outline-none"
           >
             <ArrowLeft className="w-4 h-4" />
             {locale === 'pl' ? 'Wróć do karty dań' : 'Back to menu'}
@@ -1030,7 +819,7 @@ export default function OrderingWorkflowClient({
                         {t('nameLabel')} *
                       </label>
                       <input
-                        id="customer_name"
+                        id="customer_name" autoComplete="name"
                         type="text"
                         required
                         placeholder="Jan Kowalski"
@@ -1047,7 +836,7 @@ export default function OrderingWorkflowClient({
                           {t('phoneLabel')} *
                         </label>
                         <input
-                          id="customer_phone"
+                          id="customer_phone" autoComplete="tel"
                           type="tel"
                           required
                           placeholder="+48 123 456 789"
@@ -1063,7 +852,7 @@ export default function OrderingWorkflowClient({
                           {t('emailLabel')} *
                         </label>
                         <input
-                          id="customer_email"
+                          id="customer_email" autoComplete="email"
                           type="email"
                           required
                           placeholder="jan.kowalski@email.com"
@@ -1093,7 +882,7 @@ export default function OrderingWorkflowClient({
                             id="street_address"
                             type="text"
                             required={orderType === 'delivery'}
-                            placeholder="ul. Warszawska 1/3"
+                            placeholder="ul. Władysława Sikorskiego 33/48"
                             value={streetAddress}
                             onChange={(e) => setStreetAddress(e.target.value)}
                             className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2.5 text-xs text-foreground focus:outline-none focus:border-primary/35"
@@ -1121,10 +910,10 @@ export default function OrderingWorkflowClient({
                             {t('postalCodeLabel')} *
                           </label>
                           <input
-                            id="postal_code"
+                            id="postal_code" autoComplete="postal-code" pattern="[0-9]{2}-[0-9]{3}"
                             type="text"
                             required={orderType === 'delivery'}
-                            placeholder="06-400"
+                            placeholder={restaurant.postalCode}
                             value={postalCode}
                             onChange={(e) => setPostalCode(e.target.value)}
                             className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2.5 text-xs text-foreground focus:outline-none focus:border-primary/35"
@@ -1139,7 +928,7 @@ export default function OrderingWorkflowClient({
                             id="city"
                             type="text"
                             required={orderType === 'delivery'}
-                            placeholder="Ciechanów"
+                            placeholder={restaurant.city}
                             value={city}
                             onChange={(e) => setCity(e.target.value)}
                             className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2.5 text-xs text-foreground focus:outline-none focus:border-primary/35"
@@ -1164,7 +953,14 @@ export default function OrderingWorkflowClient({
                     />
                   </div>
 
-                  {/* Non-payment informational notices */}
+                  <label className="flex items-start gap-3 text-sm">
+                    <input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>
+                    {pl?'Zgadzam się na przetwarzanie moich danych w celu realizacji zamówienia.':'I agree to my data being used to fulfil this order.'}
+                  </label>
+                  <label className="block">{pl?'Płatność przy odbiorze':'Payment on receipt'}
+                  <select className="block w-full p-3 border rounded-xl" value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)}>
+                   {['cash','card'].map(method=><option key={method} value={method+'_on_'+(orderType==='delivery'?'delivery':'pickup')}>{method==='cash'?(pl?'Gotówka':'Cash'):(pl?'Karta':'Card')}</option>)}
+                  </select></label>
                   <div className="p-3 bg-primary/5 border border-primary/15 rounded text-xs space-y-1.5 text-primary/80">
                     <p className="font-semibold">{t('noOnlinePayment')}</p>
                     <p className="text-[10px] italic leading-normal font-sans font-light">
@@ -1265,7 +1061,7 @@ export default function OrderingWorkflowClient({
                       {/* Routing errors */}
                       {deliveryFeeInfo.error && deliveryFeeInfo.errorCode !== 'NO_ZONE' && (
                         <div className="p-2 bg-amber-500/10 border border-amber-500/25 text-amber-300 rounded text-[10px] leading-normal">
-                          {deliveryFeeInfo.error}
+                          {pl?'Nie udało się wycenić dostawy. Sprawdź adres, wybierz odbiór lub zadzwoń.':'Unable to quote delivery. Check the address, choose pickup or call.'} <a className="underline" href={'tel:'+restaurantInfo.phone}>{restaurantInfo.phone}</a>
                         </div>
                       )}
 
@@ -1329,7 +1125,7 @@ export default function OrderingWorkflowClient({
                 <Button
                   type="submit"
                   form="checkout-form"
-                  disabled={loading || basket.length === 0 || (orderType === 'delivery' && !deliveryHours.isOpen) || isBelowMinimumOrder || !!isDeliveryBlocked}
+                  disabled={preview || loading || basket.length === 0 || (orderType === 'delivery' && !deliveryHours.isOpen) || isBelowMinimumOrder || !!isDeliveryBlocked}
                   className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold tracking-wide uppercase text-xs py-3.5 shadow-md hover:shadow-lg transition-all rounded-xl"
                 >
                   {loading ? <GoldSpinner size="sm" /> : t('submitButton')}
@@ -1340,25 +1136,9 @@ export default function OrderingWorkflowClient({
         </div>
       )}
 
-      {/* Floating Cart Button for Desktop (lg viewports only) */}
-      {workflowStep === 'menu' && basket.length > 0 && (
-        <button
-          onClick={() => setCartDrawerOpen(true)}
-          className="hidden lg:flex fixed bottom-8 right-8 z-40 w-16 h-16 rounded-full bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-[#070B1E] items-center justify-center shadow-[0_4px_20px_rgba(245,158,11,0.35)] hover:shadow-[0_8px_30px_rgba(245,158,11,0.5)] transition-all duration-300 transform hover:scale-110 active:scale-95 group focus:outline-none"
-          aria-label="Open cart"
-        >
-          <div className="relative">
-            <ShoppingBag className="w-6 h-6 text-[#070B1E]" />
-            <span className="absolute -top-3.5 -right-3.5 bg-red-600 text-white font-black font-sans text-[10px] w-5 h-5 rounded-full flex items-center justify-center border-2 border-[#050B1E] shadow-md group-hover:scale-110 transition-transform">
-              {basket.reduce((sum, item) => sum + item.quantity, 0)}
-            </span>
-          </div>
-        </button>
-      )}
-
       {/* Sticky Bottom Bar for Mobile Viewports */}
       {workflowStep === 'menu' && basket.length > 0 && (
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#050B1E] border-t border-primary/20 shadow-2xl p-4 flex justify-between items-center gap-4">
+        <div className="dd-cart fixed bottom-0 left-0 right-0 z-40 bg-[#050B1E] border-t border-primary/20 shadow-2xl p-4 flex justify-between items-center gap-4">
           <div className="text-left">
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground block font-bold">
               {t('basketHeader')} ({basket.reduce((sum, i) => sum + i.quantity, 0)})
@@ -1380,7 +1160,7 @@ export default function OrderingWorkflowClient({
 
       {/* Slide-over Side Drawer Cart (Desktop & Mobile viewports) */}
       {cartDrawerOpen && (
-        <div className="fixed inset-0 z-50 overflow-hidden font-sans">
+        <div role="dialog" aria-modal="true" aria-label={t("basketHeader")} className="basket-sheet fixed inset-0 z-50 overflow-hidden font-sans">
           {/* Backdrop Overlay */}
           <div 
             className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300"
@@ -1388,7 +1168,7 @@ export default function OrderingWorkflowClient({
           />
           
           {/* Sliding Cart Panel */}
-          <div className="absolute inset-y-0 right-0 max-w-md w-full bg-gradient-to-b from-[#0e1329] via-[#070b1e] to-[#040614] border-l border-primary/20 shadow-2xl z-50 flex flex-col animate-slide-in-right">
+          <div className="absolute inset-y-0 right-0 max-w-md w-full bg-white border-l border-primary/20 shadow-2xl z-50 flex flex-col animate-slide-in-right">
             {/* Header */}
             <div className="p-4 border-b border-primary/10 flex justify-between items-center bg-primary/5">
               <div className="flex items-center gap-2">
@@ -1400,7 +1180,7 @@ export default function OrderingWorkflowClient({
               <button 
                 onClick={() => setCartDrawerOpen(false)}
                 className="text-muted-foreground hover:text-foreground p-1 hover:bg-white/5 rounded-full transition-colors focus:outline-none"
-                aria-label="Close cart"
+                aria-label={pl?"Zamknij koszyk":"Close cart"}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1437,8 +1217,8 @@ export default function OrderingWorkflowClient({
                         <button 
                           type="button"
                           onClick={() => handleDecreaseQuantity(item.menuItem.id)}
-                          className="text-primary hover:text-white p-0.5 transition-colors focus:outline-none"
-                          title="Reduce"
+                          className="text-primary hover:text-foreground p-0.5 transition-colors focus:outline-none"
+                          title={pl?"Odejmij":"Reduce"}
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -1446,8 +1226,8 @@ export default function OrderingWorkflowClient({
                         <button 
                           type="button"
                           onClick={() => handleAddToBasket(item.menuItem)}
-                          className="text-primary hover:text-white p-0.5 transition-colors focus:outline-none"
-                          title="Increase"
+                          className="text-primary hover:text-foreground p-0.5 transition-colors focus:outline-none"
+                          title={pl?"Dodaj":"Increase"}
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -1457,7 +1237,7 @@ export default function OrderingWorkflowClient({
                       <input
                         type="text"
                         placeholder={t('itemNotePlaceholder')}
-                        value={item.customerNotes}
+                        maxLength={200} value={item.customerNotes}
                         onChange={(e) => handleUpdateItemNotes(item.menuItem.id, e.target.value)}
                         className="flex-1 bg-[#070B1E] border border-primary/10 rounded px-2.5 py-1 text-[10px] text-foreground focus:outline-none focus:border-primary/30"
                       />
@@ -1486,8 +1266,8 @@ export default function OrderingWorkflowClient({
                       <span>{t('deliveryFee')}</span>
                       {deliveryFeeInfo?.loading ? (
                         <span className="text-primary animate-pulse">...</span>
-                      ) : deliveryFeeInfo?.error ? (
-                        <span className="text-amber-500 font-medium italic">{t('deliveryFeeTbd')}</span>
+                      ) : !deliveryFeeInfo || deliveryFeeInfo.error || deliveryFeeInfo.action!=='allow' ? (
+                        <span className="text-amber-500 font-medium italic">{pl?"Do ustalenia":"To confirm"}</span>
                       ) : (
                         <span className="font-mono">{liveDeliveryFee.toFixed(2)} PLN</span>
                       )}
@@ -1514,14 +1294,16 @@ export default function OrderingWorkflowClient({
                   </div>
                 )}
 
-                <Button 
+                {orderType==='delivery'&&!routingConfigured&&<a href={'tel:'+restaurantInfo.phone} className="block text-center underline">{pl?'Zamów dostawę telefonicznie':'Call for delivery'} · {restaurantInfo.phone}</a>}
+                <Button
                   onClick={() => {
                     setCartDrawerOpen(false);
-                    setWorkflowStep('checkout');
+                    if(orderType==='delivery' && !routingConfigured && operationalStatus.takeaway_enabled)setOrderType('takeaway');
+                    setWorkflowStep('checkout'); window.scrollTo(0,0);
                   }}
                   className="w-full bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-[#070B1E] font-black text-xs uppercase tracking-wider py-3 shadow-[0_4px_15px_rgba(245,158,11,0.15)] hover:shadow-[0_6px_20px_rgba(245,158,11,0.3)] transition-all duration-300 rounded-xl"
                 >
-                  {locale === 'pl' ? 'Przejdź do kasy' : 'Go to checkout'}
+                  {orderType==='delivery' && !routingConfigured && operationalStatus.takeaway_enabled ? (pl?'Przejdź do odbioru osobistego':'Continue with pickup') : (pl?'Przejdź do kasy':'Go to checkout')}
                 </Button>
               </div>
             )}

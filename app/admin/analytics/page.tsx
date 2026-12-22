@@ -11,7 +11,7 @@ export async function generateMetadata() {
   const cookieStore = await cookies();
   const locale = cookieStore.get("NEXT_LOCALE")?.value || "pl";
   return {
-    title: locale === "en" ? "Analytics — Namaste Admin" : "Raporty i Analizy — Namaste Admin",
+    title: locale === "en" ? "Analytics — Delhi Delicious Admin" : "Raporty i Analizy — Delhi Delicious Admin",
     robots: { index: false, follow: false },
   };
 }

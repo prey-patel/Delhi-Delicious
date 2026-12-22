@@ -1,5 +1,8 @@
 "use client";
+import {useLocale, useTranslations} from 'next-intl';
+import {menuName} from '@/lib/admin/menu-name';
 
+import { restaurant } from "@/config/restaurant";
 import React, { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -51,6 +54,8 @@ interface Props {
 
 export default function ManualOrderForm({ menuItems, categories }: Props) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('manualOrder');
   const [isPending, startTransition] = useTransition();
 
   // 1. Customer Details State
@@ -75,7 +80,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
   const [prepTimeMinutes, setPrepTimeMinutes] = useState<number>(30); // Default 30 min ETA
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryPostalCode, setDeliveryPostalCode] = useState("");
-  const [deliveryCity, setDeliveryCity] = useState("Ciechanów");
+  const [deliveryCity, setDeliveryCity] = useState(restaurant.city);
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [isFeeManuallySet, setIsFeeManuallySet] = useState(false);
 
@@ -202,7 +207,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
               durationMinutes: null,
               walkDistanceKm: null,
               walkDurationMinutes: null,
-              zoneName: fallback.fee === 0 ? "Free Postal Zone" : "Postal Zone",
+              zoneName: fallback.fee === 0 ? t('freeZone') : t('zone'),
               action: "allow"
             });
           } else {
@@ -210,7 +215,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
             setFeeStatus({
               calculated: false,
               loading: false,
-              error: data.error || "Address is outside active delivery zones.",
+              error: data.code === 'NO_ZONE' ? t('zoneError') : t('routeError'),
               distanceKm: null,
               durationMinutes: null,
               walkDistanceKm: null,
@@ -233,14 +238,14 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
             durationMinutes: null,
             walkDistanceKm: null,
             walkDurationMinutes: null,
-            zoneName: "Postal Zone (Offline)",
+            zoneName: t('offlineZone'),
             action: "allow"
           });
         } else {
           setFeeStatus({
             calculated: false,
             loading: false,
-            error: "Could not auto-calculate route fee. Enter manually.",
+            error: t('routeError'),
             distanceKm: null,
             durationMinutes: null,
             walkDistanceKm: null,
@@ -253,7 +258,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
     }, 800);
 
     return () => clearTimeout(delayDebounce);
-  }, [deliveryAddress, deliveryPostalCode, deliveryCity, orderType, isFeeManuallySet]);
+  }, [deliveryAddress, deliveryPostalCode, deliveryCity, orderType, isFeeManuallySet, t]);
 
   // Recalculate totals server-side when basket changes or delivery fee changes
   useEffect(() => {
@@ -278,13 +283,13 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
             totalAmount: res.totalAmount || 0
           });
         } else {
-          setErrorMsg(res.error || "Totals calculation failed.");
+          setErrorMsg(locale === 'en' && res.error || t('totalsError'));
         }
       });
     }, 400);
 
     return () => clearTimeout(delayDebounce);
-  }, [basket, orderType, deliveryFee]);
+  }, [basket, orderType, deliveryFee, t, locale]);
 
   // Disable customer email if email is empty
   useEffect(() => {
@@ -343,12 +348,13 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
     setSuccessMsg(null);
 
     if (basket.length === 0) {
-      setErrorMsg("Select at least 1 menu item.");
+      setErrorMsg(t('selectFirst'));
       return;
     }
 
     const payload = {
       customer_name: customerName,
+      customer_language: customerLanguage,
       customer_email: customerEmail.trim() || null,
       customer_phone: customerPhone,
       order_type: orderType,
@@ -373,13 +379,20 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
     startTransition(async () => {
       const res = await createManualOrderAction(payload);
       if (res.success) {
-        setSuccessMsg("Order created successfully! Redirecting...");
+        setSuccessMsg(t('success'));
         setBasket([]);
         setTimeout(() => {
           router.push("/admin/orders");
         }, 1500);
       } else {
-        setErrorMsg(res.error || "Order creation failed.");
+        const fields: Record<string, string> = {
+          customer_name: t('name'), customer_email: t('email'), customer_phone: t('phone'),
+          delivery_address: t('street'), delivery_postal_code: t('postal'), delivery_city: t('city'),
+          delivery_fee: t('fee'), payment_method: t('payment'), customer_notes: t('notes'),
+          admin_notes: t('internal'), items: t('basket')
+        };
+        const field = 'invalidField' in res && typeof res.invalidField === 'string' ? fields[res.invalidField] : undefined;
+        setErrorMsg(locale === 'en' && res.error ? res.error : field ? t('checkField', {field}) : t('failed'));
       }
     });
   };
@@ -387,8 +400,8 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
   // Filter Menu Items
   const filteredMenuItems = menuItems.filter(item => {
     const matchesSearch = 
-      item.name_en.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.name_pl.toLowerCase().includes(searchQuery.toLowerCase());
+      item.name_en?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.name_pl?.toLowerCase().includes(searchQuery.toLowerCase());
     
     const matchesCategory = 
       selectedCategoryId === "all" || 
@@ -410,9 +423,9 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
           </Link>
           <div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#3D2C1E]">
-              New Manual Order
+              {t('title')}
             </h1>
-            <p className="text-xs text-muted-foreground">Phone / Walk-in order management panel</p>
+            <p className="text-xs text-muted-foreground">{t('subtitle')}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -422,7 +435,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
             className="bg-[#9E690A] hover:bg-[#855807] active:bg-[#6C4705] text-white font-semibold text-sm px-6 h-10 shadow-sm disabled:opacity-50"
           >
             {isPending ? <GoldSpinner className="w-4 h-4 mr-2" /> : <ShoppingBag className="w-4 h-4 mr-2" />}
-            Save & Create Order
+            {t('save')}
           </Button>
         </div>
       </div>
@@ -442,127 +455,17 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
       )}
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="edit-canvas sales-pad">
         
         {/* Left column (Form sections & Menu) */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="space-y-6">
           
-          {/* Card 1: Customer Details */}
-          <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b border-[#FAF9F5] pb-2">
-              <User className="w-4 h-4 text-[#9E690A]" />
-              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">Customer Info</h2>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Customer Name *</label>
-                <input 
-                  type="text" 
-                  required
-                  placeholder="e.g. John Doe"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] focus:ring-1 focus:ring-[#9E690A] bg-white text-black"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Phone Number *</label>
-                <input 
-                  type="text" 
-                  required
-                  placeholder="e.g. +48 511 984 331"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] focus:ring-1 focus:ring-[#9E690A] bg-white text-black"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Email Address (Optional)</label>
-                <input 
-                  type="email" 
-                  placeholder="e.g. customer@example.com"
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] focus:ring-1 focus:ring-[#9E690A] bg-white text-black"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Customer Language</label>
-                <div className="flex gap-2">
-                  <Button 
-                    type="button"
-                    onClick={() => setCustomerLanguage("pl")}
-                    className={`flex-1 h-10 text-xs border ${customerLanguage === "pl" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold flex items-center justify-center gap-1.5`}
-                  >
-                    <Globe className="w-3.5 h-3.5" />
-                    Polish (PL)
-                  </Button>
-                  <Button 
-                    type="button"
-                    onClick={() => setCustomerLanguage("en")}
-                    className={`flex-1 h-10 text-xs border ${customerLanguage === "en" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold flex items-center justify-center gap-1.5`}
-                  >
-                    <Globe className="w-3.5 h-3.5" />
-                    English (EN)
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </PremiumCard>
-
-          {/* Card 2: Order Type & Source */}
-          <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b border-[#FAF9F5] pb-2">
-              <Info className="w-4 h-4 text-[#9E690A]" />
-              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">Order Settings</h2>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Order Type *</label>
-                <div className="flex gap-2">
-                  <Button 
-                    type="button"
-                    onClick={() => setOrderType("takeaway")}
-                    className={`flex-1 h-10 text-xs border ${orderType === "takeaway" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold`}
-                  >
-                    Takeaway / Wynos
-                  </Button>
-                  <Button 
-                    type="button"
-                    onClick={() => setOrderType("delivery")}
-                    className={`flex-1 h-10 text-xs border ${orderType === "delivery" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold`}
-                  >
-                    Delivery / Dostawa
-                  </Button>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Order Source</label>
-                <select 
-                  value={orderSource}
-                  onChange={(e) => setOrderSource(e.target.value as any)}
-                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] bg-white text-black"
-                >
-                  <option value="phone">Phone Call</option>
-                  <option value="walk_in">Walk-in Customer</option>
-                  <option value="admin">Admin Panel</option>
-                </select>
-              </div>
-            </div>
-          </PremiumCard>
-
           {/* Card 3: Menu Item Selection */}
           <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[#FAF9F5] pb-2">
               <div className="flex items-center gap-2">
                 <Search className="w-4 h-4 text-[#9E690A]" />
-                <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">Select Dishes</h2>
+                <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">{t('select')}</h2>
               </div>
               
               {/* Category selector */}
@@ -572,7 +475,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                   onClick={() => setSelectedCategoryId("all")}
                   className={`h-7 px-2.5 text-[10px] uppercase font-bold rounded-full ${selectedCategoryId === "all" ? "bg-[#9E690A] text-white" : "bg-[#FAF9F5] text-[#5C4D3C] hover:bg-[#EAE3D2]"}`}
                 >
-                  All
+                  {t('all')}
                 </Button>
                 {categories.map(cat => (
                   <Button 
@@ -581,7 +484,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                     onClick={() => setSelectedCategoryId(cat.id)}
                     className={`h-7 px-2.5 text-[10px] uppercase font-bold rounded-full ${selectedCategoryId === cat.id ? "bg-[#9E690A] text-white" : "bg-[#FAF9F5] text-[#5C4D3C] hover:bg-[#EAE3D2]"}`}
                   >
-                    {customerLanguage === "en" ? cat.name_en : cat.name_pl}
+                    {menuName(locale, cat.name_en, cat.name_pl)}
                   </Button>
                 ))}
               </div>
@@ -592,7 +495,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <input 
                 type="text" 
-                placeholder="Search dishes by name..."
+                placeholder={t('search')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full h-10 pl-9 pr-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] bg-white text-black"
@@ -612,7 +515,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                   >
                     <div className="space-y-0.5">
                       <p className="text-xs font-bold text-[#3D2C1E]">
-                        {customerLanguage === "en" ? item.name_en : item.name_pl}
+                        {menuName(locale, item.name_en, item.name_pl)}
                       </p>
                       <p className="text-[11px] font-semibold text-[#9E690A]">
                         {Number(item.price).toFixed(2)} PLN
@@ -624,31 +527,142 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                       onClick={() => handleAddToBasket(item)}
                       className="h-8 px-3 border border-[#9E690A] text-[#9E690A] bg-white hover:bg-[#9E690A] hover:text-white text-xs font-bold transition-all disabled:opacity-50"
                     >
-                      Add
+                      {t('add')}
                     </Button>
                   </div>
                 );
               })}
               {filteredMenuItems.length === 0 && (
-                <p className="text-xs text-muted-foreground text-center col-span-2 py-6">No matching dishes found.</p>
+                <p className="text-xs text-muted-foreground text-center col-span-2 py-6">{t('noResults')}</p>
               )}
             </div>
           </PremiumCard>
 
+          {/* Card 1: Customer Details */}
+          <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-[#FAF9F5] pb-2">
+              <User className="w-4 h-4 text-[#9E690A]" />
+              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">{t('customer')}</h2>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground block">{t('name')}</label>
+                <input 
+                  type="text" 
+                  required
+                  placeholder={t('exampleName')}
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] focus:ring-1 focus:ring-[#9E690A] bg-white text-black"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground block">{t('phone')}</label>
+                <input 
+                  type="text" 
+                  required
+                  placeholder={t('examplePhone')}
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] focus:ring-1 focus:ring-[#9E690A] bg-white text-black"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground block">{t('email')}</label>
+                <input 
+                  type="email" 
+                  placeholder={t('exampleEmail')}
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] focus:ring-1 focus:ring-[#9E690A] bg-white text-black"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground block">{t('language')}</label>
+                <div className="flex gap-2">
+                  <Button 
+                    type="button"
+                    onClick={() => setCustomerLanguage("pl")}
+                    className={`flex-1 h-10 text-xs border ${customerLanguage === "pl" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold flex items-center justify-center gap-1.5`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    {t('polish')}
+                  </Button>
+                  <Button 
+                    type="button"
+                    onClick={() => setCustomerLanguage("en")}
+                    className={`flex-1 h-10 text-xs border ${customerLanguage === "en" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold flex items-center justify-center gap-1.5`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    {t('english')}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </PremiumCard>
+
+          {/* Card 2: Order Type & Source */}
+          <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4">
+            <div className="flex items-center gap-2 border-b border-[#FAF9F5] pb-2">
+              <Info className="w-4 h-4 text-[#9E690A]" />
+              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">{t('settings')}</h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground block">{t('type')}</label>
+                <div className="flex gap-2">
+                  <Button 
+                    type="button"
+                    onClick={() => setOrderType("takeaway")}
+                    className={`flex-1 h-10 text-xs border ${orderType === "takeaway" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold`}
+                  >
+                    {t('pickup')}
+                  </Button>
+                  <Button 
+                    type="button"
+                    onClick={() => setOrderType("delivery")}
+                    className={`flex-1 h-10 text-xs border ${orderType === "delivery" ? "bg-[#9E690A] text-white border-[#9E690A]" : "bg-white text-[#3D2C1E] border-[#EAE3D2] hover:bg-[#FAF9F5]"} font-semibold`}
+                  >
+                    {t('delivery')}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground block">{t('source')}</label>
+                <select 
+                  value={orderSource}
+                  onChange={(e) => setOrderSource(e.target.value as any)}
+                  className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] bg-white text-black"
+                >
+                  <option value="phone">{t('call')}</option>
+                  <option value="walk_in">{t('walkIn')}</option>
+                  <option value="admin">{t('admin')}</option>
+                </select>
+              </div>
+            </div>
+          </PremiumCard>
+
+
         </div>
 
         {/* Right column (Basket, Fulfillment, Totals) */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="editor-preview space-y-6">
           
           {/* Card 4: Basket */}
           <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[#FAF9F5] pb-2">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-[#9E690A]" />
-                <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">Basket</h2>
+                <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">{t('basket')}</h2>
               </div>
               <span className="text-[11px] font-bold bg-[#FAF9F5] text-[#9E690A] px-2 py-0.5 rounded-full border border-[#EAE3D2]">
-                {basket.reduce((sum, b) => sum + b.quantity, 0)} items
+                {t('count', {count: basket.reduce((sum, b) => sum + b.quantity, 0)})}
               </span>
             </div>
 
@@ -659,10 +673,10 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-0.5">
                       <p className="text-xs font-bold text-[#3D2C1E]">
-                        {customerLanguage === "en" ? item.name_en : item.name_pl}
+                        {menuName(locale, item.name_en, item.name_pl)}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        {(item.price * item.quantity).toFixed(2)} PLN (Subtotal)
+                        {(item.price * item.quantity).toFixed(2)} {t('lineTotal')}
                       </p>
                     </div>
 
@@ -697,7 +711,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                   {/* Item notes input */}
                   <input 
                     type="text" 
-                    placeholder="Item-level notes (e.g. no onion, extra spicy)"
+                    placeholder={t('itemNotes')}
                     value={item.customer_notes}
                     onChange={(e) => handleUpdateItemNotes(item.menu_item_id, e.target.value)}
                     className="w-full h-8 px-2 border border-[#EAE3D2] rounded text-[11px] focus:outline-none focus:border-[#9E690A] bg-[#FAF9F5]/20 text-black"
@@ -706,8 +720,8 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
               ))}
               {basket.length === 0 && (
                 <div className="py-8 text-center text-xs text-muted-foreground space-y-1">
-                  <p>Basket is empty.</p>
-                  <p className="text-[10px]">Add dishes from the menu selector.</p>
+                  <p>{t('empty')}</p>
+                  <p className="text-[10px]">{t('hint')}</p>
                 </div>
               )}
             </div>
@@ -717,13 +731,13 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
           <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4">
             <div className="flex items-center gap-2 border-b border-[#FAF9F5] pb-2">
               <Calendar className="w-4 h-4 text-[#9E690A]" />
-              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">Fulfillment & Address</h2>
+              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">{t('address')}</h2>
             </div>
 
             {/* ETA Picker */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground block">
-                {orderType === "delivery" ? "Delivery ETA" : "Pickup ETA"} (Minutes)
+                {orderType === "delivery" ? t('deliveryEta') : t('pickupEta')} {t('minutes')}
               </label>
               <div className="grid grid-cols-5 gap-1.5">
                 {[15, 30, 45, 60, 90].map(mins => (
@@ -742,11 +756,11 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
             {/* Address fields (Conditional on Delivery) */}
             <div className={orderType === "delivery" ? "space-y-3 pt-2 border-t border-[#FAF9F5]" : "hidden"}>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Street Address *</label>
+                <label className="text-xs font-semibold text-muted-foreground block">{t('street')}</label>
                 <input 
                   type="text" 
                   required={orderType === "delivery"}
-                  placeholder="e.g. Warszawska 10/2"
+                  placeholder={t('exampleStreet')}
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
                   autoComplete="new-password"
@@ -756,11 +770,11 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
               
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-muted-foreground block">Postal Code *</label>
+                  <label className="text-xs font-semibold text-muted-foreground block">{t('postal')}</label>
                   <input 
                     type="text" 
                     required={orderType === "delivery"}
-                    placeholder="XX-XXX (e.g. 06-400)"
+                    placeholder={t('examplePostal')}
                     value={deliveryPostalCode}
                     onChange={handlePostalCodeChange}
                     autoComplete="new-password"
@@ -768,11 +782,11 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-muted-foreground block">City *</label>
+                  <label className="text-xs font-semibold text-muted-foreground block">{t('city')}</label>
                   <input 
                     type="text" 
                     required={orderType === "delivery"}
-                    placeholder="e.g. Ciechanów"
+                    placeholder={t('exampleCity')}
                     value={deliveryCity}
                     onChange={(e) => setDeliveryCity(e.target.value)}
                     autoComplete="new-password"
@@ -784,16 +798,16 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
               {/* Delivery Fee Input */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-muted-foreground block">Delivery Fee (PLN)</label>
+                  <label className="text-xs font-semibold text-muted-foreground block">{t('fee')}</label>
                   <div className="flex gap-1.5 items-center">
                     {feeStatus.loading && (
                       <span className="text-[9px] font-bold text-muted-foreground animate-pulse">
-                        Calculating...
+                        {t('calculating')}
                       </span>
                     )}
                     {feeStatus.calculated && !isFeeManuallySet && (
                       <span className="text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        {feeStatus.zoneName || "Zone Match"}
+                        {feeStatus.zoneName || t('match')}
                       </span>
                     )}
                     {isFeeManuallySet && (
@@ -805,7 +819,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                         }}
                         className="text-[9px] font-bold text-[#9E690A] hover:underline bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full"
                       >
-                        Reset to Auto
+                        {t('reset')}
                       </button>
                     )}
                   </div>
@@ -829,18 +843,18 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                 {feeStatus.calculated && !feeStatus.loading && (
                   <div className="text-[10px] text-emerald-700 font-medium space-y-0.5 mt-1 bg-emerald-50/50 p-2 rounded border border-emerald-100">
                     <p className="flex justify-between">
-                      <span>🚗 Driving Distance:</span>
-                      <span className="font-mono">{feeStatus.distanceKm ? `${feeStatus.distanceKm.toFixed(2)} km (${feeStatus.durationMinutes} mins)` : "N/A"}</span>
+                      <span>{t('driving')}</span>
+                      <span className="font-mono">{feeStatus.distanceKm ? `${feeStatus.distanceKm.toFixed(2)} km (${feeStatus.durationMinutes} min)` : "\u2014"}</span>
                     </p>
                     {feeStatus.walkDistanceKm !== null && (
                       <p className="flex justify-between">
-                        <span>🚶 Walking Distance:</span>
-                        <span className="font-mono">{`${feeStatus.walkDistanceKm.toFixed(2)} km (${feeStatus.walkDurationMinutes} mins)`}</span>
+                        <span>{t('walking')}</span>
+                        <span className="font-mono">{`${feeStatus.walkDistanceKm.toFixed(2)} km (${feeStatus.walkDurationMinutes} min)`}</span>
                       </p>
                     )}
                     {feeStatus.action === "block" && (
                       <p className="text-rose-700 font-bold mt-1">
-                        ⚠️ Address is outside our delivery area!
+                        {t('outside')}
                       </p>
                     )}
                   </div>
@@ -848,7 +862,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                 {feeStatus.error && !feeStatus.loading && (
                   <p className="text-[10px] text-amber-700 flex items-center gap-1 mt-1">
                     <Info className="w-3 h-3" />
-                    {feeStatus.error} Enter manually if needed.
+                    {feeStatus.error} {t('manual')}
                   </p>
                 )}
               </div>
@@ -856,7 +870,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
 
             {/* Payment Method Selector */}
             <div className="space-y-1 pt-2 border-t border-[#FAF9F5]">
-              <label className="text-xs font-semibold text-muted-foreground block">Payment Method *</label>
+              <label className="text-xs font-semibold text-muted-foreground block">{t('payment')}</label>
               <div className="relative">
                 <CreditCard className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <select 
@@ -866,13 +880,13 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                 >
                   {orderType === "takeaway" ? (
                     <>
-                      <option value="cash_on_pickup">Cash on Pickup</option>
-                      <option value="card_on_pickup">Card on Pickup</option>
+                      <option value="cash_on_pickup">{t('cashPickup')}</option>
+                      <option value="card_on_pickup">{t('cardPickup')}</option>
                     </>
                   ) : (
                     <>
-                      <option value="cash_on_delivery">Cash on Delivery</option>
-                      <option value="card_on_delivery">Card on Delivery</option>
+                      <option value="cash_on_delivery">{t('cashDelivery')}</option>
+                      <option value="card_on_delivery">{t('cardDelivery')}</option>
                     </>
                   )}
                 </select>
@@ -884,28 +898,28 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
           <PremiumCard hoverable={false} className="border-[#EAE3D2] bg-white p-5 space-y-4 shadow-sm">
             <div className="flex items-center gap-2 border-b border-[#FAF9F5] pb-2">
               <Info className="w-4 h-4 text-[#9E690A]" />
-              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">Totals & Confirmation</h2>
+              <h2 className="text-sm font-serif font-black uppercase tracking-wider text-[#3D2C1E]">{t('confirmation')}</h2>
             </div>
 
             {/* Totals Summary */}
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between text-muted-foreground">
-                <span>Subtotal:</span>
+                <span>{t('subtotal')}</span>
                 <span className="font-bold text-[#3D2C1E]">{totals.subtotal.toFixed(2)} PLN</span>
               </div>
               <div className="flex items-center justify-between text-muted-foreground">
-                <span>Packaging:</span>
+                <span>{t('packaging')}</span>
                 <span className="font-bold text-[#3D2C1E]">{totals.packagingTotal.toFixed(2)} PLN</span>
               </div>
               {orderType === "delivery" ? (
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span>Delivery Fee:</span>
+                  <span>{t('deliveryFee')}</span>
                   <span className="font-bold text-[#3D2C1E]">{deliveryFee.toFixed(2)} PLN</span>
                 </div>
               ) : null}
               
               <div className="flex items-center justify-between border-t border-[#EAE3D2] pt-2 text-base font-serif font-black text-[#3D2C1E]">
-                <span>Total Amount:</span>
+                <span>{t('total')}</span>
                 <div className="flex items-center gap-2">
                   {isCalculating && <GoldSpinner className="w-4 h-4" />}
                   <span>{totals.totalAmount.toFixed(2)} PLN</span>
@@ -916,10 +930,10 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
             {/* Notes Section */}
             <div className="space-y-3 pt-2 border-t border-[#FAF9F5]">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Customer Notes (Printed on bill)</label>
+                <label className="text-xs font-semibold text-muted-foreground block">{t('notes')}</label>
                 <input 
                   type="text" 
-                  placeholder="e.g. Allergy warning, gate code"
+                  placeholder={t('exampleNotes')}
                   value={customerNotes}
                   onChange={(e) => setCustomerNotes(e.target.value)}
                   className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] bg-white text-black"
@@ -927,10 +941,10 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground block">Admin Notes (Internal only)</label>
+                <label className="text-xs font-semibold text-muted-foreground block">{t('internal')}</label>
                 <input 
                   type="text" 
-                  placeholder="e.g. Frequent customer, promo exception"
+                  placeholder={t('exampleInternal')}
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
                   className="w-full h-10 px-3 border border-[#EAE3D2] rounded-md text-sm focus:outline-none focus:border-[#9E690A] bg-white text-black"
@@ -948,11 +962,11 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                   onChange={(e) => setSendCustomerEmail(e.target.checked)}
                   className="rounded border-[#EAE3D2] text-[#9E690A] focus:ring-[#9E690A] h-4 w-4"
                 />
-                Send confirmation email to customer
+                {t('send')}
               </label>
 
               <div className="flex items-center justify-between pt-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Immediate KDS Approval:</span>
+                <span className="font-semibold text-muted-foreground">{t('approval')}</span>
                 <div className="flex items-center gap-4">
                   <label className="flex items-center gap-1 cursor-pointer font-bold text-emerald-800">
                     <input 
@@ -962,7 +976,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                       onChange={() => setOrderStatus("approved")}
                       className="text-[#9E690A] focus:ring-[#9E690A]"
                     />
-                    Approved (Default)
+                    {t('approved')}
                   </label>
                   <label className="flex items-center gap-1 cursor-pointer font-bold text-amber-800">
                     <input 
@@ -972,7 +986,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                       onChange={() => setOrderStatus("pending")}
                       className="text-[#9E690A] focus:ring-[#9E690A]"
                     />
-                    Pending
+                    {t('pending')}
                   </label>
                 </div>
               </div>
@@ -982,7 +996,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
             {basket.length === 0 && (
               <p className="text-[10px] text-rose-700 leading-normal text-center mt-2 flex items-center justify-center gap-1">
                 <Info className="w-3 h-3" />
-                You must add at least one dish before creating this order.
+                {t('addFirst')}
               </p>
             )}
 

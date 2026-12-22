@@ -260,7 +260,7 @@ export default function UserModal({
                 disabled={isEdit || isReadOnlyForCaller}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. anna@namaste.pl"
+                placeholder="e.g. anna@example.com"
                 className="w-full text-sm px-3.5 py-2.5 bg-background border border-primary/10 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all disabled:opacity-50 text-foreground"
               />
             </div>
@@ -275,7 +275,7 @@ export default function UserModal({
                 disabled={isReadOnlyForCaller}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="e.g. +48 511 984 331"
+                placeholder="e.g. +48 739 683 485"
                 className="w-full text-sm px-3.5 py-2.5 bg-background border border-primary/10 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all disabled:opacity-50 text-foreground"
               />
             </div>
@@ -325,10 +325,10 @@ export default function UserModal({
                 className="w-full text-sm px-3.5 py-2.5 bg-background border border-primary/10 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all disabled:opacity-50 text-foreground"
               >
                 {/* Owners can select any role. Managers can only select staff and kitchen */}
-                {callerRole === 'owner' && <option value="owner">Owner (Właściciel)</option>}
-                {callerRole === 'owner' && <option value="manager">Manager (Menedżer)</option>}
+                {callerRole === 'owner' && <option value="owner">{locale==='en'?'Owner':'Właściciel'}</option>}
+                {callerRole === 'owner' && <option value="manager">{locale==='en'?'Manager':'Menedżer'}</option>}
                 <option value="kitchen">{locale === 'en' ? 'Kitchen (KDS)' : 'Kuchnia (Kucharz / KDS)'}</option>
-                <option value="staff">Staff (Obsługa kelnerska)</option>
+                <option value="staff">{locale==='en'?'Staff':'Obsługa kelnerska'}</option>
               </select>
             </div>
 

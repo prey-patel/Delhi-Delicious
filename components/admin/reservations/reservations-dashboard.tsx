@@ -3,7 +3,9 @@
 import React, { useState, useTransition, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { useTranslations } from 'next-intl';
+import {QuietState} from '../service-art';
+import Link from 'next/link';
+import {useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import StatusPill from '@/components/ui/status-pill';
 import PremiumCard from '@/components/ui/premium-card';
@@ -131,6 +133,7 @@ export default function ReservationsDashboard({ initialReservations, tables, met
     };
   }, [router]);
 
+  const pl=useLocale()==='pl';
   const t = useTranslations('adminReservations');
   const [isPending, startTransition] = useTransition();
 
@@ -280,7 +283,7 @@ export default function ReservationsDashboard({ initialReservations, tables, met
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5 gap-4">
         <div>
           <h1 className="text-3xl font-serif font-bold text-primary">{t('title')}</h1>
-          <p className="text-xs text-muted-foreground mt-1">Manage and track guest table reservations</p>
+          <p className="text-xs text-muted-foreground mt-1">{pl?'Plan sali i rezerwacje gości':'Guest bookings and table assignments'}</p>
         </div>
         <div className="flex gap-2">
           <Button 
@@ -305,39 +308,14 @@ export default function ReservationsDashboard({ initialReservations, tables, met
         </div>
       )}
 
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <PremiumCard hoverable={false} className="border-yellow-500/25 bg-yellow-500/5 [.admin-theme_&]:border-yellow-300/60 [.admin-theme_&]:bg-yellow-50/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('pendingCount')}
-          </p>
-          <p className="text-3xl font-bold text-yellow-600 [.admin-theme_&]:text-yellow-800 dark:text-yellow-400 font-serif">{metrics.pendingCount}</p>
-        </PremiumCard>
-
-        <PremiumCard hoverable={false} className="border-green-500/25 bg-green-500/5 [.admin-theme_&]:border-green-300/60 [.admin-theme_&]:bg-green-50/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('confirmedToday')}
-          </p>
-          <p className="text-3xl font-bold text-green-600 [.admin-theme_&]:text-green-800 dark:text-green-400 font-serif">{metrics.confirmedToday}</p>
-        </PremiumCard>
-
-        <PremiumCard hoverable={false} className="border-primary/25 bg-primary/5 [.admin-theme_&]:border-primary/30/60 [.admin-theme_&]:bg-primary/5/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('upcomingCount')}
-          </p>
-          <p className="text-3xl font-bold text-primary font-serif">{metrics.upcomingCount}</p>
-        </PremiumCard>
-
-        <PremiumCard hoverable={false} className="border-orange-500/25 bg-orange-500/5 [.admin-theme_&]:border-orange-300/60 [.admin-theme_&]:bg-orange-50/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('cancelledCount')}
-          </p>
-          <p className="text-3xl font-bold text-orange-600 [.admin-theme_&]:text-orange-800 dark:text-orange-400 font-serif">{metrics.cancelledCount}</p>
-        </PremiumCard>
-      </div>
-
+      <div className="folio booking-desk">
+        <aside>
+          <dl className="folio-facts">{(['pendingCount','confirmedToday','upcomingCount','cancelledCount'] as const).map(key=><div key={key}><dt>{t(key)}</dt><dd>{metrics[key]}</dd></div>)}</dl>
+          <Link className="folio-cross" href="/admin/tables">{pl?'Stoliki i kody QR':'Tables & QR codes'} ↗</Link>
+        </aside>
+        <section>
       {/* Filters bar */}
-      <div className="flex flex-col lg:flex-row gap-4 p-4 bg-card border border-border rounded-lg items-end lg:items-center">
+      <div className="filter-line">
         
         {/* Search */}
         <div className="w-full lg:w-72 relative space-y-1">
@@ -408,10 +386,12 @@ export default function ReservationsDashboard({ initialReservations, tables, met
 
       </div>
 
-      {/* Grid / Table Container */}
+{reservations.length===0?<QuietState scene="bookings" title={pl?'Brak rezerwacji':'No reservations'}>
+           {(search||statusFilter!=='all'||dateFilter)&&<button onClick={handleResetFilters}>{pl?'Wyczyść filtry':'Clear filters'}</button>}
+        </QuietState>:(
       <div className="bg-card border border-border rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="dd-records w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-muted-foreground uppercase tracking-widest text-[9px] font-bold">
                 <th className="p-4">Customer</th>
@@ -443,7 +423,7 @@ export default function ReservationsDashboard({ initialReservations, tables, met
                   return (
                     <tr key={res.id} className="hover:bg-muted/50 transition-colors">
                       {/* Customer Info */}
-                      <td className="p-4 space-y-0.5">
+                      <td data-label="Customer" className="p-4 space-y-0.5">
                         <div className="font-semibold text-foreground text-sm">{res.customer_name}</div>
                         <div className="text-muted-foreground/60">{res.customer_phone}</div>
                         {res.customer_email && (
@@ -454,12 +434,12 @@ export default function ReservationsDashboard({ initialReservations, tables, met
                       </td>
 
                       {/* Reference Code */}
-                      <td className="p-4 font-mono text-[10px] text-muted-foreground/80 select-all">
+                      <td data-label="Reference Code" className="p-4 font-mono text-[10px] text-muted-foreground/80 select-all">
                         #{(res.token || res.id).substring(0, 8).toUpperCase()}
                       </td>
 
                       {/* Date & Time */}
-                      <td className="p-4 space-y-0.5">
+                      <td data-label="Date & Time" className="p-4 space-y-0.5">
                         <div className="flex items-center gap-1 text-foreground font-medium">
                           <Calendar className="w-3.5 h-3.5 text-primary" />
                           {dateStr}
@@ -471,12 +451,12 @@ export default function ReservationsDashboard({ initialReservations, tables, met
                       </td>
 
                       {/* Guests */}
-                      <td className="p-4 text-center text-sm font-semibold text-foreground">
+                      <td data-label="Guests" className="p-4 text-center text-sm font-semibold text-foreground">
                         {res.guests_count}
                       </td>
 
                       {/* Table Assignment */}
-                      <td className="p-4">
+                      <td data-label="Assigned Table" className="p-4">
                         {res.dining_tables ? (
                           <div className="flex items-center gap-1.5 text-primary">
                             <Table className="w-3.5 h-3.5" />
@@ -490,7 +470,7 @@ export default function ReservationsDashboard({ initialReservations, tables, met
                       </td>
 
                       {/* Status */}
-                      <td className="p-4">
+                      <td data-label="Status" className="p-4">
                         <StatusPill 
                           status={getStatusPillType(res.status)} 
                           label={t(`status.${res.status}` as any)} 
@@ -498,7 +478,7 @@ export default function ReservationsDashboard({ initialReservations, tables, met
                       </td>
 
                       {/* Actions */}
-                      <td className="p-4 text-right space-x-1.5 space-y-1">
+                      <td data-label="Actions" className="p-4 text-right space-x-1.5 space-y-1">
                         
                         {/* View details */}
                         <Button
@@ -587,6 +567,9 @@ export default function ReservationsDashboard({ initialReservations, tables, met
         </div>
       </div>
 
+)}
+        </section>
+      </div>
       {/* Action / Detail Modal */}
       {actionType && selectedRes && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">

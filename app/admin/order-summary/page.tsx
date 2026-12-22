@@ -6,7 +6,7 @@ import OrderSummaryDashboard from '@/components/admin/order-summary/order-summar
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Order Summary — Namaste Admin',
+  title: 'Order Summary — Delhi Delicious Admin',
   description: 'Smart search, advanced filters and customer CRM intelligence.',
 };
 

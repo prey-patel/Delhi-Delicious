@@ -1,20 +1,16 @@
 'use client';
 
-import React, { useState, useTransition, useEffect, useRef } from 'react';
+import React, { useState, useTransition, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { useTranslations } from 'next-intl';
-import StatusPill from '@/components/ui/status-pill';
-import PremiumCard from '@/components/ui/premium-card';
-import GoldSpinner from '@/components/ui/gold-spinner';
+import { useLocale, useTranslations } from 'next-intl';
 
 import {
   updateInquiryStatusAction,
   replyToInquiryAction
 } from '@/app/admin/inquiries/actions';
 import {
-  Mail, MailOpen, Inbox, Search, RefreshCw, X, Check, Eye, Archive, Send,
-  Clock, Globe, Phone, User, AlertCircle
+  Mail, MailOpen, Inbox, Search, RefreshCw, X, Archive, Send, ArrowLeft, Phone, CheckCheck, Reply
 } from 'lucide-react';
 
 type ContactInquiry = {
@@ -54,478 +50,137 @@ export default function InquiriesDashboard({ initialInquiries, metrics, filters 
   const t = useTranslations('adminInquiries');
   const [isPending, startTransition] = useTransition();
 
-  const [inquiries, setInquiries] = useState<ContactInquiry[]>(initialInquiries);
-  const latestInquiryUpdates = useRef<Record<string, { inquiry: ContactInquiry; updated_at: string }>>({});
+  const pl=useLocale()==='pl';
+  const [search,setSearch]=useState(filters.query);
+  const [opened,setOpened]=useState<ContactInquiry|null>(null);
+  const [drafts,setDrafts]=useState<Record<string,string>>({});
+  const [notice,setNotice]=useState('');
+  const selected=initialInquiries.find(row=>row.id===opened?.id) || opened;
+  const draft=selected?drafts[selected.id]||'':'';
+  const date=(v:string)=>new Date(v).toLocaleString(pl?'pl-PL':'en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Warsaw'});
+  const folders=[
+    {key:'all',count:metrics.totalCount,icon:Inbox},
+    {key:'new',count:metrics.newCount,icon:Mail},
+    {key:'read',count:Math.max(0,metrics.totalCount-metrics.newCount-metrics.repliedCount-metrics.archivedCount),icon:MailOpen},
+    {key:'replied',count:metrics.repliedCount,icon:CheckCheck},
+    {key:'archived',count:metrics.archivedCount,icon:Archive}
+  ];
+  useEffect(()=>{
+    const db=createClient();
+    const channel=db.channel('inbox').on('postgres_changes',{event:'*',schema:'public',table:'contact_inquiries'},event=>{
+      if(event.eventType==='DELETE')setOpened(old=>old?.id===event.old.id?null:old);
+      if(event.eventType==='UPDATE')setOpened(old=>old && old.id===event.new.id?{...old,...event.new}:old);
+      router.refresh();
+    }).subscribe();
+    return ()=>{db.removeChannel(channel)};
+  },[router]);
 
-  useEffect(() => {
-    setInquiries(initialInquiries);
-  }, [initialInquiries]);
-
-  // Realtime subscription for contact inquiries
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel('realtime-contact-inquiries-dashboard')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'contact_inquiries' },
-        (payload) => {
-          console.log('[Realtime] Contact inquiry event:', payload);
-          if (payload.eventType === 'UPDATE') {
-            const updatedInq = payload.new as ContactInquiry;
-            latestInquiryUpdates.current[updatedInq.id] = {
-              inquiry: updatedInq,
-              updated_at: updatedInq.updated_at
-            };
-            setInquiries(prev => prev.map(i => i.id === updatedInq.id ? { ...i, ...updatedInq } : i));
-          } else if (payload.eventType === 'INSERT') {
-            const newInq = payload.new as ContactInquiry;
-            setInquiries(prev => [newInq, ...prev]);
-          } else if (payload.eventType === 'DELETE') {
-            const deletedInq = payload.old as { id: string };
-            setInquiries(prev => prev.filter(i => i.id !== deletedInq.id));
-          }
-          router.refresh();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [router]);
-
-  // Filter local states
-  const [search, setSearch] = useState(filters.query);
-  const [statusFilter, setStatusFilter] = useState(filters.status);
-
-  // Dialog / Action States
-  const [selectedInquiry, setSelectedInquiry] = useState<ContactInquiry | null>(null);
-  const [actionType, setActionType] = useState<'reply' | 'details' | null>(null);
-  const [replyText, setReplyText] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  // Filter router updates
-  const handleSearchChange = (val: string) => {
-    setSearch(val);
-    const params = new URLSearchParams(window.location.search);
-    if (val) params.set('query', val);
-    else params.delete('query');
-    router.push(`/admin/inquiries?${params.toString()}`);
-  };
-
-  const handleStatusFilter = (status: string) => {
-    setStatusFilter(status);
-    const params = new URLSearchParams(window.location.search);
-    if (status && status !== 'all') params.set('status', status);
-    else params.delete('status');
-    router.push(`/admin/inquiries?${params.toString()}`);
-  };
-
-  const handleRefresh = () => {
-    router.refresh();
-  };
-
-  // Actions
-  const handleOpenDetails = (inq: ContactInquiry) => {
-    setSelectedInquiry(inq);
-    setActionType('details');
-
-    // Automatically mark as read if it's 'new'
-    if (inq.status === 'new') {
-      startTransition(async () => {
-        const res = await updateInquiryStatusAction(inq.id, 'read');
-        if (res.success) {
-          // Update local status immediately for smooth transition
-          setInquiries(prev =>
-            prev.map(item => item.id === inq.id ? { ...item, status: 'read' as const } : item)
-          );
-        }
-      });
-    }
-  };
-
-  const handleOpenReply = (inq: ContactInquiry) => {
-    setSelectedInquiry(inq);
-    setReplyText('');
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setActionType('reply');
-  };
-
-  const handleArchive = (inq: ContactInquiry) => {
-    startTransition(async () => {
-      const res = await updateInquiryStatusAction(inq.id, 'archived');
-      if (res.success) {
-        setSuccessMessage(t('notifications.archivedSuccess'));
-        setTimeout(() => setSuccessMessage(null), 4000);
-      } else {
-        setErrorMessage(res.error || t('notifications.archiveFailed'));
-        setTimeout(() => setErrorMessage(null), 5000);
+  useEffect(()=>{setSearch(filters.query)},[filters.query]);
+  function browse(status:string,q=search){
+    setOpened(null);setNotice('');
+    const params=new URLSearchParams({status});
+    if(q.trim())params.set('query',q.trim());
+    startTransition(()=>router.replace('/admin/inquiries?'+params.toString(),{scroll:false}));
+  }
+  function openMessage(row:ContactInquiry){
+    setOpened(row);setNotice('');
+    if(row.status!=='new')return;
+    startTransition(async()=>{
+      const res=await updateInquiryStatusAction(row.id,'read');
+      if(res.success){
+        setOpened(old=>old?.id===row.id?{...old,status:'read'}:old);
+        router.refresh();
+      }else setNotice(res.error|| (pl?'Nie udało się zmienić statusu':'Could not mark as read'));
+    });
+  }
+  function submit(action:'archive'|'reply'){
+    if(!selected||isPending)return;
+    const id=selected.id;
+    setNotice('');
+    startTransition(async()=>{
+      const res=action==='archive'?await updateInquiryStatusAction(id,'archived'):await replyToInquiryAction(id,draft.trim());
+      if(!res.success){
+        setNotice(res.error||t(action==='archive'?'notifications.archiveFailed':'notifications.replyFailed'));
+        return;
       }
+      setDrafts(prev=>({...prev,[id]:''}));
+      setOpened(null);
+      setNotice(t(action==='archive'?'notifications.archivedSuccess':'notifications.replySentSuccess'));
+      router.refresh();
     });
-  };
+  }
 
-  const handleSendReplySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replyText.trim() || !selectedInquiry) return;
-
-    startTransition(async () => {
-      setErrorMessage(null);
-      const res = await replyToInquiryAction(selectedInquiry.id, replyText);
-      if (res.success) {
-        setSuccessMessage(t('notifications.replySentSuccess'));
-        setActionType(null);
-        setSelectedInquiry(null);
-        setTimeout(() => setSuccessMessage(null), 4000);
-      } else {
-        setErrorMessage(res.error || t('notifications.replyFailed'));
-      }
-    });
-  };
-
-  const getInquiryStatusInfo = (status: string): { type: 'pending' | 'success' | 'warning' | 'error' | 'info' | 'neutral'; label: string } => {
-    switch (status) {
-      case 'new': return { type: 'warning', label: t('filters.new') };
-      case 'read': return { type: 'info', label: t('filters.read') };
-      case 'replied': return { type: 'success', label: t('filters.replied') };
-      case 'archived': return { type: 'neutral', label: t('filters.archived') };
-      default: return { type: 'neutral', label: status };
-    }
-  };
-
-  const formatDateTime = (dateStr: string) => {
-    return new Date(dateStr).toLocaleString('en-GB', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    });
-  };
-
-  return (
-    <div className="space-y-6 max-w-[1600px] mx-auto p-4 sm:p-6 font-sans">
-      {/* ═══ Header ═══ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
-          <h1 className="text-2xl font-serif font-black tracking-wide text-foreground">
-            {t('title')}
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {t('subtitle')}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleRefresh}
-            className="flex items-center justify-center p-2 rounded-lg border border-border hover:bg-muted/50 text-muted-foreground transition-all duration-200"
-            title="Refresh list"
-          >
-            <RefreshCw className={`w-4 h-4 ${isPending ? 'animate-spin text-primary' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* ═══ Alert Messages ═══ */}
-      {successMessage && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold shadow-sm animate-pulse-once">
-          <Check className="w-4 h-4" />
-          {successMessage}
-        </div>
-      )}
-      {errorMessage && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-650 dark:text-red-400 text-xs font-semibold shadow-sm">
-          <AlertCircle className="w-4 h-4" />
-          {errorMessage}
-        </div>
-      )}
-
-      {/* ═══ Metrics Cards ═══ */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <PremiumCard className="p-4 flex items-center justify-between border-l-4 border-l-amber-500">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('metrics.new')}</p>
-            <p className="text-2xl font-bold font-mono mt-1 text-amber-500">{metrics.newCount}</p>
-          </div>
-          <Mail className="w-8 h-8 text-amber-500/20" />
-        </PremiumCard>
-
-        <PremiumCard className="p-4 flex items-center justify-between border-l-4 border-l-emerald-500">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('metrics.replied')}</p>
-            <p className="text-2xl font-bold font-mono mt-1 text-emerald-500">{metrics.repliedCount}</p>
-          </div>
-          <Send className="w-8 h-8 text-emerald-500/20" />
-        </PremiumCard>
-
-        <PremiumCard className="p-4 flex items-center justify-between border-l-4 border-l-slate-400">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('metrics.archived')}</p>
-            <p className="text-2xl font-bold font-mono mt-1 text-slate-500">{metrics.archivedCount}</p>
-          </div>
-          <Archive className="w-8 h-8 text-slate-500/20" />
-        </PremiumCard>
-
-        <PremiumCard className="p-4 flex items-center justify-between border-l-4 border-l-indigo-500">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('metrics.total')}</p>
-            <p className="text-2xl font-bold font-mono mt-1 text-indigo-500">{metrics.totalCount}</p>
-          </div>
-          <Inbox className="w-8 h-8 text-indigo-500/20" />
-        </PremiumCard>
-      </div>
-
-      {/* ═══ Filters and Search ═══ */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-muted/30 p-4 rounded-xl border border-border">
-        {/* Status Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-          {['new', 'read', 'replied', 'archived', 'all'].map((st) => (
-            <button
-              key={st}
-              onClick={() => handleStatusFilter(st)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-200 border ${
-                statusFilter === st
-                  ? 'bg-primary text-primary-foreground border-primary shadow-sm shadow-primary/10'
-                  : 'bg-background hover:bg-muted/50 border-border text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {t(`filters.${st}`)}
-            </button>
-          ))}
-        </div>
-
-        {/* Search */}
-        <div className="relative min-w-[280px]">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
-          <input
-            type="text"
-            placeholder={t('searchPlaceholder')}
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-border bg-background text-xs text-foreground focus:outline-none focus:border-primary transition-all"
-          />
-          {search && (
-            <button
-              onClick={() => handleSearchChange('')}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/50 hover:text-foreground"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ═══ Data Table / Grid ═══ */}
-      <PremiumCard className="overflow-hidden">
-        {inquiries.length === 0 ? (
-          <div className="text-center py-16 text-muted-foreground/50">
-            <Inbox className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p className="text-xs font-medium">{t('emptyState')}</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border bg-muted/40 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  <th className="px-6 py-4">{t('table.customer')}</th>
-                  <th className="px-6 py-4">{t('table.subject')}</th>
-                  <th className="px-6 py-4">{t('table.message')}</th>
-                  <th className="px-6 py-4">{t('table.status')}</th>
-                  <th className="px-6 py-4">{t('table.date')}</th>
-                  <th className="px-6 py-4 text-right">{t('table.actions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-xs">
-                {inquiries.map((inq) => (
-                  <tr
-                    key={inq.id}
-                    className={`hover:bg-muted/10 transition-colors ${
-                      inq.status === 'new' ? 'font-semibold bg-primary/[0.02]' : ''
-                    }`}
-                  >
-                    <td className="px-6 py-4">
-                      <div className="font-bold text-foreground">{inq.name}</div>
-                      <div className="text-[10px] text-muted-foreground mt-0.5">{inq.email}</div>
-                      {inq.phone && <div className="text-[10px] text-muted-foreground/80 mt-0.5">{inq.phone}</div>}
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="max-w-[200px] truncate text-foreground" title={inq.subject}>
-                        {inq.subject}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="max-w-[320px] truncate text-muted-foreground" title={inq.message}>
-                        {inq.message}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      {(() => {
-                        const statusInfo = getInquiryStatusInfo(inq.status);
-                        return <StatusPill status={statusInfo.type} label={statusInfo.label} />;
-                      })()}
-                    </td>
-                    <td className="px-6 py-4 text-muted-foreground font-mono">
-                      {formatDateTime(inq.created_at)}
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleOpenDetails(inq)}
-                          className="p-1.5 rounded border border-border hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-all duration-200"
-                          title="View Details"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                        {inq.status !== 'replied' && inq.status !== 'archived' && (
-                          <button
-                            onClick={() => handleOpenReply(inq)}
-                            className="p-1.5 rounded border border-border hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-all duration-200"
-                            title="Reply"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        {inq.status !== 'archived' && (
-                          <button
-                            onClick={() => handleArchive(inq)}
-                            className="p-1.5 rounded border border-border hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-all duration-200"
-                            title="Archive"
-                          >
-                            <Archive className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </PremiumCard>
-
-      {/* ═══ Details/Reply Modal ═══ */}
-      {selectedInquiry && actionType && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="relative w-full max-w-2xl bg-card border border-border rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-              <h3 className="font-serif font-black uppercase tracking-wider text-sm text-foreground">
-                {actionType === 'reply' ? t('modal.replyTitle') : t('modal.detailsTitle')}
-              </h3>
-              <button
-                onClick={() => {
-                  setSelectedInquiry(null);
-                  setActionType(null);
-                }}
-                className="p-1 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-              {/* Inquiry Meta Grid */}
-              <div className="grid grid-cols-2 gap-4 text-xs bg-muted/40 p-4 rounded-lg border border-border">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <User className="w-3.5 h-3.5" />
-                    <span>Customer</span>
-                  </div>
-                  <div className="font-bold text-foreground">{selectedInquiry.name}</div>
-                  <div className="text-[10px] text-muted-foreground">{selectedInquiry.email}</div>
-                  {selectedInquiry.phone && <div className="text-[10px] text-muted-foreground">{selectedInquiry.phone}</div>}
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>Submitted On</span>
-                  </div>
-                  <div className="font-mono text-foreground">{formatDateTime(selectedInquiry.created_at)}</div>
-                  <div className="flex items-center gap-1 text-[10px] text-muted-foreground mt-0.5">
-                    <Globe className="w-3 h-3" />
-                    <span>Language: {selectedInquiry.source_language.toUpperCase()}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Subject & Message */}
-              <div className="space-y-1.5 border-t border-border pt-4">
-                <h4 className="text-xs font-bold uppercase tracking-wide text-primary">Subject</h4>
-                <div className="text-sm font-semibold text-foreground">{selectedInquiry.subject}</div>
-              </div>
-
-              <div className="space-y-1.5">
-                <h4 className="text-xs font-bold uppercase tracking-wide text-primary">Message</h4>
-                <div className="text-xs bg-muted/30 border border-border p-4 rounded-lg text-foreground whitespace-pre-wrap leading-relaxed">
-                  {selectedInquiry.message}
-                </div>
-              </div>
-
-              {/* Already Replied Section */}
-              {selectedInquiry.status === 'replied' && selectedInquiry.admin_reply && (
-                <div className="space-y-2 border-t border-border pt-4">
-                  <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-500">Sent Reply</h4>
-                  <div className="text-xs bg-emerald-500/[0.02] border border-emerald-500/20 p-4 rounded-lg text-foreground whitespace-pre-wrap leading-relaxed font-sans">
-                    {selectedInquiry.admin_reply}
-                  </div>
-                  {selectedInquiry.replied_at && (
-                    <div className="text-[10px] text-muted-foreground font-mono">
-                      Replied on {formatDateTime(selectedInquiry.replied_at)}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Reply Form */}
-              {actionType === 'reply' && (
-                <form onSubmit={handleSendReplySubmit} className="space-y-4 border-t border-border pt-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="reply" className="block text-xs font-bold uppercase tracking-wide text-primary">
-                      Write Reply Email
-                    </label>
-                    <textarea
-                      id="reply"
-                      rows={5}
-                      required
-                      placeholder="Type your response to the customer here. Brevo will send this message on submit."
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      disabled={isPending}
-                      className="w-full p-3 rounded-lg border border-border bg-background text-xs text-foreground focus:outline-none focus:border-primary transition-all resize-none leading-relaxed"
-                    />
-                  </div>
-                  <div className="flex justify-end gap-3 pt-2">
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => {
-                        setSelectedInquiry(null);
-                        setActionType(null);
-                      }}
-                      className="px-4 py-2 rounded-lg border border-border hover:bg-muted text-xs font-bold text-muted-foreground hover:text-foreground transition-all"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isPending || !replyText.trim()}
-                      className="flex items-center gap-2 px-5 py-2 rounded-lg bg-primary text-primary-foreground font-bold hover:opacity-90 transition-all text-xs"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      Send Reply
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+  return <div className="mailroom">
+    <div className="station-title">
+      <h1>{pl?'Wiadomości':'Inbox'}</h1>
+      <button disabled={isPending} onClick={()=>startTransition(()=>router.refresh())}><RefreshCw size={17} className={isPending?'animate-spin':''}/>{pl?'Odśwież':'Refresh'}</button>
     </div>
-  );
+    {notice&&<div role="status" className="mail-notice">{notice}<button onClick={()=>setNotice('')} aria-label={pl?'Zamknij':'Close'}><X size={16}/></button></div>}
+    <div className="mail-shell" data-reading={!!selected}>
+      <nav aria-label={pl?'Foldery':'Folders'}>
+        {folders.map(({key,count,icon:Icon})=><button key={key} aria-pressed={filters.status===key} disabled={isPending} onClick={()=>browse(key)}>
+          <Icon size={17}/>{t('filters.'+key)}<b>{count}</b>
+        </button>)}
+      </nav>
+      <div className="mail-list">
+        <form onSubmit={e=>{e.preventDefault();browse(filters.status)}}>
+          <button type="submit" aria-label={pl?'Szukaj':'Search'}><Search size={18}/></button>
+          <input value={search} onChange={e=>setSearch(e.target.value)} aria-label={t('searchPlaceholder')} placeholder={pl?'Szukaj wiadomości…':'Search messages…'}/>
+          {(search||filters.query)&&<button type="button" aria-label={pl?'Wyczyść':'Clear'} onClick={()=>{setSearch('');browse(filters.status,'')}}><X size={17}/></button>}
+        </form>
+        <div>
+          {initialInquiries.map(row=><button className="mail-item" disabled={isPending} key={row.id} aria-pressed={selected?.id===row.id} onClick={()=>openMessage(row)}>
+            <span className="mail-avatar">{row.name.slice(0,1).toUpperCase()}</span>
+            <span><strong>{row.name}</strong><time>{date(row.created_at)}</time>
+              <b>{row.status==='new'&&<i/>}{row.subject}</b>
+              <small>{row.message}</small>
+            </span>
+          </button>)}
+          {!initialInquiries.length&&<div className="mail-none">
+            <Inbox size={24}/>{filters.query?t('emptyState'):pl?'Ten folder jest pusty':'This folder is empty'}
+            {(filters.query||filters.status!=='all')&&<button onClick={()=>browse('all','')}>{pl?'Pokaż wszystkie':'Show all messages'}</button>}
+          </div>}
+        </div>
+      </div>
+      {selected?<article className="mail-reader">
+        <div className="mail-actions">
+          <button onClick={()=>setOpened(null)} aria-label={pl?'Wróć':'Back'}><ArrowLeft size={19}/></button>
+          <span>{t('filters.'+selected.status)}</span>
+          {selected.status!=='archived'&&<button disabled={isPending} onClick={()=>submit('archive')}><Archive size={16}/>{pl?'Archiwizuj':'Archive'}</button>}
+        </div>
+        <h2>{selected.subject}</h2>
+        <div className="mail-contact"><span className="mail-avatar">{selected.name.slice(0,1).toUpperCase()}</span>
+          <div><strong>{selected.name}</strong><br/>{selected.email}</div>
+          <time>{date(selected.created_at)} · {selected.source_language?.toUpperCase()}</time>
+        </div>
+        {selected.phone&&<a href={'tel:'+selected.phone}><Phone size={15}/>{selected.phone}</a>}
+        <p>{selected.message}</p>
+        {selected.admin_reply&&<blockquote><strong>{pl?'Twoja odpowiedź':'Your reply'} · {selected.replied_at&&date(selected.replied_at)}</strong><p>{selected.admin_reply}</p></blockquote>}
+        {['new','read'].includes(selected.status)&&<form onSubmit={e=>{e.preventDefault();submit('reply')}}>
+          <label htmlFor="compose"><Reply size={16}/>{t('modal.replyTitle')}</label>
+          <textarea id="compose" maxLength={5000} disabled={isPending} rows={4} value={draft} onChange={e=>setDrafts({...drafts,[selected.id]:e.target.value})}/>
+          <button disabled={isPending||!draft.trim()}><Send size={16}/>{pl?'Wyślij odpowiedź':'Send reply'}</button>
+        </form>}
+      </article>:<div className="mail-empty">
+        <svg viewBox="0 0 220 166" aria-hidden="true">
+          <circle cx="110" cy="82" r="73" fill="#fbe8d6"/>
+          <g fill="none" stroke="#be521a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M37 69Q6 54 21 29Q39 9 44 31Q43 51 20 48M179 106Q210 90 211 54" strokeDasharray="3 6"/>
+            <path d="M39 99h-14m7-7v14m143-77h12m-6-6v12" />
+            <g transform="rotate(-8 108 90)">
+              <path d="M54 77L104 36Q110 31 116 36L166 77V135H54Z" fill="#dc7232"/>
+              <rect x="69" y="46" width="82" height="76" rx="6" fill="#fffdf7"/>
+              <path d="M87 64h45M87 76h31"/>
+              <path d="M54 77L110 107L166 77V135H54Z" fill="#ffd7a6"/>
+              <path d="M54 135L103 101Q110 96 117 101L166 135Z" fill="#ffebce"/>
+              <circle cx="111" cy="107" r="10" fill="#a43e0a"/>
+              <path stroke="white" d="M107 107l3 3 6-7"/>
+            </g>
+          </g>
+        </svg>
+        <h2>{initialInquiries.length?(pl?'Wybierz wiadomość':'Select a conversation'):(pl?'Brak wiadomości':'No messages here')}</h2>
+        <p>{initialInquiries.length?(pl?'Otwórz wiadomość, aby przeczytać ją i odpowiedzieć.':'Choose a message to read and reply.'):(pl?'Zapytania z formularza kontaktowego znajdziesz w skrzynce.':'Customer messages from the contact form arrive in your inbox.')}</p>
+      </div>}
+    </div>
+  </div>
 }

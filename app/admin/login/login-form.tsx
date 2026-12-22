@@ -1,12 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
+import {useLocale} from 'next-intl';
+import {Eye, EyeOff, ArrowRight} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import GoldSpinner from '@/components/ui/gold-spinner';
 
 export default function LoginForm() {
+  const pl=useLocale()==='pl';
+  const [visible,setVisible]=useState(false);
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -72,39 +76,39 @@ export default function LoginForm() {
   return (
     <form onSubmit={handleLogin} className="space-y-4 font-sans text-left">
       {error && (
-        <div className="p-3 text-xs bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded text-red-600 dark:text-red-400 text-center leading-relaxed">
+        <div role="alert" className="p-3 text-xs bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded text-red-600 dark:text-red-400 text-center leading-relaxed">
           {error}
         </div>
       )}
 
       <div className="space-y-1.5">
         <label htmlFor="email" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
-          Email Address
+          {pl?'Adres e-mail':'Email address'}
         </label>
         <input
-          id="email"
+          id="email" autoComplete="username"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
-          placeholder="admin@namaste.com"
+          placeholder="admin@example.com"
           className="w-full bg-background border border-border rounded px-3 py-2 text-sm text-foreground placeholder-muted-foreground/45 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-colors"
         />
       </div>
 
       <div className="space-y-1.5">
         <label htmlFor="password" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
-          Password
+          {pl?'Hasło':'Password'}
         </label>
-        <input
+        <div className="relative"><input
           id="password"
-          type="password"
+          type={visible?"text":"password"} autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
           placeholder="••••••••"
           className="w-full bg-background border border-border rounded px-3 py-2 text-sm text-foreground placeholder-muted-foreground/45 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-colors"
-        />
+        /><button className="absolute inset-y-0 right-0 px-4" type="button" aria-label={pl?"Pokaż hasło":"Show password"} aria-pressed={visible} onClick={()=>setVisible(!visible)}>{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
       </div>
 
       <Button
@@ -112,7 +116,7 @@ export default function LoginForm() {
         disabled={loading}
         className="w-full mt-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-medium tracking-wide"
       >
-        {loading ? <GoldSpinner size="sm" /> : 'Log In to Dashboard'}
+        {loading ? <GoldSpinner size="sm" /> : <>{pl?"Zaloguj się":"Sign in"} <ArrowRight size={18}/></>}
       </Button>
     </form>
   );

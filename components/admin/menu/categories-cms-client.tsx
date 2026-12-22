@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { deleteCategoryAction } from '@/app/admin/menu/actions';
 import { Button } from '@/components/ui/button';
 import StatusPill from '@/components/ui/status-pill';
-import GoldFrame from '@/components/ui/gold-frame';
+
 import GoldSpinner from '@/components/ui/gold-spinner';
 import CategoryForm from './category-form';
 
@@ -81,13 +81,13 @@ export default function CategoriesCmsClient({ categories }: CategoriesCmsClientP
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="edit-canvas">
         
         {/* Categories Table (Left Column) */}
-        <div className="lg:col-span-7 space-y-4">
-          <GoldFrame className="overflow-hidden">
+        <div className="space-y-4">
+          <div className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border text-left">
+              <table className="dd-records min-w-full divide-y divide-border text-left">
                 <thead className="bg-muted/50 text-[10px] uppercase tracking-wider text-primary font-bold">
                   <tr>
                     <th className="px-6 py-4">{l('Nazwa / Name')}</th>
@@ -112,25 +112,25 @@ export default function CategoriesCmsClient({ categories }: CategoriesCmsClientP
                           editingCategory?.id === cat.id ? 'bg-primary/10' : ''
                         }`}
                       >
-                        <td className="px-6 py-4 font-medium text-foreground">
+                        <td data-label={l('Nazwa / Name')} className="px-6 py-4 font-medium text-foreground">
                           <span>{locale === 'en' ? cat.name_en : cat.name_pl}</span>
                         </td>
-                        <td className="px-6 py-4 font-mono text-muted-foreground">
+                        <td data-label="Slug" className="px-6 py-4 font-mono text-muted-foreground">
                           {cat.slug}
                         </td>
-                        <td className="px-6 py-4">
+                        <td data-label={l('Widoczność / Active')} className="px-6 py-4">
                           {cat.is_active ? (
                             <StatusPill status="success" label={t('visibleOnly')} />
                           ) : (
                             <StatusPill status="neutral" label={t('hiddenOnly')} />
                           )}
                         </td>
-                        <td className="px-6 py-4 text-muted-foreground font-mono">
+                        <td data-label="Sort" className="px-6 py-4 text-muted-foreground font-mono">
                           {cat.display_order}
                         </td>
-                        <td className="px-6 py-4 text-right space-x-2.5">
+                        <td data-label={l('Akcje / Actions')} className="px-6 py-4 text-right space-x-2.5">
                           <button
-                            onClick={() => setEditingCategory(cat)}
+                            onClick={()=>{setEditingCategory(cat);if(window.innerWidth<901)document.getElementById('category-editor')?.scrollIntoView({block:'start'})}}
                             className="text-primary hover:opacity-80 font-bold uppercase tracking-wider text-[10px]"
                           >
                             {l('Edytuj / Edit')}
@@ -148,11 +148,11 @@ export default function CategoriesCmsClient({ categories }: CategoriesCmsClientP
                 </tbody>
               </table>
             </div>
-          </GoldFrame>
+          </div>
         </div>
 
         {/* Category Form (Right Column) */}
-        <div className="lg:col-span-5 space-y-4 sticky top-6">
+        <div id="category-editor" className="editor-preview space-y-4">
           <CategoryForm
             key={editingCategory?.id || 'new'}
             initialData={editingCategory}

@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { geocodeAddressGoogle, calculateRouteGoogle } from "./google-maps";
@@ -211,7 +212,7 @@ export async function calculateDeliveryDistance(orderId: string): Promise<boolea
   // 3. Resolve customer address
   const street = order.delivery_address;
   const postalCode = order.delivery_postal_code;
-  const city = order.delivery_city || "Ciechanów";
+  const city = order.delivery_city || restaurant.city;
   const country = "Poland";
 
   if (!street) {

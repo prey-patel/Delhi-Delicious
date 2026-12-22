@@ -1,5 +1,7 @@
 'use client';
 
+import {menuName} from '@/lib/admin/menu-name';
+import {useLocale} from 'next-intl';
 import React, { useState, useCallback, useTransition, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -239,6 +241,7 @@ export default function OrderSummaryDashboard({
   statsFrom,
   statsTo,
 }: Props) {
+  const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
@@ -406,14 +409,14 @@ export default function OrderSummaryDashboard({
       const supabase = createClient();
       const { data: allItems } = await supabase
         .from('order_items')
-        .select('order_id, item_name_en, quantity')
+        .select('order_id, item_name_en, item_name_pl, quantity')
         .in('order_id', orderIds);
 
       // Group items by order_id
       const itemsByOrder: Record<string, { name: string; qty: number }[]> = {};
       (allItems || []).forEach((item: any) => {
         if (!itemsByOrder[item.order_id]) itemsByOrder[item.order_id] = [];
-        itemsByOrder[item.order_id].push({ name: item.item_name_en || 'Unknown', qty: item.quantity || 1 });
+        itemsByOrder[item.order_id].push({ name: menuName(locale, item.item_name_en, item.item_name_pl), qty: item.quantity || 1 });
       });
 
       const headers = [
@@ -519,6 +522,7 @@ export default function OrderSummaryDashboard({
   // ── Derived ──────────────────────────────────────────────────────────────
 
   const loyalty = crmStats ? getLoyaltyTier(crmStats.totalOrders) : null;
+  const pl=locale==='pl';
   const hasCrm = !!selectedCustomer && !!crmStats;
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -526,7 +530,7 @@ export default function OrderSummaryDashboard({
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen flex flex-col bg-background font-sans">
+    <div className="ledger flex flex-col">
       {/* ── Page Header ── */}
       <div className="border-b border-border bg-card px-6 py-5">
         <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -565,6 +569,7 @@ export default function OrderSummaryDashboard({
         </div>
       </div>
 
+      <details className="folio-fold"><summary>{pl?'Raport sprzedaży':'Sales report'} · {statsFrom} – {statsTo}</summary>
       {/* ── Stats Date Range Picker + KPI Cards ── */}
       <div className="border-b border-border bg-gradient-to-b from-card to-background px-6 py-5 space-y-5">
 
@@ -658,7 +663,7 @@ export default function OrderSummaryDashboard({
         </div>
 
         {/* KPI Stat Cards Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="station-metrics grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
 
           {/* 1. Total Sales */}
           <div className="group relative overflow-hidden rounded-xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-primary/10 p-4 space-y-2 transition-all duration-300 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5">
@@ -764,6 +769,7 @@ export default function OrderSummaryDashboard({
         </div>
       </div>
 
+      </details>
       {/* ── Filter Bar ── */}
       <div className="border-b border-border bg-card/50 px-6 py-4">
         <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-end gap-3">
@@ -889,7 +895,7 @@ export default function OrderSummaryDashboard({
                 <p className="text-xs opacity-60">Try adjusting the search or date range.</p>
               </div>
             ) : (
-              <table className="w-full text-xs border-collapse">
+              <table className="dd-records w-full text-xs border-collapse">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-muted/70 border-b border-border backdrop-blur-sm">
                     <th className="p-3 text-left font-bold uppercase tracking-wider text-muted-foreground/70 text-[10px]">Order ID</th>
@@ -915,21 +921,21 @@ export default function OrderSummaryDashboard({
                             : 'hover:bg-muted/40 border-l-4 border-l-transparent'
                         }`}
                       >
-                        <td className="p-3">
+                        <td data-label="Order ID" className="p-3">
                           <span className="font-mono font-bold text-foreground/90 text-[11px]">
                             #{order.id.substring(0, 8).toUpperCase()}
                           </span>
                         </td>
-                        <td className="p-3">
+                        <td data-label="Customer" className="p-3">
                           <div className="space-y-0.5">
                             <span className="font-semibold text-foreground block leading-tight">{order.customer_name}</span>
                             <span className="text-muted-foreground/60 text-[10px] block font-mono">{order.customer_email}</span>
                           </div>
                         </td>
-                        <td className="p-3 text-muted-foreground hidden md:table-cell whitespace-nowrap">
+                        <td data-label="Date" className="p-3 text-muted-foreground hidden md:table-cell whitespace-nowrap">
                           {formatDate(order.created_at)}
                         </td>
-                        <td className="p-3 hidden lg:table-cell">
+                        <td data-label="Type" className="p-3 hidden lg:table-cell">
                           <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
                             order.order_type === 'delivery'
                               ? 'bg-blue-500/10 text-blue-500'
@@ -938,25 +944,25 @@ export default function OrderSummaryDashboard({
                             {order.order_type}
                           </span>
                         </td>
-                        <td className="p-3">
+                        <td data-label="Status" className="p-3">
                           <StatusPill
                             status={getStatusPillType(order.status)}
                             label={order.status === 'approved' ? 'Confirmed' : order.status.replace(/_/g, ' ')}
                           />
                         </td>
-                        <td className="p-3 hidden md:table-cell">
+                        <td data-label="Payment" className="p-3 hidden md:table-cell">
                           <span className={`text-[10px] font-bold uppercase tracking-wider ${
                             order.payment_status === 'paid' ? 'text-green-500' : 'text-yellow-500'
                           }`}>
                             {order.payment_status}
                           </span>
                         </td>
-                        <td className="p-3 text-right">
+                        <td data-label="Total" className="p-3 text-right">
                           <span className="font-mono font-bold text-primary">
                             {Number(order.total_amount).toFixed(2)} PLN
                           </span>
                         </td>
-                        <td className="p-3 text-right">
+                        <td data-label="" className="p-3 text-right">
                           <ChevronRight className={`w-3.5 h-3.5 transition-all ${
                             isSelected ? 'text-primary' : 'text-muted-foreground/30 group-hover:text-muted-foreground'
                           }`} />
@@ -1066,10 +1072,7 @@ export default function OrderSummaryDashboard({
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] font-mono text-muted-foreground/40">#{i + 1}</span>
                           <div>
-                            <span className="font-semibold text-foreground/90">{dish.nameEn}</span>
-                            {dish.namePl && dish.namePl !== dish.nameEn && (
-                              <span className="text-muted-foreground/50 text-[10px] ml-1">({dish.namePl})</span>
-                            )}
+                            <span className="font-semibold text-foreground/90">{menuName(locale, dish.nameEn, dish.namePl)}</span>
                           </div>
                         </div>
                         <span className="font-mono text-primary font-bold text-[10px] px-2 py-0.5 rounded bg-primary/10 border border-primary/10 whitespace-nowrap">
@@ -1109,7 +1112,7 @@ export default function OrderSummaryDashboard({
                   </div>
                 ) : (
                   <div className="border border-border rounded-lg overflow-hidden">
-                    <table className="w-full text-xs border-collapse">
+                    <table className="dd-records w-full text-xs border-collapse">
                       <thead>
                         <tr className="bg-muted/50 border-b border-border">
                           <th className="p-2.5 text-left text-[10px] uppercase tracking-wider font-bold text-muted-foreground/60">ID</th>
@@ -1127,23 +1130,23 @@ export default function OrderSummaryDashboard({
                             onClick={() => openDrawer(o.id)}
                             className="hover:bg-muted/30 cursor-pointer transition-colors"
                           >
-                            <td className="p-2.5 font-mono font-bold text-foreground/80">
+                            <td data-label="ID" className="p-2.5 font-mono font-bold text-foreground/80">
                               #{o.id.substring(0, 8).toUpperCase()}
                             </td>
-                            <td className="p-2.5 text-muted-foreground whitespace-nowrap">
+                            <td data-label="Date" className="p-2.5 text-muted-foreground whitespace-nowrap">
                               {formatDate(o.created_at)}
                             </td>
-                            <td className="p-2.5 capitalize text-muted-foreground">{o.order_type}</td>
-                            <td className="p-2.5">
+                            <td data-label="Type" className="p-2.5 capitalize text-muted-foreground">{o.order_type}</td>
+                            <td data-label="Status" className="p-2.5">
                               <StatusPill
                                 status={getStatusPillType(o.status)}
                                 label={o.status === 'approved' ? 'Confirmed' : o.status.replace(/_/g, ' ')}
                               />
                             </td>
-                            <td className="p-2.5 text-right font-mono font-bold text-primary whitespace-nowrap">
+                            <td data-label="Total" className="p-2.5 text-right font-mono font-bold text-primary whitespace-nowrap">
                               {Number(o.total_amount).toFixed(2)} PLN
                             </td>
-                            <td className="p-2.5 text-right">
+                            <td data-label="" className="p-2.5 text-right">
                               <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/30 inline" />
                             </td>
                           </tr>
@@ -1252,10 +1255,7 @@ export default function OrderSummaryDashboard({
                         {drawerItems.map((item: any) => (
                           <div key={item.id} className="py-2.5 first:pt-0 last:pb-0 flex justify-between text-xs">
                             <div className="space-y-0.5 pr-2">
-                              <span className="font-semibold text-foreground">{item.item_name_en}</span>
-                              {item.item_name_pl && item.item_name_pl !== item.item_name_en && (
-                                <span className="text-[10px] text-muted-foreground/50 block">{item.item_name_pl}</span>
-                              )}
+                              <span className="font-semibold text-foreground">{menuName(locale, item.item_name_en, item.item_name_pl)}</span>
                               <span className="text-[10px] font-mono text-muted-foreground/60 block">
                                 {item.quantity} × {Number(item.unit_price).toFixed(2)} PLN
                               </span>

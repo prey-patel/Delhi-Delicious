@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import Image from 'next/image';
 import { Link } from '@/i18n/routing';
 import { getTranslations, getLocale } from 'next-intl/server';
@@ -13,11 +14,11 @@ export default async function Footer() {
   const settings = await getPublicSystemSettings();
   const openingHours = await getPublicOpeningHours(locale);
 
-  const name = settings.restaurant_name || 'Namaste Indian Restaurant';
-  const displayName = settings.public_display_name || 'Namaste Indian Restaurant';
-  const address = settings.restaurant_full_address || settings.restaurant_address || 'Warszawska 1/3, 06-400 Ciechanów, Poland';
-  const phone = settings.restaurant_phone || '511984331';
-  const email = settings.restaurant_email || 'contact@namaste-ciechanow.pl';
+  const name = settings.restaurant_name || restaurant.name;
+  const displayName = settings.public_display_name || restaurant.name;
+  const address = settings.restaurant_full_address || settings.restaurant_address || restaurant.address;
+  const phone = settings.restaurant_phone || restaurant.phone;
+  const email = settings.restaurant_email || restaurant.email;
   const googleMapsLink = settings.google_maps_link;
 
   const formatPhone = (phoneStr: string) => {
@@ -41,7 +42,7 @@ export default async function Footer() {
           <Link href={ROUTES.home} className="inline-block w-fit">
             <Image
               src="/images/logo.png"
-              alt="Namaste Logo"
+              alt="Delhi Delicious Logo"
               width={140}
               height={64}
               className="h-16 w-auto object-contain hover:brightness-110 transition-all"
@@ -85,7 +86,7 @@ export default async function Footer() {
 
       {/* Footer Bottom: Copyright & Policies */}
       <div className="container mx-auto px-4 mt-8 pt-6 border-t border-primary/10 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] sm:text-xs">
-        <p>&copy; {new Date().getFullYear()} Namaste Indian Restaurant. Wszelkie prawa zastrzeżone / All rights reserved.</p>
+        <p>&copy; {new Date().getFullYear()} Delhi Delicious. Wszelkie prawa zastrzeżone / All rights reserved.</p>
         <nav className="flex flex-wrap gap-x-3 gap-y-1 justify-center" aria-label="Polityki / Policies">
           <Link href={ROUTES.privacy} className="hover:text-primary transition-colors">Polityka Prywatności / Privacy Policy</Link>
           <span className="text-primary/25">|</span>

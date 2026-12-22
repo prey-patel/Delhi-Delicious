@@ -1,5 +1,6 @@
 'use client';
 
+import {menuName} from '@/lib/admin/menu-name';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
@@ -7,8 +8,9 @@ import { getLocalizedText } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 import { deleteMenuItemAction } from '@/app/admin/menu/actions';
 import { Button } from '@/components/ui/button';
-import StatusPill from '@/components/ui/status-pill';
-import GoldFrame from '@/components/ui/gold-frame';
+import {Pencil,Trash2} from 'lucide-react';
+import {QuietState} from '../service-art';
+
 import GoldSpinner from '@/components/ui/gold-spinner';
 
 type Category = {
@@ -58,7 +60,7 @@ export default function MenuCmsClient({ categories, items }: MenuCmsClientProps)
 
   const getCategoryName = (id: string) => {
     const cat = categories.find((c) => c.id === id);
-    return cat ? (locale === 'en' ? cat.name_en : cat.name_pl) : (locale === 'en' ? 'Unknown' : 'Nieznana');
+    return cat ? (menuName(locale, cat.name_en, cat.name_pl)) : (locale === 'en' ? 'Unknown' : 'Nieznana');
   };
 
   // Filter items
@@ -129,15 +131,23 @@ export default function MenuCmsClient({ categories, items }: MenuCmsClientProps)
             </Button>
           </Link>
           <Link href="/admin/menu/items/new">
-            <Button className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs uppercase tracking-wider font-bold">
+            <Button className="bg-primary hover:bg-primary/90 text-white text-xs uppercase tracking-wider font-bold">
               {t('createItem')}
             </Button>
           </Link>
         </div>
       </div>
 
-      {/* Filter panel */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 bg-card p-4 border border-border rounded-lg">
+      <div className="folio catalog">
+        <aside><nav className="folio-index" aria-label={t('filterCategory')}>
+        <button aria-pressed={catFilter==='all'} onClick={()=>setCatFilter('all')}>{t('all')} <b>{items.length}</b></button>
+        {categories.map(category=><button key={category.id} aria-pressed={catFilter===category.id} onClick={()=>setCatFilter(category.id)}>
+          {menuName(locale, category.name_en, category.name_pl)}<b>{items.filter(item=>item.category_id===category.id).length}</b>
+        </button>)}
+      </nav>
+      </aside>
+        <section>{/* Filter panel */}
+      <div className="filter-line">
         
         {/* Search */}
         <div className="space-y-1">
@@ -155,25 +165,6 @@ export default function MenuCmsClient({ categories, items }: MenuCmsClientProps)
         </div>
 
         {/* Category Filter */}
-        <div className="space-y-1">
-          <label htmlFor="categoryFilter" className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-            {t('filterCategory')}
-          </label>
-          <select
-            id="categoryFilter"
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value)}
-            className="w-full bg-background border border-border rounded px-3 py-2 text-xs text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-          >
-            <option value="all">{t('all')}</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {locale === 'en' ? c.name_en : c.name_pl}
-              </option>
-            ))}
-          </select>
-        </div>
-
         {/* Visibility Filter */}
         <div className="space-y-1">
           <label htmlFor="statusFilter" className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
@@ -210,85 +201,27 @@ export default function MenuCmsClient({ categories, items }: MenuCmsClientProps)
 
       </div>
 
-      {/* Main Table */}
-      <GoldFrame className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-border text-left">
-            <thead className="bg-muted/50 text-[10px] uppercase tracking-wider text-primary font-bold">
-              <tr>
-                <th className="px-6 py-4">{l('Nazwa Dań / Dish Name')}</th>
-                <th className="px-6 py-4">{l('Kategoria / Category')}</th>
-                <th className="px-6 py-4">{l('Cena / Price')}</th>
-                <th className="px-6 py-4">{l('Widoczność / Active')}</th>
-                <th className="px-6 py-4">{l('Dostępność / Available')}</th>
-                <th className="px-6 py-4">Sort</th>
-                <th className="px-6 py-4 text-right">{l('Akcje / Actions')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border bg-card/40 text-xs">
-              {filteredItems.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-10 text-center text-muted-foreground">
-                    {locale === 'en' ? 'No results matching the search criteria.' : 'Brak wyników spełniających kryteria wyszukiwania.'}
-                  </td>
-                </tr>
-              ) : (
-                filteredItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-primary/5 transition-colors">
-                    <td className="px-6 py-4 font-medium text-foreground">
-                      <div className="flex items-center gap-2">
-                        <span>{locale === 'en' ? item.name_en : item.name_pl}</span>
-                        {item.is_chef_special && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                            ✦ Signature
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-muted-foreground">
-                      {getCategoryName(item.category_id)}
-                    </td>
-                    <td className="px-6 py-4 font-mono text-primary font-bold">
-                      {item.price.toFixed(2)} PLN
-                    </td>
-                    <td className="px-6 py-4">
-                      {item.is_active ? (
-                        <StatusPill status="success" label={t('visibleOnly')} />
-                      ) : (
-                        <StatusPill status="neutral" label={t('hiddenOnly')} />
-                      )}
-                    </td>
-                    <td className="px-6 py-4">
-                      {item.is_available ? (
-                        <StatusPill status="success" label={t('availableOnly')} />
-                      ) : (
-                        <StatusPill status="error" label={t('unavailableOnly')} />
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-muted-foreground font-mono">
-                      {item.display_order}
-                    </td>
-                    <td className="px-6 py-4 text-right space-x-2.5">
-                      <Link href={`/admin/menu/items/${item.id}/edit`}>
-                        <button className="text-primary hover:text-primary-foreground font-bold uppercase tracking-wider text-[10px]">
-                          {l('Edytuj / Edit')}
-                        </button>
-                      </Link>
-                      <button
-                        onClick={() => setDeletingId(item.id)}
-                        className="text-red-400 hover:text-red-300 font-bold uppercase tracking-wider text-[10px]"
-                      >
-                        {t('deleteButton')}
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </GoldFrame>
-
+      
+          {filteredItems.length===0?<QuietState scene="menu" title={locale==='en'?'No matching dishes':'Brak pasujących dań'}>
+            <button onClick={()=>{setSearch('');setCatFilter('all');setStatusFilter('all');setAvailFilter('all')}}>{locale==='en'?'Clear filters':'Wyczyść filtry'}</button>
+          </QuietState>:filteredItems.map(item=><article className="dish-line" key={item.id}>
+            <span className="dish-index" title={locale==='en'?'Sort order':'Kolejność'}>{item.display_order}</span>
+            <Link href={`/admin/menu/items/${item.id}/edit`}>
+              <strong>{menuName(locale, item.name_en, item.name_pl)}</strong>
+              <small>{getCategoryName(item.category_id)}{item.is_chef_special?' · ✦ Signature':''}</small>
+            </Link>
+            <b>{item.price.toFixed(2)} zł</b>
+            <div className="dish-flags">
+              <span data-off={!item.is_active}>{t(item.is_active?'visibleOnly':'hiddenOnly')}</span>
+              <span data-off={!item.is_available}>{t(item.is_available?'availableOnly':'unavailableOnly')}</span>
+            </div>
+            <div className="dish-actions">
+              <Link href={`/admin/menu/items/${item.id}/edit`} aria-label={l('Edytuj / Edit')+' '+menuName(locale, item.name_en, item.name_pl)}><Pencil size={17}/></Link>
+              <button onClick={()=>setDeletingId(item.id)} aria-label={t('deleteButton')+' '+menuName(locale, item.name_en, item.name_pl)}><Trash2 size={17}/></button>
+            </div>
+          </article>)}
+        </section>
+      </div>
       {/* Confirmation Modal */}
       {deletingId && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">

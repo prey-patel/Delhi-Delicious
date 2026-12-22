@@ -2,6 +2,8 @@
 
 import { useLocale } from 'next-intl';
 
+import WorkSections from '../work-sections';
+import {QuietState} from '../service-art';
 import React, { useState } from 'react';
 import { 
   Users, UserCheck, ShieldCheck, ChefHat, UserX, 
@@ -130,10 +132,10 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
 
   const getRoleLabel = (role: string) => {
     switch (role) {
-      case 'owner': return 'Owner (Właściciel)';
-      case 'manager': return 'Manager (Menedżer)';
+      case 'owner': return locale==='en'?'Owner':'Właściciel';
+      case 'manager': return locale==='en'?'Manager':'Menedżer';
       case 'kitchen': return 'Kitchen (KDS)';
-      case 'staff': return 'Staff (Obsługa)';
+      case 'staff': return locale==='en'?'Staff':'Obsługa';
       default: return role;
     }
   };
@@ -158,11 +160,6 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
         </button>
       </div>
 
-      {/* Owner-Only Website Maintenance Switch */}
-      {caller.role === 'owner' && (
-        <OwnerMaintenanceCard initialSettings={maintenanceSettings || undefined} />
-      )}
-
       {/* Action alerts */}
       {infoMessage && (
         <div className="bg-green-50 border border-green-200 text-green-800 text-xs px-4 py-3 rounded-xl flex items-center gap-2 transition-all">
@@ -177,62 +174,8 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
         </div>
       )}
 
-      {/* Summary Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-        
-        {/* Total Users */}
-        <PremiumCard className="relative overflow-hidden transition-all duration-300">
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Total Users</p>
-            <Users className="w-4 h-4 text-primary opacity-60" />
-          </div>
-          <p className="text-3xl font-bold text-primary font-serif">{totalUsers}</p>
-          <p className="text-[9px] text-muted-foreground/50 mt-2">Wszyscy użytkownicy</p>
-        </PremiumCard>
-
-        {/* Active Users */}
-        <PremiumCard className="relative overflow-hidden transition-all duration-300">
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Active Users</p>
-            <UserCheck className="w-4 h-4 text-green-600 opacity-70" />
-          </div>
-          <p className="text-3xl font-bold text-green-700 font-serif">{activeUsers}</p>
-          <p className="text-[9px] text-muted-foreground/50 mt-2">Konta aktywne</p>
-        </PremiumCard>
-
-        {/* Managers */}
-        <PremiumCard className="relative overflow-hidden transition-all duration-300">
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Managers</p>
-            <ShieldCheck className="w-4 h-4 text-primary opacity-60" />
-          </div>
-          <p className="text-3xl font-bold text-primary font-serif">{managersCount}</p>
-          <p className="text-[9px] text-muted-foreground/50 mt-2">Menedżerowie</p>
-        </PremiumCard>
-
-        {/* Kitchen Accounts */}
-        <PremiumCard className="relative overflow-hidden transition-all duration-300">
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Kitchen (KDS)</p>
-            <ChefHat className="w-4 h-4 text-primary opacity-60" />
-          </div>
-          <p className="text-3xl font-bold text-primary font-serif">{kitchenCount}</p>
-          <p className="text-[9px] text-muted-foreground/50 mt-2">Konta kuchenne</p>
-        </PremiumCard>
-
-        {/* Staff Accounts */}
-        <PremiumCard className="relative overflow-hidden transition-all duration-300">
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Staff Accounts</p>
-            <Users className="w-4 h-4 text-primary opacity-60" />
-          </div>
-          <p className="text-3xl font-bold text-primary font-serif">{staffCount}</p>
-          <p className="text-[9px] text-muted-foreground/50 mt-2">Obsługa restauracji</p>
-        </PremiumCard>
-
-      </div>
-
-      {/* Main Table section */}
+      <WorkSections sections={[
+        {label:['Team','Zespół'],content:<>{/* Main Table section */}
       <PremiumCard className="overflow-hidden">
         {/* Table Filter Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-6 border-b border-primary/5 gap-4">
@@ -254,7 +197,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
         {/* Responsive Table */}
         <div className="overflow-x-auto -mx-6">
           <div className="inline-block min-w-full align-middle px-6">
-            <table className="min-w-full divide-y divide-primary/5">
+            <table className="dd-records min-w-full divide-y divide-primary/5">
               <thead>
                 <tr className="text-left text-[10px] font-bold uppercase tracking-widest text-muted-foreground border-b border-primary/5">
                   <th className="py-4 px-3">User</th>
@@ -282,7 +225,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
                     return (
                       <tr key={user.id} className="hover:bg-muted/10 transition-colors">
                         {/* User Details */}
-                        <td className="py-4 px-3 flex items-center space-x-3">
+                        <td data-label="User" className="py-4 px-3 flex items-center space-x-3">
                           <div className="w-9 h-9 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-bold text-xs shrink-0">
                             {getInitials(user.full_name)}
                           </div>
@@ -300,7 +243,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
                         </td>
 
                         {/* Role */}
-                        <td className="py-4 px-3 whitespace-nowrap">
+                        <td data-label="Role" className="py-4 px-3 whitespace-nowrap">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider border ${
                             user.role === 'owner' 
                               ? 'bg-purple-500/10 text-purple-700 border-purple-500/25'
@@ -315,7 +258,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
                         </td>
 
                         {/* Status */}
-                        <td className="py-4 px-3 whitespace-nowrap">
+                        <td data-label="Status" className="py-4 px-3 whitespace-nowrap">
                           <StatusPill 
                             status={user.is_active ? 'success' : 'error'} 
                             label={user.is_active ? 'Active' : 'Inactive'} 
@@ -323,17 +266,17 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
                         </td>
 
                         {/* Phone */}
-                        <td className="py-4 px-3 text-xs text-muted-foreground font-medium whitespace-nowrap">
+                        <td data-label="Phone" className="py-4 px-3 text-xs text-muted-foreground font-medium whitespace-nowrap">
                           {user.phone || '—'}
                         </td>
 
                         {/* Last Login */}
-                        <td className="py-4 px-3 text-xs text-muted-foreground font-medium whitespace-nowrap">
+                        <td data-label="Last Login" className="py-4 px-3 text-xs text-muted-foreground font-medium whitespace-nowrap">
                           {user.last_login ? user.last_login : 'Never'}
                         </td>
 
                         {/* Actions */}
-                        <td className="py-4 px-3 text-right space-x-1.5 whitespace-nowrap">
+                        <td data-label="Actions" className="py-4 px-3 text-right space-x-1.5 whitespace-nowrap">
                           {/* Toggle Active Status */}
                           <button
                             onClick={() => handleToggleStatus(user)}
@@ -375,17 +318,73 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
         </div>
       </PremiumCard>
 
+      </>},
+        {label:['Access & roles','Dostęp i role'],content:<>{/* Summary Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+        
+        {/* Total Users */}
+        <PremiumCard className="relative overflow-hidden transition-all duration-300">
+          <div className="flex justify-between items-start mb-2">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{locale==='en'?'Total Users':'Wszyscy u\u017cytkownicy'}</p>
+            <Users className="w-4 h-4 text-primary opacity-60" />
+          </div>
+          <p className="text-3xl font-bold text-primary font-serif">{totalUsers}</p>
+          
+        </PremiumCard>
+
+        {/* Active Users */}
+        <PremiumCard className="relative overflow-hidden transition-all duration-300">
+          <div className="flex justify-between items-start mb-2">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{locale==='en'?'Active Users':'Aktywne konta'}</p>
+            <UserCheck className="w-4 h-4 text-green-600 opacity-70" />
+          </div>
+          <p className="text-3xl font-bold text-green-700 font-serif">{activeUsers}</p>
+          
+        </PremiumCard>
+
+        {/* Managers */}
+        <PremiumCard className="relative overflow-hidden transition-all duration-300">
+          <div className="flex justify-between items-start mb-2">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{locale==='en'?'Managers':'Mened\u017cerowie'}</p>
+            <ShieldCheck className="w-4 h-4 text-primary opacity-60" />
+          </div>
+          <p className="text-3xl font-bold text-primary font-serif">{managersCount}</p>
+          
+        </PremiumCard>
+
+        {/* Kitchen Accounts */}
+        <PremiumCard className="relative overflow-hidden transition-all duration-300">
+          <div className="flex justify-between items-start mb-2">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{locale==='en'?'Kitchen (KDS)':'Kuchnia (KDS)'}</p>
+            <ChefHat className="w-4 h-4 text-primary opacity-60" />
+          </div>
+          <p className="text-3xl font-bold text-primary font-serif">{kitchenCount}</p>
+          
+        </PremiumCard>
+
+        {/* Staff Accounts */}
+        <PremiumCard className="relative overflow-hidden transition-all duration-300">
+          <div className="flex justify-between items-start mb-2">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{locale==='en'?'Staff Accounts':'Obs\u0142uga restauracji'}</p>
+            <Users className="w-4 h-4 text-primary opacity-60" />
+          </div>
+          <p className="text-3xl font-bold text-primary font-serif">{staffCount}</p>
+          
+        </PremiumCard>
+
+      </div>
+
       {/* Permissions Explanation Panel */}
       <div className="border border-primary/10 rounded-2xl bg-card/25 p-6 md:p-8 space-y-6">
         <div className="flex items-center space-x-2 text-primary">
           <KeyRound className="w-5 h-5" />
           <h2 className="text-lg font-serif font-bold">Permissions & System Roles Mapping</h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 text-xs leading-relaxed">
+        <div className="station-metrics grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 text-xs leading-relaxed">
           <div className="space-y-2 border border-primary/5 bg-[#FAF9F5]/40 rounded-xl p-4">
             <h3 className="font-bold text-purple-700 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-purple-700" />
-              OWNER (Właściciel)
+              {locale==='en'?'OWNER':'Właściciel'}
             </h3>
             <p className="text-muted-foreground">
               Full administrative access. Only Owners can create or demote other Owners and Managers, access secure log audit traces, modify core database components, and delete system logs.
@@ -395,7 +394,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
           <div className="space-y-2 border border-primary/5 bg-[#FAF9F5]/40 rounded-xl p-4">
             <h3 className="font-bold text-blue-700 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-blue-700" />
-              MANAGER (Menedżer)
+              {locale==='en'?'MANAGER':'Menedżer'}
             </h3>
             <p className="text-muted-foreground">
               Operational access. Can approve/cancel orders, manage reservations, tweak site menus, and update settings. Can view all team accounts, but cannot modify, demote, or create Owner/Manager accounts.
@@ -415,7 +414,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
           <div className="space-y-2 border border-primary/5 bg-[#FAF9F5]/40 rounded-xl p-4">
             <h3 className="font-bold text-slate-700 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-slate-700" />
-              STAFF (Obsługa kelnerska)
+              {locale==='en'?'STAFF':'Obsługa kelnerska'}
             </h3>
             <p className="text-muted-foreground">
               Front-of-house access. Can view active reservation calendars and orders, but is completely blocked from system configurations, role management, menu CMS changes, or security actions.
@@ -424,7 +423,14 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
         </div>
       </div>
 
-      {/* Modal Dialog */}
+      </>},
+        ...(caller.role==='owner'?[{label:['Maintenance','Konserwacja'] as [string,string],content:<>{/* Owner-Only Website Maintenance Switch */}
+      {caller.role === 'owner' && (
+        <OwnerMaintenanceCard initialSettings={maintenanceSettings || undefined} />
+      )}
+
+      </>}]:[])
+      ]}/>{/* Modal Dialog */}
       <UserModal
         isOpen={isModalOpen}
         onClose={handleModalClose}

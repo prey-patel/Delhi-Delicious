@@ -1,19 +1,18 @@
+import {getPublicOpeningHours} from '@/lib/public/opening-hours';
+import {Bike,Store,Clock3} from 'lucide-react';
+import Cinema from '@/components/public/cinema';
+import ChefFeature from '@/components/public/chef-feature';
+import {ShoppingBag,ArrowRight} from 'lucide-react';
+import Image from 'next/image';
+import {getStoreMenu} from '@/lib/store-menu';
+import { restaurant } from "@/config/restaurant";
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/routing';
 import { ROUTES } from '@/lib/routes/path';
-import PageTransition from '@/components/ui/page-transition';
-import MandalaWatermark from '@/components/ui/mandala-watermark';
-import SectionContainer from '@/components/ui/section-container';
-import PremiumCard from '@/components/ui/premium-card';
-import PremiumButton from '@/components/ui/premium-button';
-import GoldFrame from '@/components/ui/gold-frame';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { getSiteContent } from '@/lib/supabase/content';
-import { getSignatureDishes } from '@/lib/supabase/menu';
-import WhyChooseNamaste from '@/components/public/why-choose-namaste';
-import HeroSection from '@/components/public/hero-section';
-import { getPublicOpeningHours } from '@/lib/public/opening-hours';
-import RedesignedHomeClient from '@/components/public/redesigned-home-client';
+
+export const dynamic = 'force-dynamic';
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -38,120 +37,49 @@ export default async function HomePage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const t = await getTranslations('home');
-  const tNav = await getTranslations('nav');
-
-  // Load public settings, CMS content, opening hours, and signature dishes server-side
-  const settings = await getPublicSystemSettings();
-  const cmsHero = await getSiteContent('home_hero');
-  const openingHoursData = await getPublicOpeningHours(locale);
-  const signatureDishes = await getSignatureDishes();
-
-  // Dynamic content loading with fallback to translation dictionaries
-  const heroTitle = (cmsHero as any)?.[`value_${locale}`]?.title || t('heroTitle');
-  const heroTitleAccent = (cmsHero as any)?.[`value_${locale}`]?.titleAccent || t('heroTitleAccent');
-  const heroSubhead = (cmsHero as any)?.[`value_${locale}`]?.subhead || t('heroSubhead');
-  
-  const welcomeMessage = settings.public_messages?.welcome_message || t('infoOpening');
-  const alertBanner = settings.public_messages?.alert_banner;
-  
-  const address = settings.restaurant_full_address || settings.restaurant_address || 'Warszawska 1/3, 06-400 Ciechanów, Poland';
-  const phone = settings.restaurant_phone || '511984331';
-  const email = settings.restaurant_email || 'contact@namaste-ciechanow.pl';
-  const dineInHours = settings.public_service_hours?.dine_in || '12:00 - 22:00';
-  const deliveryHours = settings.public_service_hours?.delivery || '12:00 - 21:30';
-
-  // JSON-LD structured data for Restaurant / LocalBusiness (Confirmed information only)
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://namaste-ciechanow.pl';
+  const pl=locale==='pl';
+  const [settings, cmsHero, menu,hours]=await Promise.all([getPublicSystemSettings(),getSiteContent('home_hero'),getStoreMenu(),getPublicOpeningHours(locale)]);
+  const hero=pl?cmsHero?.value_pl:cmsHero?.value_en;
+  const dishes=menu.items.slice().sort((a,b)=>Number(b.is_chef_special)-Number(a.is_chef_special)||Number(b.is_popular)-Number(a.is_popular)).slice(0,4)
+  const phone = settings.restaurant_phone || restaurant.phone;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
   const cleanPhone = phone.replace(/\s+/g, '');
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Restaurant',
-    'name': settings.public_display_name || 'Namaste Indian Restaurant',
+    'name': settings.public_display_name || restaurant.name,
     'image': `${siteUrl}/images/logo.png`,
     '@id': siteUrl,
     'url': siteUrl,
     'telephone': cleanPhone.startsWith('+') ? cleanPhone : `+48${cleanPhone}`,
     'address': {
       '@type': 'PostalAddress',
-      'streetAddress': settings.restaurant_address?.split(',')[0]?.trim() || 'Warszawska 1/3',
-      'addressLocality': settings.restaurant_city || 'Ciechanów',
-      'postalCode': settings.restaurant_postal_code || '06-400',
+      'streetAddress': settings.restaurant_address?.split(',')[0]?.trim() || restaurant.street,
+      'addressLocality': settings.restaurant_city || restaurant.city,
+      'postalCode': settings.restaurant_postal_code || restaurant.postalCode,
       'addressCountry': settings.restaurant_country === 'Poland' ? 'PL' : (settings.restaurant_country || 'PL')
     },
     'servesCuisine': 'Indian',
-    'openingHoursSpecification': [
-      {
-        '@type': 'OpeningHoursSpecification',
-        'dayOfWeek': [
-          'Monday',
-          'Tuesday',
-          'Wednesday',
-          'Thursday',
-          'Friday',
-          'Saturday',
-          'Sunday'
-        ],
-        'opens': '12:00',
-        'closes': '22:00'
-      }
-    ]
   };
-
-  return (
-    <PageTransition>
-      {/* Inject JSON-LD structured data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-
-      <HeroSection
-        heroTitle={heroTitle}
-        heroTitleAccent={heroTitleAccent}
-        heroSubhead={heroSubhead}
-        welcomeMessage={welcomeMessage}
-        alertBanner={alertBanner}
-        address={address}
-        phone={phone}
-        orderOnlineText={t('orderOnline')}
-        reserveTableText={t('reserveTable')}
-        viewMenuText={t('viewMenu')}
-        locale={locale}
-        dineInStatus={openingHoursData.dineIn}
-        deliveryStatus={openingHoursData.delivery}
-      />
-
-      {/* 3. WHY NAMASTE */}
-      <WhyChooseNamaste
-        whyTitle={t('whyTitle')}
-        whySubtitle={t('whySubtitle')}
-        whyRecipes={t('whyRecipes')}
-        whyRecipesDesc={t('whyRecipesDesc')}
-        whyVegetarian={t('whyVegetarian')}
-        whyVegetarianDesc={t('whyVegetarianDesc')}
-        whyIngredients={t('whyIngredients')}
-        whyIngredientsDesc={t('whyIngredientsDesc')}
-        whyHospitality={t('whyHospitality')}
-        whyHospitalityDesc={t('whyHospitalityDesc')}
-        whySpices={t('whySpices')}
-        whySpicesDesc={t('whySpicesDesc')}
-        madeWith={t('madeWith')}
-        tradition={t('tradition')}
-        madeFor={t('madeFor')}
-        you={t('you')}
-      />
-
-      {/* Redesigned interactive client components for home */}
-      <RedesignedHomeClient
-        locale={locale}
-        address={address}
-        phone={phone}
-        email={email}
-        coordinates={settings.coordinates}
-        googleMapsLink={settings.google_maps_link}
-        signatureDishes={signatureDishes}
-      />
-    </PageTransition>
-  );
+  return <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,'\\u003c')}}/>
+    {settings.public_messages?.alert_banner && <p className="dd-alert">{settings.public_messages.alert_banner}</p>}
+    <Cinema city={settings.restaurant_city||restaurant.city} title={hero?.title} accent={hero?.titleAccent} sub={hero?.subhead}/>
+    <section className="service-line dd-wrap">
+      <Link href="/order?mode=delivery"><Bike/><span><b>{pl?'Dostawa':'Delivery'}</b><small>{hours.delivery.hoursText}</small></span><ArrowRight size={17}/></Link>
+      <Link href="/order?mode=takeaway"><Store/><span><b>{pl?'Odbiór osobisty':'Pickup'}</b><small>{settings.restaurant_address||restaurant.street}</small></span><ArrowRight size={17}/></Link>
+      <Link href="/my-status"><Clock3/><span><b>{pl?'Śledź zamówienie':'Track order'}</b><small>{pl?'Sprawdź aktualny status':'Check the latest status'}</small></span><ArrowRight size={17}/></Link>
+    </section>
+    {dishes.length>0 && <section className="dd-wrap dd-special">
+      <div className="dd-eyebrow">{pl?'Wybór szefa kuchni':'Chef’s selection'}</div><div className="dd-heading"><h2>{pl?'Z naszej kuchni':'From our kitchen'}</h2><Link href={ROUTES.order}>{pl?'Całe menu':'Full menu'} <ArrowRight size={18}/></Link></div>
+      {menu.preview && <small>{pl?'Podgląd lokalny · zamówienia wyłączone':'Local preview · ordering disabled'}</small>}
+      <div className="dd-tiles">{dishes.map(d=><Link key={d.id} href={{pathname:'/order',query:{dish:d.id}}}>
+       <div>{d.signed_image_url?<Image unoptimized={d.signed_image_url.startsWith('http')||d.signed_image_url.endsWith('.avif')} src={d.signed_image_url} alt="" fill sizes="(max-width:760px) 65vw, 25vw"/>:<span>Delhi Delicious</span>}</div>
+       <h3>{pl?d.name_pl:d.name_en}<ArrowRight size={19}/></h3>{Number(d.price).toFixed(2).replace('.',pl?',':'.')} zł
+      </Link>)}</div>
+    </section>}
+    <div className="browse dd-wrap">{menu.categories.filter(c=>menu.items.some(i=>i.category_id===c.id)).map(c=><Link key={c.id} href={{pathname:'/order',query:{category:c.slug}}}>{pl?c.name_pl:c.name_en} <ArrowRight size={15}/></Link>)}</div>
+    <ChefFeature pl={pl}/>
+    <Link href="/order" className="mobile-order"><ShoppingBag size={18}/>{pl?'Zamów online':'Order online'}<ArrowRight size={18}/></Link>
+  </>
 }

@@ -69,7 +69,7 @@ export default async function AdminInquiriesPage({ searchParams }: Props) {
 
   // 4. Build the query
   const resolvedSearchParams = await searchParams;
-  const status = resolvedSearchParams.status || 'new';
+  const status = resolvedSearchParams.status || 'all';
   const query = resolvedSearchParams.query || '';
 
   let queryBuilder = supabase

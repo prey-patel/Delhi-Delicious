@@ -121,7 +121,7 @@ export default function MenuItemCard({ item, locale }: MenuItemCardProps) {
                 <path d="M95 50 L85 47 L88 50 L85 53 Z" />
               </svg>
               <span className="text-[10px] font-serif font-bold text-primary/40 tracking-widest uppercase">
-                Namaste
+                Delhi Delicious
               </span>
             </div>
           )}

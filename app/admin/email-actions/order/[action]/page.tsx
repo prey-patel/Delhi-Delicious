@@ -1,3 +1,4 @@
+import {menuName} from '@/lib/admin/menu-name';
 import React from "react";
 import { verifyActionTokenForPreview } from "@/lib/email/action-tokens";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -113,7 +114,7 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
       <div className="max-w-md w-full bg-white border border-[#EAE3D2] rounded-xl p-8 shadow-sm space-y-6">
         <div className="text-center space-y-1.5">
           <h2 className="text-xs font-bold uppercase tracking-widest text-[#9E690A]">
-            Namaste Admin Control
+            Delhi Delicious Admin Control
           </h2>
           <h1 className="text-xl font-serif font-black">
             {action === "approve"
@@ -154,7 +155,7 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
             <ul className="mt-1 space-y-1 text-xs text-[#121826]/80 list-disc list-inside">
               {items.map((item: any, index: number) => (
                 <li key={index}>
-                  {item.quantity}x {item.item_name_pl || item.item_name_en}
+                  {item.quantity}x {menuName(locale, item.item_name_en, item.item_name_pl)}
                 </li>
               ))}
             </ul>

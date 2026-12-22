@@ -1,4 +1,4 @@
-const CACHE_NAME = 'namaste-cache-v1';
+const CACHE_NAME = 'delhi-delicious-cache-v2';
 const ASSETS_TO_CACHE = [
   '/icon-192.png',
   '/icon-512.png',
@@ -107,12 +107,12 @@ self.addEventListener('push', (event) => {
     };
 
     event.waitUntil(
-      self.registration.showNotification(title || 'Namaste Alert', options)
+      self.registration.showNotification(title || 'Delhi Delicious Alert', options)
     );
   } catch (err) {
     console.error('Failed to process push payload:', err);
     event.waitUntil(
-      self.registration.showNotification('Namaste Indian Restaurant', {
+      self.registration.showNotification('Delhi Delicious', {
         body: event.data.text(),
         icon: '/icon-192.png',
         badge: '/icon-192.png'

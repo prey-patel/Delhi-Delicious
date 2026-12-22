@@ -159,14 +159,9 @@ export async function calculateOrderTotalServerSide(
       const origin = await geocodeRestaurantAddress();
 
       if (origin) {
-        const customerAddressStr = [
-          deliveryAddress.street,
-          deliveryAddress.postalCode,
-          deliveryAddress.city || 'Poland',
-          'Poland',
-        ]
-          .filter(Boolean)
-          .join(', ');
+        const street = deliveryAddress.street.split(', apt. ')[0].trim();
+        const locality = [deliveryAddress.postalCode,deliveryAddress.city].filter(Boolean).join(' ');
+        const customerAddressStr = [street,locality,'Poland'].filter(Boolean).join(', ');
 
         const customerGeo = await geocodeAddressGoogle(customerAddressStr);
         const route = await calculateRouteGoogle(origin, customerGeo, 'driving');
@@ -182,7 +177,7 @@ export async function calculateOrderTotalServerSide(
           .order('min_distance_km', { ascending: true });
 
         if (rules && rules.length > 0) {
-          const distanceKm = deliveryDistanceKm;
+          const distanceKm = route.distanceMeters / 1000;
           const matchingRule = rules.find((rule) => {
             const min = Number(rule.min_distance_km);
             const max = rule.max_distance_km !== null ? Number(rule.max_distance_km) : null;

@@ -22,7 +22,7 @@ export default function MenuHero() {
         <div className="flex justify-center items-center space-x-2 text-primary">
           <div className="h-[1px] w-6 bg-primary/30" />
           <span className="text-[10px] tracking-[0.25em] font-extrabold uppercase font-sans">
-            Namaste Indian
+            Delhi Delicious Indian
           </span>
           <div className="h-[1px] w-6 bg-primary/30" />
         </div>

@@ -12,7 +12,7 @@ export interface OfflineOrder {
   status: 'pending' | 'syncing' | 'failed';
 }
 
-const DB_NAME = 'namaste-pwa-db';
+const DB_NAME = 'delhi-delicious-pwa-db';
 const STORE_NAME = 'offline-orders';
 const DB_VERSION = 1;
 

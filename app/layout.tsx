@@ -1,27 +1,8 @@
 import { ReactNode } from 'react';
-import { Playfair_Display, Outfit, Pinyon_Script } from 'next/font/google';
+import './typography.css';
 import PwaRegister from '@/components/pwa-register';
 import DomSafetyPatch from '@/components/common/dom-safety-patch';
 import './globals.css';
-
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  variable: '--font-playfair',
-  display: 'swap',
-});
-
-const outfit = Outfit({
-  subsets: ['latin'],
-  variable: '--font-outfit',
-  display: 'swap',
-});
-
-const pinyon = Pinyon_Script({
-  weight: '400',
-  subsets: ['latin'],
-  variable: '--font-pinyon',
-  display: 'swap',
-});
 
 export const metadata = {
   icons: {
@@ -32,7 +13,7 @@ export const metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Namaste Admin',
+    title: 'Delhi Delicious Admin',
   },
   formatDetection: {
     telephone: false,
@@ -49,7 +30,7 @@ type Props = {
 
 export default function RootLayout({ children }: Props) {
   return (
-    <html lang="pl" className={`${playfair.variable} ${outfit.variable} ${pinyon.variable} dark`} suppressHydrationWarning>
+    <html lang="pl" className="dark" suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-background text-foreground flex flex-col font-sans" suppressHydrationWarning>
         <DomSafetyPatch />
         <a

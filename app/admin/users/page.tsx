@@ -7,7 +7,7 @@ import UsersDashboard from '@/components/admin/users/users-dashboard';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Użytkownicy i Uprawnienia / Users & Roles — Namaste Admin',
+  title: 'Użytkownicy i Uprawnienia / Users & Roles — Delhi Delicious Admin',
   robots: { index: false, follow: false },
 };
 

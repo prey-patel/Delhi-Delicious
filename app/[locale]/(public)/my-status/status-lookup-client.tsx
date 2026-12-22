@@ -152,7 +152,7 @@ export default function StatusLookupClient({ locale }: Props) {
               required
               value={verificationInput}
               onChange={(e) => setVerificationInput(e.target.value)}
-              placeholder={locale === 'pl' ? 'E-mail lub tel. (np. 511984331)' : 'Email or phone (e.g. 511984331)'}
+              placeholder={locale === 'pl' ? 'E-mail lub tel. (np. 739683485)' : 'Email or phone (e.g. 739683485)'}
               disabled={isPending}
               autoComplete="off"
               className="w-full bg-[#050b1e] border border-primary/20 focus:border-amber-500/50 rounded-xl py-3 px-4 text-xs text-foreground placeholder:text-muted-foreground/20 focus:outline-none transition-all"

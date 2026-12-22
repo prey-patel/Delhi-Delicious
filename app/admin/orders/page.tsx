@@ -96,7 +96,13 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
     .select('*, dining_tables(table_number)')
     .order('created_at', { ascending: false });
 
-  if (status !== 'all') {
+  if (status === 'in_progress') {
+    queryBuilder = queryBuilder.in('status', ['approved','preparing']);
+  } else if (status === 'ready') {
+    queryBuilder = queryBuilder.in('status', ['ready_for_pickup','out_for_delivery']);
+  } else if (status === 'completed_today') {
+    queryBuilder = queryBuilder.eq('status','completed').gte('completed_at',todayStart).lte('completed_at',todayEnd);
+  } else if (status !== 'all') {
     // Map 'confirmed' search filter to database status 'approved'
     const dbStatus = status === 'confirmed' ? 'approved' : status;
     queryBuilder = queryBuilder.eq('status', dbStatus);

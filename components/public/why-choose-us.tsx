@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import Image from 'next/image';
 import ThreeDTiltCard from '@/components/ui/three-d-tilt';
 
-type WhyChooseNamasteProps = {
+type WhyChooseUsProps = {
   whyTitle: string;
   whySubtitle: string;
   whyRecipes: string;
@@ -24,7 +24,7 @@ type WhyChooseNamasteProps = {
   you: string;
 };
 
-export default function WhyChooseNamaste({
+export default function WhyChooseUs({
   whyTitle,
   whySubtitle,
   whyRecipes,
@@ -41,7 +41,7 @@ export default function WhyChooseNamaste({
   tradition,
   madeFor,
   you,
-}: WhyChooseNamasteProps) {
+}: WhyChooseUsProps) {
   
   // Animation Variants
   const containerVariants = {
@@ -125,7 +125,7 @@ export default function WhyChooseNamaste({
         >
           <div className="flex flex-col items-center justify-center space-y-1">
             <span className="text-[10px] tracking-[0.3em] font-extrabold uppercase text-primary/90 font-sans">
-              Namaste Philosophy
+              Delhi Delicious Philosophy
             </span>
             {/* Ornamental Gold Divider Line */}
             <div className="flex items-center space-x-2 w-48 py-1.5">

@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
 import SectionContainer from '@/components/ui/section-container';
@@ -36,8 +37,8 @@ export default async function ReservationsPage({ params }: Props) {
   const settings = await getPublicSystemSettings();
 
   const maxGuests = settings.reservation_max_guests ?? 8;
-  const phone = settings.restaurant_phone ?? '+48 511 984 331';
-  const address = settings.restaurant_full_address || settings.restaurant_address || 'Warszawska 1/3, 06-400 Ciechanów, Poland';
+  const phone = settings.restaurant_phone ?? '+48 739 683 485';
+  const address = settings.restaurant_full_address || settings.restaurant_address || restaurant.address;
 
   return (
     <PageTransition>

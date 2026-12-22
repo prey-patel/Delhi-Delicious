@@ -1,5 +1,8 @@
 'use client';
 
+import {menuName} from '@/lib/admin/menu-name';
+import { restaurant } from "@/config/restaurant";
+import {useLocale} from 'next-intl';
 import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -84,15 +87,15 @@ export default function SettingsClient({
 
   // Profile Form State
   const [profileForm, setProfileForm] = useState({
-    restaurant_name: systemSettings.restaurant_name || 'Namaste Indian Restaurant',
-    public_display_name: systemSettings.public_display_name || 'Namaste Indian Restaurant',
-    restaurant_address: systemSettings.restaurant_address || 'Warszawska 1/3, 06-400 Ciechanów, Poland',
-    restaurant_city: systemSettings.restaurant_city || 'Ciechanów',
-    restaurant_postal_code: systemSettings.restaurant_postal_code || '06-400',
+    restaurant_name: systemSettings.restaurant_name || restaurant.name,
+    public_display_name: systemSettings.public_display_name || restaurant.name,
+    restaurant_address: systemSettings.restaurant_address || restaurant.address,
+    restaurant_city: systemSettings.restaurant_city || restaurant.city,
+    restaurant_postal_code: systemSettings.restaurant_postal_code || restaurant.postalCode,
     restaurant_country: systemSettings.restaurant_country || 'Poland',
-    restaurant_phone: systemSettings.restaurant_phone || '511984331',
-    restaurant_email: systemSettings.restaurant_email || 'contact@namasteciechanow.pl',
-    site_url: systemSettings.site_url || 'https://namasteciechanow.pl',
+    restaurant_phone: systemSettings.restaurant_phone || restaurant.phone,
+    restaurant_email: systemSettings.restaurant_email || restaurant.email,
+    site_url: systemSettings.site_url || 'http://localhost:3000',
     google_maps_link: systemSettings.google_maps_link || '',
     short_description: systemSettings.short_description || ''
   });
@@ -426,6 +429,8 @@ export default function SettingsClient({
     return days[dayIdx] || { pl: '', en: '' };
   };
 
+  const pl=useLocale()==='pl';
+  const names:Record<TabType,string>={profile:'Restauracja',hours:'Godziny otwarcia',status:'Status usług',reservations:'Rezerwacje',delivery:'Dostawa i odbiór',fees:'Opłaty',holidays:'Dni wolne',region:'Język i region',gallery:'Galeria',security:'Dostęp'};
   // Tab Details helper
   const sidebarTabs = [
     { type: 'profile' as TabType, label: 'Restaurant Profile', icon: Store },
@@ -445,9 +450,9 @@ export default function SettingsClient({
       {/* Title block */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-primary/10 pb-6 gap-4">
         <div>
-          <h1 className="text-3xl font-serif font-bold text-primary">Settings</h1>
+          <h1 className="text-3xl font-serif font-bold text-primary">{pl?'Ustawienia':'Settings'}</h1>
           <p className="text-xs text-muted-foreground mt-1">
-            Manage your restaurant configuration. Changes update live across the website immediately.
+            {pl?'Konfiguracja restauracji':'Restaurant preferences'}
           </p>
         </div>
         <a 
@@ -456,7 +461,7 @@ export default function SettingsClient({
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 border border-primary/30 hover:border-primary/80 hover:bg-primary/5 text-primary text-xs font-bold uppercase tracking-wider px-5 py-3 rounded-lg transition-all duration-300"
         >
-          View Public Site <ExternalLink className="w-3.5 h-3.5" />
+          {pl?'Strona restauracji':'View storefront'} <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
 
@@ -473,46 +478,19 @@ export default function SettingsClient({
       )}
 
       {/* Settings layout columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
-        {/* Left Column: Navigation Sidebar Tabs */}
-        <div className="lg:col-span-4 space-y-6">
-          <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden p-2 space-y-1">
-            {sidebarTabs.map((tab) => {
-              const TabIcon = tab.icon;
-              const isActive = activeTab === tab.type;
-              return (
-                <button
-                  key={tab.type}
-                  onClick={() => {
-                    setActiveTab(tab.type);
-                    setMessage(null);
-                  }}
-                  className={`flex items-center gap-3 w-full px-4 py-3.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all duration-200 text-left ${
-                    isActive 
-                      ? 'bg-[#0A192F] text-white' 
-                      : 'text-muted-foreground hover:text-primary hover:bg-primary/5'
-                  }`}
-                >
-                  <TabIcon className={`w-4 h-4 shrink-0 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground/80'}`} />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-5 flex items-start space-x-3 text-xs text-green-800 dark:text-green-400">
-            <span className="w-2 h-2 rounded-full bg-green-500 mt-1 shrink-0 animate-pulse" />
-            <p className="font-medium leading-relaxed">
-              All changes are saved instantly and reflected on the website.
-            </p>
-          </div>
-        </div>
-
-        {/* Right Column: Settings Cards forms */}
-        <div className="lg:col-span-8 bg-card border border-border rounded-xl shadow-sm p-6 sm:p-8">
-          
-          {/* TAB 1: RESTAURANT PROFILE */}
+      <div className="folio config">
+        <aside>
+          <select aria-label={pl?'Sekcja ustawień':'Settings section'} className="config-select" value={activeTab} onChange={e=>{setActiveTab(e.target.value as TabType);setMessage(null)}}>
+            {sidebarTabs.map(tab=><option key={tab.type} value={tab.type}>{pl?names[tab.type]:tab.label}</option>)}
+          </select>
+          <nav className="folio-index">
+            {sidebarTabs.map(({type,icon:Icon,label})=><button type="button" key={type} aria-pressed={type===activeTab}
+              onClick={()=>{setActiveTab(type);setMessage(null)}}>
+              <Icon size={18}/>{pl?names[type]:label}
+            </button>)}
+          </nav>
+        </aside>
+        <div className="config-content">
           {activeTab === 'profile' && (
             <div className="space-y-12">
               <form onSubmit={handleSaveProfile} className="space-y-6">
@@ -926,7 +904,7 @@ export default function SettingsClient({
                               </div>
                             ) : (
                               <div className="h-24 flex items-center justify-center text-xs text-red-500 font-bold bg-red-500/5 border border-red-500/10 rounded">
-                                Closed / Zamknięte
+                                {pl?'Zamknięte':'Closed'}
                               </div>
                             )}
                           </div>
@@ -965,17 +943,17 @@ export default function SettingsClient({
                   <div className="space-y-0.5">
                     <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
                       <ShieldAlert className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                      Główny Wyłącznik Witryny (Przerwa Techniczna)
+                      {pl?'Główny Wyłącznik Witryny (Przerwa Techniczna)':'Website maintenance mode'}
                     </span>
                     <span className="text-[11px] text-muted-foreground block font-light">
-                      Kompletne wstrzymanie publicznej strony z planszą serwisową. Dostępne wyłącznie dla Właściciela (Owner) w module Użytkownicy i Uprawnienia.
+                      {pl?'Kompletne wstrzymanie publicznej strony z planszą serwisową. Dostępne wyłącznie dla Właściciela (Owner) w module Użytkownicy i Uprawnienia.':'Only an owner can pause the public website and display a maintenance notice. This setting is in Team and roles.'}
                     </span>
                   </div>
                   <Link
                     href="/admin/users"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 hover:text-amber-800 underline uppercase tracking-wider shrink-0"
                   >
-                    Przejdź do przełącznika &rarr;
+                    {pl?'Przejdź do przełącznika':'Go to maintenance settings'} &rarr;
                   </Link>
                 </div>
                 
@@ -1055,9 +1033,9 @@ export default function SettingsClient({
                     onChange={e => setOpStatusForm({ ...opStatusForm, dine_in_status: e.target.value })}
                     className="w-full bg-[#FAF9F5] border border-border focus:border-primary focus:ring-1 focus:ring-primary rounded px-3 py-2.5 text-sm font-light outline-none"
                   >
-                    <option value="open">Open / Otwarte</option>
-                    <option value="paused">Paused / Wstrzymane</option>
-                    <option value="closed">Closed / Zamknięte</option>
+                    <option value="open">{pl?'Otwarte':'Open'}</option>
+                    <option value="paused">{pl?'Wstrzymane':'Paused'}</option>
+                    <option value="closed">{pl?'Zamknięte':'Closed'}</option>
                   </select>
                 </div>
 
@@ -1378,7 +1356,7 @@ export default function SettingsClient({
                 {feesState.map((fee, idx) => (
                   <div key={fee.id} className="border border-border p-4 rounded-lg flex items-center justify-between bg-muted/5">
                     <div className="space-y-0.5">
-                      <span className="text-sm font-bold text-foreground">{fee.name_en} / {fee.name_pl}</span>
+                      <span className="text-sm font-bold text-foreground">{menuName(pl?'pl':'en',fee.name_en,fee.name_pl)}</span>
                       <span className="text-[10px] text-muted-foreground uppercase tracking-widest">Type: {fee.fee_type}</span>
                     </div>
                     <div className="flex items-center space-x-4">
@@ -1599,7 +1577,7 @@ export default function SettingsClient({
               <div className="flex items-start space-x-3 bg-[#FAF9F5] border border-primary/20 p-4 rounded-lg text-xs text-muted-foreground">
                 <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                 <p>
-                  These properties are configured as the baseline for the restaurant launch in Ciechanów, Poland. Standard formatting for dates, times, and phone numbers automatically adopts this region config.
+                  These properties are configured as the baseline for the restaurant launch in Ząbki, Poland. Standard formatting for dates, times, and phone numbers automatically adopts this region config.
                 </p>
               </div>
             </div>

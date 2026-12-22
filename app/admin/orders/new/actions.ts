@@ -16,6 +16,7 @@ const manualOrderItemSchema = z.object({
 });
 
 const manualOrderRequestSchema = z.object({
+  customer_language: z.enum(["pl", "en"]).default("pl"),
   customer_name: z.string().min(2, "Name must be at least 2 characters").max(100),
   customer_email: z.string().email("Please enter a valid email address").optional().nullable().or(z.literal("")),
   customer_phone: z.string()
@@ -160,7 +161,7 @@ export async function createManualOrderAction(rawData: any) {
     const result = manualOrderRequestSchema.safeParse(rawData);
     if (!result.success) {
       const errorMsg = result.error.errors[0]?.message || "Invalid form data.";
-      return { success: false, error: errorMsg };
+      return { success: false, error: errorMsg, invalidField: result.error.errors[0]?.path[0] };
     }
     const data = result.data;
 
@@ -195,6 +196,7 @@ export async function createManualOrderAction(rawData: any) {
     // 5. Insert order
     const orderPayload: Record<string, any> = {
       customer_name: data.customer_name,
+        customer_language: data.customer_language,
       customer_email: data.customer_email || null,
       customer_phone: data.customer_phone,
       order_type: data.order_type,

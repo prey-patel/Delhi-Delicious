@@ -1,8 +1,11 @@
 'use client';
 
+import {menuName} from '@/lib/admin/menu-name';
 import React, { useState, useEffect, useRef, useCallback, useTransition, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import {QuietState} from '../service-art';
+import Link from 'next/link';
+import {useLocale, useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import {
   Truck, Phone, MapPin, Clock, Package, CheckCircle2, Navigation,
@@ -219,6 +222,7 @@ function DeliveryCard({
   t: any;
   theme: 'dark' | 'light';
 }) {
+  const locale = useLocale();
   const [paymentChecked, setPaymentChecked] = useState(false);
   const isCOD = order.payment_method === 'cash_on_delivery' && order.payment_status !== 'paid';
   const fullAddress = getFullAddress(order);
@@ -390,7 +394,7 @@ function DeliveryCard({
               {order.items.map(item => (
                 <div key={item.id} className="flex items-baseline gap-2 text-xs">
                   <span className={`font-mono font-bold shrink-0 ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{item.quantity}×</span>
-                  <span className={`break-words ${isLight ? 'text-slate-650' : 'text-white/70'}`}>{item.item_name_en || item.item_name_pl}</span>
+                  <span className={`break-words ${isLight ? 'text-slate-650' : 'text-white/70'}`}>{menuName(locale, item.item_name_en, item.item_name_pl)}</span>
                 </div>
               ))}
             </div>
@@ -480,45 +484,7 @@ function DeliveryCard({
 }
 
 // ─── Stats Card Component ────────────────────────────────────────────────
-function StatCard({ label, value, icon: Icon, color, theme }: {
-  label: string;
-  value: string | number;
-  icon: any;
-  color: 'amber' | 'blue' | 'emerald' | 'slate';
-  theme: 'dark' | 'light';
-}) {
-  const isLight = theme === 'light';
-
-  const colors = {
-    amber: isLight
-      ? 'from-amber-50/80 to-orange-50/40 border-amber-200/80 text-amber-800 shadow-sm'
-      : 'from-amber-500/20 to-orange-500/10 border-amber-500/20 text-amber-400',
-    blue: isLight
-      ? 'from-blue-50/80 to-cyan-50/40 border-blue-200/80 text-blue-800 shadow-sm'
-      : 'from-blue-500/20 to-cyan-500/10 border-blue-500/20 text-blue-400',
-    emerald: isLight
-      ? 'from-emerald-50/80 to-green-50/40 border-emerald-200/80 text-emerald-800 shadow-sm'
-      : 'from-emerald-500/20 to-green-500/10 border-emerald-500/20 text-emerald-400',
-    slate: isLight
-      ? 'from-slate-50/80 to-gray-50/40 border-slate-200/80 text-slate-800 shadow-sm'
-      : 'from-slate-500/20 to-gray-500/10 border-slate-500/20 text-slate-400',
-  };
-
-  return (
-    <div className={`relative overflow-hidden rounded-xl border bg-gradient-to-br p-4 ${colors[color]} backdrop-blur-sm`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider opacity-70">{label}</p>
-          <p className="text-2xl font-bold font-mono mt-1 tabular-nums">{value}</p>
-        </div>
-        <Icon className={`w-8 h-8 ${isLight ? 'opacity-30 text-slate-500' : 'opacity-20'}`} />
-      </div>
-    </div>
-  );
-}
-
-// ─── Main Delivery Dispatch Board ────────────────────────────────────────
-const POLL_INTERVAL = 15000; // 15 second fallback
+const POLL_INTERVAL = 15000;
 
 export default function DeliveryDispatchBoard({
   initialOrders, userRole, userName, restaurantAddress, restaurantCoordinates
@@ -531,8 +497,8 @@ export default function DeliveryDispatchBoard({
   const [isConnected, setIsConnected] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [mobileTab, setMobileTab] = useState<'ready' | 'transit' | 'delivered'>('ready');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [queue,setQueue]=useState<'active'|'ready'|'transit'|'delivered'>('active');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
 
   // Toggle selection of a specific order
@@ -810,74 +776,18 @@ export default function DeliveryDispatchBoard({
   }, [routeBatches]);
 
   // ─── Render ────────────────────────────────────────────────────────
-  return (
-    <div className={`min-h-screen transition-colors duration-300 pb-20 md:pb-6 -m-4 sm:-m-8 p-4 sm:p-8 ${
-      isLight ? 'bg-slate-50 text-slate-800' : 'bg-[#070B1E] text-white'
-    }`}>
-      {/* ═══ Page Header ═══ */}
-      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b transition-colors duration-300 ${
-        isLight ? 'border-slate-200' : 'border-white/[0.06]'
-      }`}>
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shadow-md shadow-amber-500/20">
-            <Truck className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <h1 className={`text-xl sm:text-2xl font-serif font-bold tracking-wide ${isLight ? 'text-slate-800' : 'text-white'}`}>
-              {t('title')}
-            </h1>
-            <p className={`text-xs ${isLight ? 'text-slate-400' : 'text-white/40'}`}>{t('subtitle')}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Theme Toggle */}
-          <button
-            onClick={toggleTheme}
-            className={`p-2.5 rounded-lg transition-colors border ${
-              isLight 
-                ? 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100 shadow-sm' 
-                : 'bg-white/[0.04] border-white/[0.06] text-white/40 hover:bg-white/[0.08]'
-            }`}
-            aria-label={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-            title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-          >
-            {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-amber-400" />}
-          </button>
-
-
-          {/* Connection Status */}
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${
-            isConnected
-              ? (isLight ? 'border-emerald-250 bg-emerald-50 text-emerald-800' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400')
-              : (isLight ? 'border-amber-250 bg-amber-50 text-amber-850' : 'border-amber-500/30 bg-amber-500/10 text-amber-400')
-          }`}>
-            {isConnected ? (
-              <>
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                </span>
-                {t('live')}
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3 h-3" />
-                {t('reconnecting')}
-              </>
-            )}
-          </div>
-
-          {/* Last Updated */}
-          {lastUpdated && (
-            <span className={`text-[10px] font-mono tabular-nums hidden md:block ${isLight ? 'text-slate-400' : 'text-white/30'}`}>
-              {t('lastUpdated')}: {lastUpdated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Europe/Warsaw' })}
-            </span>
-          )}
-        </div>
+  const pl=useLocale()==='pl';
+  const visible=queue==='active'?[...readyOrders,...transitOrders]:queue==='ready'?readyOrders:queue==='transit'?transitOrders:deliveredOrders;
+  return <div className="dispatch" data-night={!isLight}>
+    <header className="folio-title">
+      <h1>{pl?'Dostawy':'Delivery'}</h1>
+      <div>
+        {lastUpdated&&<small>{t('lastUpdated')} {lastUpdated.toLocaleTimeString('pl-PL',{timeZone:'Europe/Warsaw'})}</small>}
+        <span className="folio-live" data-live={isConnected}>{isConnected?t('live'):t('reconnecting')}</span>
+        <button onClick={toggleTheme} aria-label={pl?'Zmień motyw':'Change theme'}>{isLight?<Moon size={18}/>:<Sun size={18}/>}</button>
       </div>
-
-      {/* ═══ Error Banner ═══ */}
+    </header>
+          {/* ═══ Error Banner ═══ */}
       {errorMessage && (
         <div className="mb-4 max-w-[1800px] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/15 border border-red-500/20 text-red-650 dark:text-red-400 text-xs font-semibold shadow-sm">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -886,43 +796,21 @@ export default function DeliveryDispatchBoard({
         </div>
       )}
 
-      {/* ═══ Stats Bar ═══ */}
-      <div className="mb-6 max-w-[1800px]">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-          <StatCard
-            label={t('stats.ready')}
-            value={readyOrders.length}
-            icon={Package}
-            color="amber"
-            theme={theme}
-          />
-          <StatCard
-            label={t('stats.inTransit')}
-            value={transitOrders.length}
-            icon={Truck}
-            color="blue"
-            theme={theme}
-          />
-          <StatCard
-            label={t('stats.deliveredToday')}
-            value={deliveredOrders.length}
-            icon={CheckCircle2}
-            color="emerald"
-            theme={theme}
-          />
-          <StatCard
-            label={t('stats.avgTime')}
-            value={avgDeliveryTime === '—' ? '—' : `${avgDeliveryTime} ${t('stats.minutes')}`}
-            icon={Clock}
-            color="slate"
-            theme={theme}
-          />
-        </div>
-      </div>
 
-      {/* ═══ Smart Route Panel ═══ */}
-      {routeBatches.length > 0 && (
-        <div className={`mb-6 max-w-[1800px] ${mobileTab !== 'ready' ? 'hidden md:block' : ''}`}>
+    <div className="folio">
+      <aside>
+        <nav className="folio-index">
+          <button onClick={()=>setQueue('active')} aria-pressed={queue==='active'}>{pl?'Aktywne':'Active'}<strong>{readyOrders.length+transitOrders.length}</strong></button>
+          <button onClick={()=>setQueue('ready')} aria-pressed={queue==='ready'}>{t('stats.ready')}<strong>{readyOrders.length}</strong></button>
+          <button onClick={()=>setQueue('transit')} aria-pressed={queue==='transit'}>{t('stats.inTransit')}<strong>{transitOrders.length}</strong></button>
+          <button onClick={()=>setQueue('delivered')} aria-pressed={queue==='delivered'}>{t('stats.deliveredToday')}<strong>{deliveredOrders.length}</strong></button>
+        </nav>
+        <div className="dispatch-time"><Clock size={17}/>{t('stats.avgTime')}<b>{/^\d+$/.test(avgDeliveryTime)?avgDeliveryTime+' '+t('stats.minutes'):'—'}</b></div>
+      </aside>
+      <section>
+              {/* ═══ Smart Route Panel ═══ */}
+      {(queue==='ready'||queue==='active') && routeBatches.length > 0 && (
+        <div className={'mb-6'}>
           {routeBatches.map((batch) => (
             <div
               key={batch.batchNumber}
@@ -1045,316 +933,19 @@ export default function DeliveryDispatchBoard({
         </div>
       )}
 
-      {/* ═══ Desktop: 3-Column Layout ═══ */}
-      <div className="hidden md:block max-w-[1800px]">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Column 1: Ready for Pickup */}
-          <div className="space-y-4">
-            <div className={`flex items-center gap-2 border-b-2 pb-2 transition-colors duration-300 ${
-              isLight ? 'border-amber-500/20' : 'border-amber-500/30'
-            }`}>
-              <div className="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
-              <h2 className={`text-sm font-bold uppercase tracking-widest ${isLight ? 'text-amber-700' : 'text-amber-400'}`}>
-                {t('columns.readyForPickup')}
-              </h2>
-              <span className={`ml-auto text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
-                isLight ? 'bg-amber-100 text-amber-800' : 'bg-amber-500/15 text-amber-400'
-              }`}>
-                {readyOrders.length}
-              </span>
-            </div>
 
-            {readyOrders.length === 0 ? (
-              <div className={`text-center py-16 ${isLight ? 'text-slate-350' : 'text-white/15'}`}>
-                <Package className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="text-xs font-medium">{t('empty.ready')}</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {readyOrders.map(order => (
-                  <DeliveryCard
-                    key={order.id}
-                    order={order}
-                    column="ready"
-                    isPending={isPending}
-                    isNew={newOrderIds.has(order.id)}
-                    stopNumber={stopNumberMap.get(order.id)}
-                    isSelected={selectedOrderIds.has(order.id)}
-                    onToggleSelect={() => handleToggleSelectOrder(order.id)}
-                    onAccept={handleAcceptDelivery}
-                    onDeliver={handleMarkDelivered}
-                    t={t}
-                    theme={theme}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Column 2: In Transit */}
-          <div className="space-y-4">
-            <div className={`flex items-center gap-2 border-b-2 pb-2 transition-colors duration-300 ${
-              isLight ? 'border-blue-500/20' : 'border-blue-500/30'
-            }`}>
-              <div className="w-2.5 h-2.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
-              <h2 className={`text-sm font-bold uppercase tracking-widest ${isLight ? 'text-blue-700' : 'text-blue-400'}`}>
-                {t('columns.inTransit')}
-              </h2>
-              <span className={`ml-auto text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
-                isLight ? 'bg-blue-100 text-blue-800' : 'bg-blue-500/15 text-blue-400'
-              }`}>
-                {transitOrders.length}
-              </span>
-            </div>
-
-            {transitOrders.length === 0 ? (
-              <div className={`text-center py-16 ${isLight ? 'text-slate-350' : 'text-white/15'}`}>
-                <Truck className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="text-xs font-medium">{t('empty.transit')}</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {transitOrders.map(order => (
-                  <DeliveryCard
-                    key={order.id}
-                    order={order}
-                    column="transit"
-                    isPending={isPending}
-                    onAccept={handleAcceptDelivery}
-                    onDeliver={handleMarkDelivered}
-                    t={t}
-                    theme={theme}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Column 3: Delivered */}
-          <div className="space-y-4">
-            <div className={`flex items-center gap-2 border-b-2 pb-2 transition-colors duration-300 ${
-              isLight ? 'border-emerald-500/20' : 'border-emerald-500/30'
-            }`}>
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-              <h2 className={`text-sm font-bold uppercase tracking-widest ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
-                {t('columns.delivered')}
-              </h2>
-              <span className={`ml-auto text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
-                isLight ? 'bg-emerald-100 text-emerald-800' : 'bg-emerald-500/15 text-emerald-400'
-              }`}>
-                {deliveredOrders.length}
-              </span>
-            </div>
-
-            {deliveredOrders.length === 0 ? (
-              <div className={`text-center py-16 ${isLight ? 'text-slate-350' : 'text-white/15'}`}>
-                <CheckCircle2 className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="text-xs font-medium">{t('empty.delivered')}</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {deliveredOrders.map(order => (
-                  <DeliveryCard
-                    key={order.id}
-                    order={order}
-                    column="delivered"
-                    isPending={isPending}
-                    onAccept={handleAcceptDelivery}
-                    onDeliver={handleMarkDelivered}
-                    t={t}
-                    theme={theme}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ═══ Mobile: Tabbed Single-Column Layout ═══ */}
-      <div className="md:hidden">
-        {/* Active Tab Content */}
-        <div className="space-y-4">
-          {mobileTab === 'ready' && (
-            <>
-              <div className={`flex items-center gap-2 border-b pb-2 ${isLight ? 'border-amber-500/25' : 'border-amber-500/30'}`}>
-                <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                <h2 className={`text-sm font-bold uppercase tracking-widest ${isLight ? 'text-amber-700' : 'text-amber-400'}`}>
-                  {t('columns.readyForPickup')}
-                </h2>
-                <span className={`ml-auto text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
-                  isLight ? 'bg-amber-100 text-amber-800' : 'bg-amber-50/15 text-amber-400'
-                }`}>
-                  {readyOrders.length}
-                </span>
-              </div>
-              {readyOrders.length === 0 ? (
-                <div className={`text-center py-16 ${isLight ? 'text-slate-350' : 'text-white/15'}`}>
-                  <Package className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                  <p className="text-xs font-medium">{t('empty.ready')}</p>
-                </div>
-              ) : (
-                readyOrders.map(order => (
-                  <DeliveryCard
-                    key={order.id}
-                    order={order}
-                    column="ready"
-                    isPending={isPending}
-                    isNew={newOrderIds.has(order.id)}
-                    stopNumber={stopNumberMap.get(order.id)}
-                    isSelected={selectedOrderIds.has(order.id)}
-                    onToggleSelect={() => handleToggleSelectOrder(order.id)}
-                    onAccept={handleAcceptDelivery}
-                    onDeliver={handleMarkDelivered}
-                    t={t}
-                    theme={theme}
-                  />
-                ))
-              )}
-            </>
-          )}
-
-          {mobileTab === 'transit' && (
-            <>
-              <div className={`flex items-center gap-2 border-b pb-2 ${isLight ? 'border-blue-500/25' : 'border-blue-500/30'}`}>
-                <div className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                <h2 className={`text-sm font-bold uppercase tracking-widest ${isLight ? 'text-blue-700' : 'text-blue-400'}`}>
-                  {t('columns.inTransit')}
-                </h2>
-                <span className={`ml-auto text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
-                  isLight ? 'bg-blue-100 text-blue-800' : 'bg-blue-50/15 text-blue-400'
-                }`}>
-                  {transitOrders.length}
-                </span>
-              </div>
-              {transitOrders.length === 0 ? (
-                <div className={`text-center py-16 ${isLight ? 'text-slate-350' : 'text-white/15'}`}>
-                  <Truck className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                  <p className="text-xs font-medium">{t('empty.transit')}</p>
-                </div>
-              ) : (
-                transitOrders.map(order => (
-                  <DeliveryCard
-                    key={order.id}
-                    order={order}
-                    column="transit"
-                    isPending={isPending}
-                    onAccept={handleAcceptDelivery}
-                    onDeliver={handleMarkDelivered}
-                    t={t}
-                    theme={theme}
-                  />
-                ))
-              )}
-            </>
-          )}
-
-          {mobileTab === 'delivered' && (
-            <>
-              <div className={`flex items-center gap-2 border-b pb-2 ${isLight ? 'border-emerald-500/25' : 'border-emerald-500/30'}`}>
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <h2 className={`text-sm font-bold uppercase tracking-widest ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
-                  {t('columns.delivered')}
-                </h2>
-                <span className={`ml-auto text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
-                  isLight ? 'bg-emerald-100 text-emerald-800' : 'bg-emerald-50/15 text-emerald-400'
-                }`}>
-                  {deliveredOrders.length}
-                </span>
-              </div>
-              {deliveredOrders.length === 0 ? (
-                <div className={`text-center py-16 ${isLight ? 'text-slate-350' : 'text-white/15'}`}>
-                  <CheckCircle2 className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                  <p className="text-xs font-medium">{t('empty.delivered')}</p>
-                </div>
-              ) : (
-                deliveredOrders.map(order => (
-                  <DeliveryCard
-                    key={order.id}
-                    order={order}
-                    column="delivered"
-                    isPending={isPending}
-                    onAccept={handleAcceptDelivery}
-                    onDeliver={handleMarkDelivered}
-                    t={t}
-                    theme={theme}
-                  />
-                ))
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* ═══ Mobile Bottom Navigation ═══ */}
-      <div className={`md:hidden fixed bottom-0 left-0 right-0 z-50 border-t safe-area-bottom backdrop-blur-xl ${
-        isLight ? 'bg-white/95 border-slate-200' : 'bg-[#0A0F24]/95 border-white/[0.06]'
-      }`}>
-        <div className="grid grid-cols-3 gap-0">
-          <button
-            onClick={() => setMobileTab('ready')}
-            className={`flex flex-col items-center gap-1 py-3 transition-colors relative ${
-              mobileTab === 'ready' 
-                ? 'text-amber-500 font-bold' 
-                : (isLight ? 'text-slate-400 hover:text-slate-600' : 'text-white/30 hover:text-white/50')
-            }`}
-          >
-            <Package className="w-5 h-5" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">{t('mobile.ready')}</span>
-            {readyOrders.length > 0 && (
-              <span className="absolute top-1.5 right-1/4 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 text-[9px] font-black text-white px-1 shadow-md shadow-amber-500/30">
-                {readyOrders.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setMobileTab('transit')}
-            className={`flex flex-col items-center gap-1 py-3 transition-colors relative ${
-              mobileTab === 'transit' 
-                ? 'text-blue-500 font-bold' 
-                : (isLight ? 'text-slate-400 hover:text-slate-600' : 'text-white/30 hover:text-white/50')
-            }`}
-          >
-            <Truck className="w-5 h-5" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">{t('mobile.transit')}</span>
-            {transitOrders.length > 0 && (
-              <span className="absolute top-1.5 right-1/4 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-500 text-[9px] font-black text-white px-1 shadow-md shadow-blue-500/30">
-                {transitOrders.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setMobileTab('delivered')}
-            className={`flex flex-col items-center gap-1 py-3 transition-colors relative ${
-              mobileTab === 'delivered' 
-                ? 'text-emerald-500 font-bold' 
-                : (isLight ? 'text-slate-400 hover:text-slate-600' : 'text-white/30 hover:text-white/50')
-            }`}
-          >
-            <CheckCircle2 className="w-5 h-5" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">{t('mobile.delivered')}</span>
-            {deliveredOrders.length > 0 && (
-              <span className="absolute top-1.5 right-1/4 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-black text-white px-1 shadow-md shadow-emerald-500/30">
-                {deliveredOrders.length}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* ═══ CSS Animations ═══ */}
-      <style jsx global>{`
-        @keyframes pulse-once {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.7; }
-        }
-        .animate-pulse-once {
-          animation: pulse-once 1s ease-in-out 3;
-        }
-        .safe-area-bottom {
-          padding-bottom: env(safe-area-inset-bottom, 0px);
-        }
-      `}</style>
+        {visible.length===0?<QuietState scene="delivery" title={queue==='active'?(pl?'Brak aktywnych dostaw':'No active deliveries'):t('empty.'+queue)}>
+          <p>{pl?'Gotowe zamówienia z dostawą pojawią się tutaj.':'Delivery orders appear here when the kitchen marks them ready.'}</p>
+          {queue!=='active'?<button onClick={()=>setQueue('active')}>{pl?'Aktywne dostawy':'View active deliveries'}</button>:<Link href="/admin/orders">{pl?'Zamówienia':'View orders'} ↗</Link>}
+        </QuietState>:<div className="folio-cards">
+          {visible.map(order=><DeliveryCard key={order.id} order={order}
+            column={order.status==='ready_for_pickup'?'ready':order.status==='out_for_delivery'?'transit':'delivered'}
+            isPending={isPending} isNew={newOrderIds.has(order.id)}
+            stopNumber={stopNumberMap.get(order.id)} isSelected={selectedOrderIds.has(order.id)}
+            onToggleSelect={()=>handleToggleSelectOrder(order.id)}
+            onAccept={handleAcceptDelivery} onDeliver={handleMarkDelivered} t={t} theme={theme}/>)}
+        </div>}
+      </section>
     </div>
-  );
+  </div>
 }

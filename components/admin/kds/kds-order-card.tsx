@@ -1,7 +1,8 @@
 'use client';
 
+import {menuName} from '@/lib/admin/menu-name';
 import React, { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   ChefHat,
   Truck,
@@ -139,8 +140,9 @@ export default function KdsOrderCard({
   isPending,
   isNew,
   isUnseen,
-  theme = 'dark',
+  theme = 'light',
 }: Props) {
+  const locale = useLocale();
   const t = useTranslations('kds');
   const elapsed = useElapsedTime(order.approved_at || order.created_at);
   const eta = useEtaCountdown(order.estimated_time);
@@ -168,7 +170,7 @@ export default function KdsOrderCard({
   };
 
   const isLight = theme === 'light';
-  const bgClass = isLight ? 'bg-card border border-border text-foreground rounded-lg' : 'bg-[#0B1128] border border-white/10 text-white rounded-lg';
+  const bgClass = isLight ? 'bg-card border border-border text-foreground rounded-lg' : 'bg-[#38251d] border border-white/10 text-white rounded-lg';
   const borderClass = isLight ? 'border-border' : 'border-white/5';
   const textClass = isLight ? 'text-foreground font-semibold' : 'text-white font-mono font-black';
   const subBgClass = isLight ? 'bg-muted/30' : 'bg-white/[0.02]';
@@ -183,11 +185,12 @@ export default function KdsOrderCard({
         ${isUnseen ? 'ring-2 ring-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.45)] border-amber-500/50' : isNew ? 'ring-2 ring-amber-400/50 animate-pulse-once' : ''}
         transition-all duration-300
       `}
-      role="article"
+      role="article" data-stage={order.status}
       aria-label={`${t('order')} ${orderRef} — ${isDineIn ? (order.table_number ? `Table ${order.table_number}` : 'Dine-In') : isDelivery ? t('delivery') : t('takeaway')}`}
     >
+      <div className="kitchen-stage">{order.status==='approved'?t('columnNew'):order.status==='preparing'?t('columnPreparing'):null}</div>
       {/* Header */}
-      <div className={`p-4 pb-3 flex items-center justify-between gap-2 border-b ${borderClass}`}>
+      <div className={`ticket-heading p-4 pb-3 flex items-center justify-between gap-2 border-b ${borderClass}`}>
         <div className="flex items-center gap-3">
           {/* Order Ref */}
           <span className={`text-xl tracking-wider ${textClass}`}>
@@ -225,7 +228,7 @@ export default function KdsOrderCard({
       </div>
 
       {/* Time Bar */}
-      <div className={`px-4 py-2.5 flex items-center justify-between text-xs ${subBgClass} border-b ${borderClass}`}>
+      <div className={`ticket-time px-4 py-2.5 flex items-center justify-between text-xs ${subBgClass} border-b ${borderClass}`}>
         <div className="flex items-center gap-1.5 text-muted-foreground/70">
           <Clock className="w-3.5 h-3.5" />
           <span>{t('elapsed')}: <strong className={isLight ? "text-foreground font-bold" : "text-white/80"}>{elapsed}</strong></span>
@@ -243,7 +246,7 @@ export default function KdsOrderCard({
       </div>
 
       {/* Items List */}
-      <div className="p-4 space-y-2">
+      <div className="ticket-dishes p-4 space-y-2">
         {order.items.map((item) => (
           <div key={item.id} className="flex items-start gap-3">
             {/* Quantity Badge */}
@@ -253,14 +256,9 @@ export default function KdsOrderCard({
 
             <div className="flex-1 min-w-0">
               {/* Item Name */}
-              <p className={`text-sm font-semibold leading-tight ${isLight ? "text-foreground" : "text-white"}`}>
-                {item.item_name_en}
+              <p className={`ticket-name text-sm font-semibold leading-tight ${isLight ? "text-foreground" : "text-white"}`}>
+                {menuName(locale, item.item_name_en, item.item_name_pl)}
               </p>
-              {item.item_name_pl && item.item_name_pl !== item.item_name_en && (
-                <p className="text-[10px] text-muted-foreground/50 leading-tight">
-                  {item.item_name_pl}
-                </p>
-              )}
 
               {/* Allergens + Spice */}
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
@@ -333,7 +331,7 @@ export default function KdsOrderCard({
                   ? 'bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white focus:ring-purple-500'
                   : 'bg-green-500 hover:bg-green-600 active:bg-green-700 text-white focus:ring-green-400'
             }`}
-            aria-label={`${isDineIn ? t('readyToServe') : isTakeaway ? t('markReady') : t('handedToCourier')} ${orderRef}`}
+            aria-label={`${isDineIn ? t('readyToServe') : t('markReady')} ${orderRef}`}
           >
             <span className="flex items-center justify-center gap-2">
               {isDelivery ? (
@@ -343,7 +341,7 @@ export default function KdsOrderCard({
               ) : (
                 <ShoppingBag className="w-5 h-5" />
               )}
-              {isDineIn ? t('readyToServe') : isTakeaway ? t('markReady') : t('handedToCourier')}
+              {isDineIn ? t('readyToServe') : t('markReady')}
             </span>
           </button>
         )}

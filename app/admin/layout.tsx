@@ -1,3 +1,6 @@
+import './workspace.css';
+import './station.css';
+import './folio.css';
 import { ReactNode } from 'react';
 import AdminLayoutClient from '@/components/admin/admin-layout-client';
 import { NextIntlClientProvider } from 'next-intl';
@@ -10,8 +13,8 @@ type Props = {
 };
 
 export const metadata = {
-  title: 'Namaste Admin Panel',
-  description: 'Namaste Restaurant Admin Panel',
+  title: 'Delhi Delicious Admin Panel',
+  description: 'Delhi Delicious Restaurant Admin Panel',
 };
 
 export default async function AdminLayout({ children }: Props) {

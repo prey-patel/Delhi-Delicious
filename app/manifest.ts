@@ -1,10 +1,11 @@
+import { restaurant } from "@/config/restaurant";
 import { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Namaste Indian Restaurant',
-    short_name: 'Namaste',
-    description: 'Namaste Indian Restaurant Management & KDS Panel',
+    name: restaurant.name,
+    short_name: 'Delhi Delicious',
+    description: 'Delhi Delicious Management & KDS Panel',
     start_url: '/admin',
     display: 'standalone',
     background_color: '#040815',

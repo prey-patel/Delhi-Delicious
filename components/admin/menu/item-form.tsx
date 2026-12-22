@@ -158,7 +158,7 @@ export default function ItemForm({ categories, initialData }: ItemFormProps) {
           is_active: isActive,
         }, selectedPackagingRules);
       } else {
-        res = await createMenuItemAction(payload, selectedPackagingRules);
+        res = await createMenuItemAction({ ...payload, is_available: isAvailable, is_active: isActive }, selectedPackagingRules);
       }
 
       if (res.success) {
@@ -192,10 +192,10 @@ export default function ItemForm({ categories, initialData }: ItemFormProps) {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start font-sans">
+    <div className="edit-canvas">
       
       {/* Form Area */}
-      <form onSubmit={handleSubmit} className="lg:col-span-8 space-y-6 bg-card p-6 border border-border rounded-lg">
+      <form onSubmit={handleSubmit} className="space-y-6">
         <h3 className="text-xl font-serif font-bold text-primary border-b border-border pb-3">
           {initialData ? t('editItem') : t('createItem')}
         </h3>
@@ -206,6 +206,8 @@ export default function ItemForm({ categories, initialData }: ItemFormProps) {
           </div>
         )}
 
+        <nav className="jump-links">{[['dish',locale==='pl'?'Danie':'Dish'],['photo',locale==='pl'?'Zdjęcie i dieta':'Photo & diet'],['sale',locale==='pl'?'Sprzedaż':'Availability']].map(([id,label])=><button type="button" key={id} onClick={()=>document.getElementById(id)?.scrollIntoView({block:'start'})}>{label}</button>)}</nav>
+        <fieldset id="dish" className="editor-group"><legend>{locale==='pl'?'Informacje o daniu':'Dish details'}</legend>
         {/* Section: Category */}
         <div className="space-y-1.5">
           <label htmlFor="category" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
@@ -350,6 +352,8 @@ export default function ItemForm({ categories, initialData }: ItemFormProps) {
           />
         </div>
 
+</fieldset>
+        <fieldset id="photo" className="editor-group"><legend>{locale==='pl'?'Zdjęcie i dieta':'Photo & dietary options'}</legend>
         {/* Section: Image Uploader */}
         <div className="space-y-1.5 border-t border-border pt-4">
           <label className="text-xs uppercase tracking-wider text-muted-foreground font-medium block mb-2">
@@ -426,6 +430,8 @@ export default function ItemForm({ categories, initialData }: ItemFormProps) {
           </div>
         </div>
 
+</fieldset>
+        <fieldset id="sale" className="editor-group"><legend>{locale==='pl'?'Sprzedaż i opakowania':'Availability & packaging'}</legend>
         {/* Section: Status (Available & Active) */}
         <div className="border-t border-border pt-4 space-y-3">
           <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium block">
@@ -515,8 +521,9 @@ export default function ItemForm({ categories, initialData }: ItemFormProps) {
           </div>
         )}
 
+</fieldset>
         {/* Form Actions */}
-        <div className="flex space-x-3 pt-6 border-t border-border">
+        <div className="save-bar">
           <Button
             type="submit"
             disabled={loading}
@@ -536,7 +543,7 @@ export default function ItemForm({ categories, initialData }: ItemFormProps) {
       </form>
 
       {/* Live Preview Area */}
-      <div className="lg:col-span-4 sticky top-6 space-y-4">
+      <div className="editor-preview">
         <PreviewCard itemData={previewData} />
       </div>
 

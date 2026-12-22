@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'nav' });
   return {
-    title: `${t('status')} | Namaste Indian Restaurant`,
+    title: `${t('status')} | Delhi Delicious`,
     description: 'Track the real-time status of your takeaway, delivery orders or table reservations.',
   };
 }
@@ -36,7 +36,7 @@ export default async function MyStatusPage({ params }: Props) {
           <div className="space-y-3 flex flex-col items-center">
             <Image
               src="/images/logo.png"
-              alt="Namaste Logo"
+              alt="Delhi Delicious Logo"
               width={140}
               height={64}
               className="h-16 w-auto object-contain mb-2"

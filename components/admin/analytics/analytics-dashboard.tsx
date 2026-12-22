@@ -1,7 +1,10 @@
 "use client";
 
+import {menuName} from '@/lib/admin/menu-name';
 import { useLocale } from 'next-intl';
 
+import WorkSections from '../work-sections';
+import {QuietState} from '../service-art';
 import React, { useState } from "react";
 import { 
   Calendar, 
@@ -164,7 +167,7 @@ export default function AnalyticsDashboard({
   return (
     <div className="space-y-6">
       {/* Date Range Selector Panel */}
-      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+      <div className="date-line">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -254,31 +257,14 @@ export default function AnalyticsDashboard({
           </p>
         </div>
       ) : isEmptyState ? (
-        /* Empty State */
-        <div className="rounded-2xl border border-primary/20 bg-card p-12 text-center max-w-xl mx-auto shadow-md relative">
-          <div className="absolute inset-1.5 rounded-xl border border-primary/5 pointer-events-none" />
-          <div className="w-16 h-16 rounded-full bg-primary/5 border border-primary/10 flex items-center justify-center mx-auto mb-6">
-            <CalendarDays className="w-8 h-8 text-primary/70" />
-          </div>
-          <h2 className="text-xl font-serif font-bold text-foreground">
-            Brak danych dla wybranego okresu
-          </h2>
-          <h3 className="text-sm font-sans text-muted-foreground mt-1">
-            No data found for the selected period
-          </h3>
-          <p className="text-xs text-muted-foreground/80 max-w-md mx-auto mt-4 leading-relaxed">
-            Nie znaleziono sfinalizowanych, opłaconych zamówień ani rezerwacji w dniach od <strong>{startDate}</strong> do <strong>{endDate}</strong>. Spróbuj poszerzyć zakres dat.
-            <br />
-            <span className="italic">
-              No completed & paid orders or reservations found between {startDate} and {endDate}. Try widening the date range.
-            </span>
-          </p>
-        </div>
+        <QuietState scene="reports" title={locale==='en'?'No results in this period':'Brak wyników w tym okresie'}>
+            <p>{startDate} – {endDate}</p><p>{locale==='en'?'Select a wider date range to see sales and reservations.':'Wybierz szerszy zakres dat, aby zobaczyć sprzedaż i rezerwacje.'}</p>
+          </QuietState>
       ) : (
         /* Main Dashboard Content */
         <div className="space-y-6 animate-fade-in">
-          {/* KPI Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <WorkSections sections={[{label:["Summary","Podsumowanie"],content:<>{/* KPI Cards Grid */}
+          <div className="station-metrics grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {/* KPI 1: Net Revenue */}
             <PremiumCard hoverable={false} className="relative overflow-hidden">
               <div className="flex justify-between items-start">
@@ -340,7 +326,7 @@ export default function AnalyticsDashboard({
                 </div>
               </div>
               <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between text-[10px]">
-                <span className="font-bold text-green-700">Opłacone: {data.kpis.ordersCount}</span>
+                <span className="font-bold text-green-700">{locale==='pl'?'Op\u0142acone':'Paid'}: {data.kpis.ordersCount}</span>
                 <span className="font-bold text-yellow-600">{locale === 'en' ? 'Active' : 'W toku'}: {data.kpis.activeOrdersCount}</span>
               </div>
             </PremiumCard>
@@ -366,7 +352,8 @@ export default function AnalyticsDashboard({
             </PremiumCard>
           </div>
 
-          {/* Interactive Line Chart - Revenue Trend */}
+          </>},
+{label:["Sales trend","Sprzedaż"],content:<>{/* Interactive Line Chart - Revenue Trend */}
           <div className="grid grid-cols-1 gap-6">
             <PremiumCard hoverable={false} className="p-6">
               <div className="flex justify-between items-center mb-6">
@@ -532,7 +519,8 @@ export default function AnalyticsDashboard({
             </PremiumCard>
           </div>
 
-          {/* Grid of breakdowns: Categories, Dishes, Splits */}
+          </>},
+{label:["Menu & channels","Menu i kanały"],content:<>{/* Grid of breakdowns: Categories, Dishes, Splits */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             
             {/* Category Performance */}
@@ -660,7 +648,7 @@ export default function AnalyticsDashboard({
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
+                  <table className="dd-records w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-border/60 text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
                         <th className="py-2.5">{locale === 'en' ? 'Item' : 'Pozycja'}</th>
@@ -672,19 +660,19 @@ export default function AnalyticsDashboard({
                     <tbody className="divide-y divide-border/40">
                       {data.popularItems.map((item, index) => (
                         <tr key={item.id} className="hover:bg-primary/5 transition-all duration-150">
-                          <td className="py-3 font-semibold text-foreground">
+                          <td data-label={locale === 'en' ? 'Item' : 'Pozycja'} className="py-3 font-semibold text-foreground">
                             <span className="inline-block w-5 text-muted-foreground text-[10px]">
                               {index + 1}.
                             </span>
-                            {item.namePl} <span className="text-muted-foreground font-normal">/ {item.nameEn}</span>
+                            {menuName(locale, item.nameEn, item.namePl)}
                           </td>
-                          <td className="py-3 text-muted-foreground">
-                            {item.categoryNamePl}
+                          <td data-label={locale === 'en' ? 'Category' : 'Kategoria'} className="py-3 text-muted-foreground">
+                            {menuName(locale, item.categoryNameEn, item.categoryNamePl)}
                           </td>
-                          <td className="py-3 text-right font-bold">
+                          <td data-label={locale === 'en' ? 'Qty' : 'Sprzedano'} className="py-3 text-right font-bold">
                             {item.quantity}
                           </td>
-                          <td className="py-3 text-right font-bold text-primary">
+                          <td data-label={locale === 'en' ? 'Revenue' : 'Obrót'} className="py-3 text-right font-bold text-primary">
                             {formatPLN(item.revenue)}
                           </td>
                         </tr>
@@ -755,7 +743,7 @@ export default function AnalyticsDashboard({
             </PremiumCard>
 
           </div>
-
+</>}]}/>
         </div>
       )}
     </div>

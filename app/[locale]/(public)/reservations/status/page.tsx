@@ -18,7 +18,7 @@ import ReservationStatusRealtimeListener from '@/components/public/reservations/
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Reservation Tracking | Namaste Indian Restaurant',
+  title: 'Reservation Tracking | Delhi Delicious',
   robots: {
     index: false,
     follow: false,

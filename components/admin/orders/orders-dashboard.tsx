@@ -3,11 +3,10 @@
 import React, { useState, useTransition, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import StatusPill from '@/components/ui/status-pill';
-import PremiumCard from '@/components/ui/premium-card';
 import GoldSpinner from '@/components/ui/gold-spinner';
 
 import {
@@ -26,7 +25,8 @@ import {
   CompleteOrderModal,
   UpdateEtaModal
 } from './order-modals';
-import { Search, RefreshCw, Eye, Calendar, Clock, ShoppingBag, ArrowRight, X, MapPin, Wifi, WifiOff } from 'lucide-react';
+import {QuietState} from '../service-art';
+import { Plus, SlidersHorizontal, LayoutGrid, Search, RefreshCw, Eye, Calendar, Clock, ShoppingBag, ArrowRight, X, MapPin, Wifi, WifiOff } from 'lucide-react';
 import { useAdminAlerts } from '@/components/admin/alerts/admin-alerts-context';
 import NotificationPermissionCard from '@/components/admin/alerts/notification-permission-card';
 import OrderAlertBanner from '@/components/admin/alerts/order-alert-banner';
@@ -165,7 +165,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders' },
         (payload) => {
-          console.log('[Realtime] Order event payload:', payload);
+
           if (payload.eventType === 'UPDATE') {
             const updatedOrder = payload.new as Order;
             latestClientUpdates.current[updatedOrder.id] = {
@@ -175,7 +175,9 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
             setOrders(prev => prev.map(o => o.id === updatedOrder.id ? { ...o, ...updatedOrder } : o));
           } else if (payload.eventType === 'INSERT') {
             const newOrder = payload.new as Order;
-            setOrders(prev => [newOrder, ...prev]);
+            if (!filters.query && !filters.date && filters.status==='all' && filters.type==='all' && filters.payment_status==='all') {
+              setOrders(prev => [newOrder, ...prev.filter(o=>o.id!==newOrder.id)]);
+            }
           } else if (payload.eventType === 'DELETE') {
             const deletedOrder = payload.old as { id: string };
             setOrders(prev => prev.filter(o => o.id !== deletedOrder.id));
@@ -200,13 +202,16 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
     };
-  }, [router]);
+  }, [router, filters.query, filters.date, filters.status, filters.type, filters.payment_status]);
 
   const t = useTranslations('adminOrders');
+  const pl=useLocale()==='pl';
   const [isPending, startTransition] = useTransition();
 
 
   // Filter local states
+  const [listMode,setListMode]=useState(false);
+  const [expanded,setExpanded]=useState(false);
   const [search, setSearch] = useState(filters.query);
   const [statusFilter, setStatusFilter] = useState(filters.status);
   const [typeFilter, setTypeFilter] = useState(filters.type);
@@ -225,6 +230,16 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
     }
     return '';
   });
+
+  useEffect(()=>{
+    setSearch(filters.query);
+    setStatusFilter(filters.status);
+    setTypeFilter(filters.type);
+    setPaymentStatusFilter(filters.payment_status || 'all');
+    const custom=filters.date && !['today','yesterday','this_week'].includes(filters.date);
+    setDatePreset(custom?'custom':filters.date || 'all');
+    setCustomDate(custom?filters.date:'');
+  },[filters.query,filters.status,filters.type,filters.payment_status,filters.date]);
 
   // Dialog / Action States
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -359,41 +374,15 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
   };
 
   return (
-    <div className="space-y-6 font-sans relative">
+    <div className="order-desk space-y-4 font-sans relative" data-list={listMode}>
       
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5 gap-4">
-        <div>
-          <h1 className="text-3xl font-serif font-bold text-primary">{t('title')}</h1>
-          <p className="text-xs text-muted-foreground mt-1">Manage, confirm, and update customer order workflows</p>
+      <header className="folio-title">
+        <h1>{pl?'Zamówienia':'Orders'}</h1>
+        <div><span className="folio-live" data-live={isConnected}>{isConnected?(pl?'Połączono':'Live'):(pl?'Łączenie…':'Reconnecting')}</span>
+          <button onClick={()=>router.refresh()} aria-label={pl?'Odśwież':'Refresh'}><RefreshCw size={17}/></button>
+          <Link className="folio-cta" href="/admin/orders/new"><Plus size={18}/>{pl?'Nowe zamówienie':'New order'}</Link>
         </div>
-        <div className="flex gap-2 items-center">
-          {/* Connection Status Badge */}
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-            isConnected
-              ? 'border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400'
-              : 'border-yellow-500/30 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400'
-          }`}>
-            {isConnected ? <Wifi className="w-3 h-3 animate-pulse" /> : <WifiOff className="w-3 h-3" />}
-            {isConnected ? 'Live' : 'Reconnecting'}
-          </div>
-
-          <Link href="/admin/orders/new" passHref legacyBehavior>
-            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold p-2.5 flex items-center gap-1.5">
-              <ShoppingBag className="w-3.5 h-3.5" />
-              New Phone Order
-            </Button>
-          </Link>
-          <Button 
-            onClick={() => router.refresh()}
-            className="border border-border bg-background text-muted-foreground hover:text-foreground text-xs p-2.5 flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isPending ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-        </div>
-      </div>
-
+      </header>
       {/* Alerts */}
       {errorMessage && (
         <div className="p-3 text-xs bg-red-500/10 border border-red-500/30 rounded text-red-600 [.admin-theme_&]:text-red-800 dark:text-red-400 text-center leading-relaxed">
@@ -406,74 +395,46 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
         </div>
       )}
 
-      {/* PWA Alerts & Sound Controls (Phase 13C) */}
-      <div className="space-y-4">
+      <OrderAlertBanner pendingCount={pendingCount} soundEnabled={soundEnabled} onToggleSound={toggleSound}/>
+      <div className="folio">
+        <aside>
+      <section className="folio-index">
+        <button onClick={handleResetFilters} aria-pressed={statusFilter==='all'}>{pl?'Wszystkie':'All orders'}</button>
+        {[
+          {value:'pending',label:pl?'Do potwierdzenia':'Pending',count:metrics.pendingCount},
+          {value:'in_progress',label:pl?'W realizacji':'In progress',count:metrics.confirmedCount},
+          {value:'ready',label:pl?'Gotowe lub w drodze':'Ready or dispatched',count:metrics.readyCount},
+          {value:'completed_today',label:pl?'Zrealizowane dziś':'Completed today',count:metrics.completedCount}
+        ].map(({value,label,count})=><button key={value} aria-pressed={statusFilter===value} onClick={()=>{
+          const next=statusFilter===value?'all':value;
+          setStatusFilter(next);
+          setTypeFilter('all');setPaymentStatusFilter('all');setSearch('');setDatePreset('all');setCustomDate('');
+          applyFilters(next,'all','','all','');
+        }}><span>{label}</span><strong>{count}</strong></button>)}
+      </section>
+
+        <details className="dd-sound"><summary>{pl?"Dźwięk i powiadomienia":"Sound and notifications"}</summary>
         <NotificationPermissionCard
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}
           onUnlockAudio={unlockAudio}
           alertType="admin"
         />
-        <OrderAlertBanner
-          pendingCount={pendingCount}
-          soundEnabled={soundEnabled}
-          onToggleSound={toggleSound}
-        />
-      </div>
-
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <PremiumCard hoverable={false} className="border-yellow-500/25 bg-yellow-500/5 [.admin-theme_&]:border-yellow-300/60 [.admin-theme_&]:bg-yellow-50/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('pendingCount')}
-          </p>
-          <p className="text-3xl font-bold text-yellow-600 [.admin-theme_&]:text-yellow-800 dark:text-yellow-400 font-serif">{metrics.pendingCount}</p>
-        </PremiumCard>
-
-        <PremiumCard hoverable={false} className="border-green-500/25 bg-green-500/5 [.admin-theme_&]:border-green-300/60 [.admin-theme_&]:bg-green-50/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('confirmedCount')}
-          </p>
-          <p className="text-3xl font-bold text-green-600 [.admin-theme_&]:text-green-800 dark:text-green-400 font-serif">{metrics.confirmedCount}</p>
-        </PremiumCard>
-
-        <PremiumCard hoverable={false} className="border-primary/25 bg-primary/5 [.admin-theme_&]:border-primary/30/60 [.admin-theme_&]:bg-primary/5/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('readyCount')}
-          </p>
-          <p className="text-3xl font-bold text-primary font-serif">{metrics.readyCount}</p>
-        </PremiumCard>
-
-        <PremiumCard hoverable={false} className="border-orange-500/25 bg-orange-500/5 [.admin-theme_&]:border-orange-300/60 [.admin-theme_&]:bg-orange-50/50">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-            {t('completedCount')}
-          </p>
-          <p className="text-3xl font-bold text-orange-600 [.admin-theme_&]:text-orange-800 dark:text-orange-400 font-serif">{metrics.completedCount}</p>
-        </PremiumCard>
-      </div>
-
-      {/* Filters bar */}
-      <div className="flex flex-col xl:flex-row gap-4 p-4 bg-card border border-border rounded-lg items-end xl:items-center">
-        
-        {/* Search */}
-        <div className="w-full xl:w-72 relative space-y-1">
-          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">Search Request</span>
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search by name, phone, email, address, postal code or ID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
-              className="w-full bg-background border border-border rounded px-3 py-2 text-xs text-foreground placeholder-muted-foreground/60 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-            />
+        </details>
+        </aside>
+        <section>
+          <div className="folio-tools">
+            <label><Search size={18}/><input aria-label={pl?'Szukaj zamówienia':'Search orders'} placeholder={pl?'Nazwisko, telefon lub numer zamówienia':'Search name, phone or order ID'} value={search} onKeyDown={handleSearchKeyDown} onChange={e=>setSearch(e.target.value)}/>
+            {search&&<button aria-label={pl?'Wyczyść':'Clear'} onClick={()=>{setSearch('');applyFilters(undefined,undefined,undefined,undefined,'')}}><X size={16}/></button>}</label>
+            <button onClick={()=>applyFilters()}>{pl?'Szukaj':'Search'}</button>
+            <button aria-controls="order-filters" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><SlidersHorizontal size={17}/>{pl?'Filtry':'Filters'}{[filters.date,filters.type,filters.payment_status].some(v=>v&&v!=='all')?' •':''}</button>
+            <button className="switch-layout" onClick={()=>setListMode(!listMode)}><LayoutGrid size={17}/>{listMode?(pl?'Karty':'Tickets'):(pl?'Tabela':'Table')}</button>
           </div>
-        </div>
-
+          <div id="order-filters" data-open={expanded} className="dd-filters p-4">
         {/* Status */}
         <div className="w-full xl:w-44 space-y-1">
           <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">{t('filterStatus')}</span>
-          <select
+          <select aria-label={t('filterStatus')}
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
@@ -481,22 +442,25 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
             }}
             className="w-full bg-background border border-border rounded px-2.5 py-2 text-xs text-foreground cursor-pointer focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
           >
-            <option value="all">All statuses</option>
-            <option value="pending">Pending confirmation</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="preparing">Preparing</option>
-            <option value="ready_for_pickup">Ready for Pickup</option>
-            <option value="out_for_delivery">Out for Delivery</option>
-            <option value="completed">Completed</option>
-            <option value="rejected">Rejected</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="all">{pl?'Wszystkie statusy':'All statuses'}</option>
+            <option value="in_progress">{pl?'W realizacji':'In progress'}</option>
+            <option value="ready">{pl?'Gotowe lub w drodze':'Ready or dispatched'}</option>
+            <option value="completed_today">{pl?'Zrealizowane dziś':'Completed today'}</option>
+            <option value="pending">{t('status.pending')}</option>
+            <option value="confirmed">{t('status.confirmed')}</option>
+            <option value="preparing">{t('status.preparing')}</option>
+            <option value="ready_for_pickup">{t('status.ready_for_pickup')}</option>
+            <option value="out_for_delivery">{t('status.out_for_delivery')}</option>
+            <option value="completed">{t('status.completed')}</option>
+            <option value="rejected">{t('status.rejected')}</option>
+            <option value="cancelled">{t('status.cancelled')}</option>
           </select>
         </div>
 
         {/* Type */}
         <div className="w-full xl:w-36 space-y-1">
           <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">{t('filterType')}</span>
-          <select
+          <select aria-label={t('filterType')}
             value={typeFilter}
             onChange={(e) => {
               setTypeFilter(e.target.value);
@@ -504,17 +468,17 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
             }}
             className="w-full bg-background border border-border rounded px-2.5 py-2 text-xs text-foreground cursor-pointer focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
           >
-            <option value="all">All types</option>
-            <option value="takeaway">Takeaway</option>
-            <option value="delivery">Delivery</option>
-            <option value="dine_in">Dine-In</option>
+            <option value="all">{pl?'Wszystkie typy':'All types'}</option>
+            <option value="takeaway">{pl?'Odbiór':'Takeaway'}</option>
+            <option value="delivery">{pl?'Dostawa':'Delivery'}</option>
+            <option value="dine_in">{pl?'Na miejscu':'Dine-In'}</option>
           </select>
         </div>
 
         {/* Payment Status */}
         <div className="w-full xl:w-36 space-y-1">
-          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">Payment Status</span>
-          <select
+          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">{t('paymentStatus')}</span>
+          <select aria-label={t('paymentStatus')}
             value={paymentStatusFilter}
             onChange={(e) => {
               setPaymentStatusFilter(e.target.value);
@@ -522,17 +486,17 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
             }}
             className="w-full bg-background border border-border rounded px-2.5 py-2 text-xs text-foreground cursor-pointer focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
           >
-            <option value="all">All payments</option>
-            <option value="paid">Paid</option>
-            <option value="pending">Pending</option>
-            <option value="failed">Failed</option>
+            <option value="all">{pl?'Wszystkie płatności':'All payments'}</option>
+            <option value="paid">{pl?'Opłacone':'Paid'}</option>
+            <option value="pending">{pl?"Oczekujące":"Pending"}</option>
+            <option value="failed">{pl?'Nieudane':'Failed'}</option>
           </select>
         </div>
 
         {/* Date Preset */}
         <div className="w-full xl:w-40 space-y-1">
-          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">Date Filter</span>
-          <select
+          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">{pl?'Data':'Date Filter'}</span>
+          <select aria-label={pl?'Data':'Date'}
             value={datePreset}
             onChange={(e) => {
               const val = e.target.value;
@@ -543,20 +507,20 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
             }}
             className="w-full bg-background border border-border rounded px-2.5 py-2 text-xs text-foreground cursor-pointer focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
           >
-            <option value="all">All Dates</option>
-            <option value="today">Today</option>
-            <option value="yesterday">Yesterday</option>
-            <option value="this_week">This Week</option>
-            <option value="custom">Custom Date...</option>
+            <option value="all">{pl?'Wszystkie daty':'All Dates'}</option>
+            <option value="today">{pl?'Dzisiaj':'Today'}</option>
+            <option value="yesterday">{pl?'Wczoraj':'Yesterday'}</option>
+            <option value="this_week">{pl?'Ten tydzień':'This Week'}</option>
+            <option value="custom">{pl?'Wybierz datę':'Custom Date...'}</option>
           </select>
         </div>
 
         {/* Custom Date Input (Reveals only when Custom Date is selected) */}
         {datePreset === 'custom' && (
           <div className="w-full xl:w-40 space-y-1">
-            <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">Choose Date</span>
+            <span className="text-[9px] uppercase tracking-wider text-muted-foreground/75 font-semibold block">{pl?'Wybierz datę':'Choose Date'}</span>
             <input
-              type="date"
+              type="date" aria-label={pl?"Wybierz datę":"Choose date"}
               value={customDate}
               onChange={(e) => {
                 setCustomDate(e.target.value);
@@ -568,28 +532,33 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
         )}
 
         {/* Actions */}
-        <div className="flex gap-2 w-full xl:w-auto pt-2 xl:pt-0 justify-end xl:ml-auto">
+        <div className="flex flex-wrap gap-2 w-full pt-2 xl:pt-0 justify-end">
           <Button
             onClick={() => applyFilters(statusFilter, typeFilter, datePreset === 'custom' ? customDate : (datePreset === 'all' ? '' : datePreset), paymentStatusFilter, search)}
             className="bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs uppercase tracking-wider px-4 py-2 border border-primary/20"
           >
-            Filter
+            {pl?'Filtruj':'Filter'}
           </Button>
           <Button
             onClick={handleResetFilters}
             className="border border-border bg-transparent hover:bg-muted text-muted-foreground text-xs uppercase tracking-wider px-4 py-2"
           >
-            Reset
+            {pl?'Wyczyść':'Reset'}
           </Button>
         </div>
 
       </div>
 
-      {/* Grid / Table */}
-      <div className="bg-card border border-border rounded-lg overflow-hidden">
-        
+      
+          {orders.length===0?<QuietState scene="orders" title={pl?'Brak zamówień':'No orders here'}>
+            {filters.query||filters.date||filters.type!=='all'||filters.status!=='all'||filters.payment_status!=='all'?<button onClick={handleResetFilters}>{pl?'Wyczyść filtry':'Clear filters'}</button>:<>
+              <p>{pl?'Nowe zamówienia online pojawią się tutaj.':'New online orders will appear here.'}</p>
+              <Link href="/admin/orders/new">{pl?'Dodaj zamówienie telefoniczne':'Take a phone order'} ↗</Link>
+            </>}
+          </QuietState>:(
+      <div className="ticket-surface">
         {/* Desktop Table */}
-        <div className="hidden md:block overflow-x-auto">
+        <div className="order-list overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-muted-foreground uppercase tracking-widest text-[9px] font-bold">
@@ -605,7 +574,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
             <tbody className="divide-y divide-border">
               {orders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-muted-foreground/60 italic">
+                  <td colSpan={7} className="ticket-none p-8 text-center text-muted-foreground/60 italic">
                     {t('noOrders')}
                   </td>
                 </tr>
@@ -768,7 +737,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                               disabled={isPending}
                               className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                             >
-                              Start preparing
+                              {pl?'Zacznij':'Start preparing'}
                             </Button>
                           )}
 
@@ -779,7 +748,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                               disabled={isPending}
                               className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                             >
-                              {(isTakeaway || order.order_type === 'dine_in') ? t('readyButton') : t('dispatchButton')}
+                              {t('readyButton')}
                             </Button>
                           )}
 
@@ -803,7 +772,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                               disabled={isPending}
                               className="border border-primary/30 hover:bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                             >
-                              Update ETA
+                              {pl?'Zmień czas':'Update ETA'}
                             </Button>
                           )}
 
@@ -830,8 +799,8 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
           </table>
         </div>
 
-        {/* Mobile Grid Layout (Under 768px) */}
-        <div className="md:hidden divide-y divide-border">
+        {/* Touch-friendly order cards */}
+        <div className="dd-tickets">
           {orders.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground/60 italic">
               {t('noOrders')}
@@ -844,7 +813,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
               return (
                 <div 
                   key={order.id} 
-                  className={`p-4 space-y-3.5 text-left transition-colors ${
+                  data-stage={order.status} className={`p-4 space-y-3.5 text-left transition-colors ${
                     order.status === 'pending'
                       ? 'bg-yellow-500/5 border-l-4 border-l-yellow-500'
                       : 'bg-card'
@@ -855,7 +824,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                     <div>
                       <div className="font-semibold text-foreground text-sm flex items-center gap-1.5">
                         {order.customer_name}
-                        <Link href={`/admin/orders/${order.id}`}>
+                        <Link aria-label={pl?"Szczegóły":"View details"} href={`/admin/orders/${order.id}`}>
                           <Eye className="w-3.5 h-3.5 text-primary hover:opacity-80" />
                         </Link>
                       </div>
@@ -874,7 +843,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                   {/* Pricing / Details */}
                   <div className="grid grid-cols-2 gap-2 text-[11px] bg-background border border-border p-3 rounded">
                     <div>
-                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">Type</span>
+                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">{t('type')}</span>
                       <span className="font-semibold text-foreground capitalize">
                         {order.order_type === 'dine_in' 
                           ? `Dine-In (T#${order.table_number})` 
@@ -882,7 +851,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                       </span>
                     </div>
                     <div>
-                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">Total</span>
+                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">{t('total')}</span>
                       <span className="font-bold text-primary font-mono">{order.total_amount.toFixed(2)} PLN</span>
                     </div>
                     {order.order_type === 'delivery' && (
@@ -921,7 +890,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                     )}
                     <div className="col-span-2 pt-1.5 border-t border-border flex justify-between items-center">
                       <div>
-                        <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">Payment</span>
+                        <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">{t('payment')}</span>
                         <span className="text-foreground capitalize text-[10px]">{order.payment_method.replace(/_/g, ' ')} ({order.payment_status})</span>
                       </div>
                       {order.estimated_time && (
@@ -947,7 +916,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                         className="border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-wider px-2.5 py-1.5 h-auto flex items-center gap-1.5"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        View Details
+                        {pl?'Szczegóły':'View Details'}
                       </Button>
                     </Link>
                     {/* Confirm Button */}
@@ -977,7 +946,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                         disabled={isPending}
                         className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                       >
-                        Start preparing
+                        {pl?'Zacznij':'Start preparing'}
                       </Button>
                     )}
 
@@ -988,7 +957,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                         disabled={isPending}
                         className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                       >
-                        {(isTakeaway || order.order_type === 'dine_in') ? t('readyButton') : t('dispatchButton')}
+                        {t('readyButton')}
                       </Button>
                     )}
 
@@ -1012,7 +981,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                         disabled={isPending}
                         className="border border-primary/30 hover:bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                       >
-                        Update ETA
+                        {pl?'Zmień czas':'Update ETA'}
                       </Button>
                     )}
 
@@ -1024,7 +993,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                         disabled={isPending}
                         className="border border-red-500/30 text-red-600 [.admin-theme_&]:text-red-700 hover:bg-red-500/10 dark:text-red-400 font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                       >
-                        Cancel
+                        {pl?'Anuluj':'Cancel'}
                       </Button>
                     )}
                   </div>
@@ -1036,6 +1005,9 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
 
       </div>
 
+          )}
+        </section>
+      </div>
       {/* Action Modals */}
       {selectedOrder && modalType === 'confirm' && (
         <ConfirmOrderModal

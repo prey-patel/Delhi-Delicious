@@ -1,34 +1,31 @@
-import React from 'react';
+'use client';
+
 import Image from 'next/image';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import Link from 'next/link';
+import {useLocale} from 'next-intl';
+import {ArrowUpRight} from 'lucide-react';
+import AdminLanguageSwitcher from '@/components/admin/admin-language-switcher';
 import LoginForm from './login-form';
 
 export default function AdminLoginPage() {
-  return (
-    <div className="admin-theme min-h-screen flex items-center justify-center bg-background p-4 text-foreground">
-      <Card className="border border-border bg-card max-w-md w-full p-6 space-y-6 shadow-2xl relative">
-        <div className="absolute inset-0 bg-radial-gradient from-primary/5 to-transparent pointer-events-none rounded-lg" />
-        <CardHeader className="text-center pb-2 relative z-10 flex flex-col items-center">
-          <Image
-            src="/images/logo.png"
-            alt="Namaste Logo"
-            width={160}
-            height={80}
-            className="h-20 w-auto object-contain mb-3"
-            priority
-          />
-          <CardTitle className="text-2xl font-serif font-bold text-primary tracking-wide">
-            Namaste Admin
-          </CardTitle>
-          <p className="text-[10px] text-muted-foreground uppercase tracking-widest pt-1">
-            Restaurant Management Panel
-          </p>
-        </CardHeader>
-        <CardContent className="relative z-10">
-          <LoginForm />
-        </CardContent>
-      </Card>
+  const locale=useLocale();
+  const pl=locale==='pl';
+  return <main className="dd-entry">
+    <div className="dd-scene">
+      <Image src="/images/delhi-table.avif" alt="" fill priority sizes="100vw" className="object-cover"/>
+      
     </div>
-  );
+    <div className="dd-access">
+      <div className="flex items-center justify-between">
+        <Link href={'/'+locale} className="flex items-center gap-1 text-sm">{pl?'Restauracja':'Restaurant'} <ArrowUpRight size={16}/></Link>
+        <AdminLanguageSwitcher/>
+      </div>
+      <section>
+        <Image src="/images/logo.png" alt="Delhi Delicious" width={76} height={76} priority/>
+        <small>{pl?'Panel zespołu':'Staff portal'}</small>
+        <h1>{pl?'Witaj ponownie':'Welcome back'}</h1>
+        <LoginForm/>
+      </section>
+    </div>
+  </main>
 }
-

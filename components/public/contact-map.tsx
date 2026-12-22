@@ -71,7 +71,7 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
 
           // Custom marker icon using Leaflet defaults
           const marker = L.marker([latitude, longitude]).addTo(map);
-          marker.bindPopup(`<b>Namaste Indian Restaurant</b><br>${address}`).openPopup();
+          marker.bindPopup(`<b>Delhi Delicious</b><br>${address}`).openPopup();
 
           mapInstanceRef.current = map;
         } catch (err) {
@@ -151,7 +151,7 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
       <div 
         ref={mapContainerRef} 
         className="w-full h-80 rounded-2xl border border-primary/20 overflow-hidden shadow-lg relative bg-[#070B1E]"
-        aria-label="Map location of Namaste Indian Restaurant"
+        aria-label="Map location of Delhi Delicious"
         role="application"
       />
       <div className="flex justify-between items-center text-[10px] text-muted-foreground px-2">

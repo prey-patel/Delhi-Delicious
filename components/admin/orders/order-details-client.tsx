@@ -1,5 +1,6 @@
 'use client';
 
+import {menuName} from '@/lib/admin/menu-name';
 import { useLocale } from 'next-intl';
 
 import React, { useState, useTransition, useEffect } from 'react';
@@ -752,9 +753,82 @@ export default function OrderDetailsClient({
       )}
 
       {/* Main Grid Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="edit-canvas receipt">
         {/* Left Column — Customer + Items (7 cols) */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="space-y-6">
+          {/* Order Items */}
+          <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-5">
+            <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-border pb-2">
+              {t('items')} ({items.length})
+            </h3>
+
+            <div className="space-y-3">
+              {items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex justify-between items-start gap-4 p-3.5 bg-background border border-border rounded text-xs"
+                >
+                <div className="space-y-1">
+                    <span className="font-semibold text-foreground text-sm">
+                      {menuName(locale, item.item_name_en, item.item_name_pl)}
+                    </span>
+                    <span className="text-muted-foreground/60 block text-[10px] font-mono">
+                      {item.quantity} × {Number(item.unit_price).toFixed(2)} PLN
+                    </span>
+                    {item.customer_notes && (
+                      <span className="text-[10px] text-primary/75 italic leading-tight block pt-0.5">
+                        * {item.customer_notes}
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-bold text-foreground font-mono whitespace-nowrap">
+                    {Number(item.line_total).toFixed(2)} PLN
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Pricing Summary */}
+            <div className="space-y-3 pt-4 border-t border-border text-xs">
+              <h4 className="text-sm font-bold uppercase tracking-wider text-primary">
+                {t('pricingSummary')}
+              </h4>
+
+              <div className="flex justify-between text-muted-foreground">
+                <span>{t('subtotal')}</span>
+                <span className="font-mono">{Number(order.items_subtotal).toFixed(2)} PLN</span>
+              </div>
+
+              {Number(order.packaging_total) > 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>{t('packagingFee')}</span>
+                  <span className="font-mono">{Number(order.packaging_total).toFixed(2)} PLN</span>
+                </div>
+              )}
+
+              {order.order_type === 'delivery' && (
+                <div className="flex justify-between items-start gap-1">
+                  <span className="text-muted-foreground">{t('deliveryFee')}</span>
+                  {isDeliveryUnresolved ? (
+                    <span className="text-primary font-bold italic">
+                      {t('deliveryFeeTbd')}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-foreground font-semibold">
+                      {Number(order.delivery_fee).toFixed(2)} PLN
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-between text-foreground font-bold text-sm pt-3 border-t border-border">
+                <span>{isDeliveryUnresolved ? t('estimatedTotal') : t('finalTotal')}</span>
+                <span className="text-primary font-mono text-base font-bold">
+                  {Number(order.total_amount).toFixed(2)} PLN
+                </span>
+              </div>
+            </div>
+          </PremiumCard>
           {/* SLA Tracker Card */}
           {renderSlaTrackerCard()}
 
@@ -1131,7 +1205,7 @@ export default function OrderDetailsClient({
                   <div className="grid grid-cols-1 gap-2">
                     {favoriteDishes.map((dish, i) => (
                       <div key={i} className="flex justify-between items-center px-3 py-2 bg-background border border-border rounded text-xs">
-                        <span className="font-semibold text-foreground/90">{dish.nameEn} <span className="text-muted-foreground/50 text-[10px] font-normal">{dish.namePl && `(${dish.namePl})`}</span></span>
+                        <span className="font-semibold text-foreground/90">{menuName(locale, dish.nameEn, dish.namePl)}</span>
                         <span className="font-mono text-primary font-bold text-[10px] px-2 py-0.5 rounded bg-primary/10 border border-primary/10">{dish.count} ordered</span>
                       </div>
                     ))}
@@ -1141,88 +1215,11 @@ export default function OrderDetailsClient({
             </PremiumCard>
           )}
 
-          {/* Order Items */}
-          <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-5">
-            <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-border pb-2">
-              {t('items')} ({items.length})
-            </h3>
 
-            <div className="space-y-3">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex justify-between items-start gap-4 p-3.5 bg-background border border-border rounded text-xs"
-                >
-                <div className="space-y-1">
-                    <span className="font-semibold text-foreground text-sm">
-                      {item.item_name_en}
-                    </span>
-                    {item.item_name_pl && item.item_name_pl !== item.item_name_en && (
-                      <span className="text-[10px] text-muted-foreground/50 block">
-                        {item.item_name_pl}
-                      </span>
-                    )}
-                    <span className="text-muted-foreground/60 block text-[10px] font-mono">
-                      {item.quantity} × {Number(item.unit_price).toFixed(2)} PLN
-                    </span>
-                    {item.customer_notes && (
-                      <span className="text-[10px] text-primary/75 italic leading-tight block pt-0.5">
-                        * {item.customer_notes}
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-bold text-foreground font-mono whitespace-nowrap">
-                    {Number(item.line_total).toFixed(2)} PLN
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Pricing Summary */}
-            <div className="space-y-3 pt-4 border-t border-border text-xs">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-primary">
-                {t('pricingSummary')}
-              </h4>
-
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('subtotal')}</span>
-                <span className="font-mono">{Number(order.items_subtotal).toFixed(2)} PLN</span>
-              </div>
-
-              {Number(order.packaging_total) > 0 && (
-                <div className="flex justify-between text-muted-foreground">
-                  <span>{t('packagingFee')}</span>
-                  <span className="font-mono">{Number(order.packaging_total).toFixed(2)} PLN</span>
-                </div>
-              )}
-
-              {order.order_type === 'delivery' && (
-                <div className="flex justify-between items-start gap-1">
-                  <span className="text-muted-foreground">{t('deliveryFee')}</span>
-                  {isDeliveryUnresolved ? (
-                    <span className="text-primary font-bold italic">
-                      {t('deliveryFeeTbd')}
-                    </span>
-                  ) : (
-                    <span className="font-mono text-foreground font-semibold">
-                      {Number(order.delivery_fee).toFixed(2)} PLN
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div className="flex justify-between text-foreground font-bold text-sm pt-3 border-t border-border">
-                <span>{isDeliveryUnresolved ? t('estimatedTotal') : t('finalTotal')}</span>
-                <span className="text-primary font-mono text-base font-bold">
-                  {Number(order.total_amount).toFixed(2)} PLN
-                </span>
-              </div>
-            </div>
-          </PremiumCard>
         </div>
 
         {/* Right Column — Timeline + Actions (5 cols) */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="editor-preview space-y-6">
           {/* Action Buttons */}
           <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-4">
             <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-border pb-2">
@@ -1268,7 +1265,7 @@ export default function OrderDetailsClient({
                   disabled={isPending}
                   className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] uppercase tracking-wider px-4 py-2"
                 >
-                  {(isTakeaway || order.order_type === 'dine_in') ? t('markReady') : t('dispatch')}
+                  {t('markReady')}
                 </Button>
               )}
 
@@ -1412,7 +1409,7 @@ export default function OrderDetailsClient({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="dd-records w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-border bg-muted/30 text-muted-foreground uppercase tracking-widest text-[9px] font-bold">
                   <th className="p-3">Order ID</th>
@@ -1438,25 +1435,25 @@ export default function OrderDetailsClient({
                       onClick={() => setActivePastOrderId(o.id)}
                       className="hover:bg-muted/40 transition-colors cursor-pointer"
                     >
-                      <td className="p-3 font-mono font-bold text-foreground">#{orderIdShort}</td>
-                      <td className="p-3 text-muted-foreground">{dateFormatted}</td>
-                      <td className="p-3 capitalize text-foreground">{o.order_type}</td>
-                      <td className="p-3 font-mono font-semibold text-primary">{totalFormatted}</td>
-                      <td className="p-3 capitalize text-muted-foreground">{paymentMethod}</td>
-                      <td className="p-3">
+                      <td data-label="Order ID" className="p-3 font-mono font-bold text-foreground">#{orderIdShort}</td>
+                      <td data-label="Date & Time" className="p-3 text-muted-foreground">{dateFormatted}</td>
+                      <td data-label="Type" className="p-3 capitalize text-foreground">{o.order_type}</td>
+                      <td data-label="Total Amount" className="p-3 font-mono font-semibold text-primary">{totalFormatted}</td>
+                      <td data-label="Payment Method" className="p-3 capitalize text-muted-foreground">{paymentMethod}</td>
+                      <td data-label="Payment Status" className="p-3">
                         <span className={`text-[10px] font-semibold uppercase tracking-wider ${
                           o.payment_status === 'paid' ? 'text-green-500' : 'text-yellow-500'
                         }`}>
                           {o.payment_status}
                         </span>
                       </td>
-                      <td className="p-3">
+                      <td data-label="Status" className="p-3">
                         <StatusPill
                           status={getStatusPillType(o.status)}
                           label={t(`status.${o.status === 'approved' ? 'confirmed' : o.status}` as any)}
                         />
                       </td>
-                      <td className="p-3 text-right">
+                      <td data-label="Actions" className="p-3 text-right">
                         <Button
                           variant="ghost"
                           size="sm"
@@ -1572,10 +1569,7 @@ export default function OrderDetailsClient({
                         {pastOrderItems.map((item) => (
                           <div key={item.id} className="py-2.5 first:pt-0 last:pb-0 flex justify-between text-xs">
                             <div className="space-y-0.5 pr-2">
-                              <span className="font-semibold text-foreground">{item.item_name_en}</span>
-                              {item.item_name_pl && item.item_name_pl !== item.item_name_en && (
-                                <span className="text-[10px] text-muted-foreground/50 block">{item.item_name_pl}</span>
-                              )}
+                              <span className="font-semibold text-foreground">{menuName(locale, item.item_name_en, item.item_name_pl)}</span>
                               <span className="text-[10px] font-mono text-muted-foreground/60 block">
                                 {item.quantity} × {Number(item.unit_price).toFixed(2)} PLN
                               </span>

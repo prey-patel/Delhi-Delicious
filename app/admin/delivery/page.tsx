@@ -5,7 +5,7 @@ import DeliveryDispatchBoard from '@/components/admin/delivery/delivery-dispatch
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Delivery Dispatch — Namaste Admin',
+  title: 'Delivery Dispatch — Delhi Delicious Admin',
   robots: { index: false, follow: false },
 };
 

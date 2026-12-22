@@ -25,12 +25,12 @@ const DEFAULT_ITEMS: GalleryItem[] = [
     aspectClass: 'aspect-[4/3]'
   },
   {
-    id: 'static-dining-ambience',
-    src: '/images/dining_ambience.png',
-    category: 'ambience',
-    title_en: 'Namaste Dining Room',
-    title_pl: 'Sala Restauracyjna Namaste',
-    aspectClass: 'aspect-[16/10]'
+    id: 'static-chef-portrait',
+    src: '/images/deepak-chef.jpg',
+    category: 'kitchen',
+    title_en: 'Chef Deepak Kumar',
+    title_pl: 'Szef kuchni Deepak Kumar',
+    aspectClass: 'aspect-[1/1]'
   },
   {
     id: 'static-chef-craft',
@@ -101,8 +101,8 @@ export default function GalleryClient({ locale, dbImages }: GalleryClientProps) 
     id: img.id,
     src: img.url,
     category: img.bucket === 'site-images' ? 'ambience' : 'dishes',
-    title_en: img.alt_text_en || 'Namaste Specialty',
-    title_pl: img.alt_text_pl || 'Specjalność Namaste',
+    title_en: img.alt_text_en || 'Delhi Delicious Specialty',
+    title_pl: img.alt_text_pl || 'Specjalność Delhi Delicious',
     aspectClass: idx % 3 === 0 ? 'aspect-square' : idx % 3 === 1 ? 'aspect-[16/10]' : 'aspect-[3/4]'
   }));
 

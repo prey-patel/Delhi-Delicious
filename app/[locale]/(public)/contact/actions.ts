@@ -1,5 +1,6 @@
 'use server';
 
+import { restaurant } from "@/config/restaurant";
 import { headers } from 'next/headers';
 import crypto from 'crypto';
 import { contactInquirySchema } from '@/lib/validation/schemas';
@@ -130,7 +131,7 @@ export async function submitContactInquiry(
       const baseUrl = `${protocol}://${host}`;
 
       const settings = await getPublicSystemSettings();
-      const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || settings.restaurant_email || 'namasteadmin.pl@gmail.com';
+      const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || settings.restaurant_email || restaurant.email;
 
       const emailSubject = `🔔 New Contact Message: ${sanitizedSubject}`;
       const emailHtml = `

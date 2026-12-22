@@ -1,0 +1,45 @@
+// Use restaurant-authored copy first. These bilingual notes cover the launch menu.
+const notes: [RegExp,string,string][] = [
+ [/^Lamb Leg$/, 'Duszone mięso jagnięce, kardamon, cynamon i chili kaszmirskie.', 'Slow-braised lamb with cardamom, cinnamon and Kashmiri chilli.'],
+ [/^Mutton Rogan Josh$/, 'Kaszmirskie curry z imbirem, czosnkiem i jogurtem.', 'Kashmiri curry with ginger, garlic and yoghurt.'],
+ [/^Dal Makhani$/, 'Czarna soczewica i fasola długo gotowane z masłem i śmietanką.', 'Black lentils and beans slow-cooked with butter and cream.'],
+ [/^Dal Tadka$/, 'Żółta soczewica z pomidorami, czosnkiem i kuminem.', 'Yellow lentils with tomatoes, garlic and cumin.'],
+ [/^Chana Masala$/, 'Ciecierzyca w sosie z pomidorów i cebuli.', 'Chickpeas in a rich tomato and onion sauce.'],
+ [/^Aloo Gobi Mutter$/, 'Ziemniaki, kalafior i groszek w indyjskich przyprawach.', 'Spiced potatoes, cauliflower and green peas.'],
+ [/^Mutter Paneer$/, 'Indyjski ser i groszek w curry.', 'Indian cheese and green peas in curry.'],
+ [/^Vegetable Kofta$/, 'Warzywne pulpety w łagodnym curry.', 'Vegetable dumplings in mild curry.'],
+ [/^Baigan Bharta$/, 'Bakłażan z indyjskimi ziołami.', 'Aubergine with Indian herbs.'],
+ [/^Bhindi Masala$/, 'Okra z pomidorami, cebulą i przyprawami.', 'Okra with tomatoes, onions and spices.'],
+ [/^Garlic Naan$/, 'Ciepły naan ze świeżym czosnkiem. Spróbuj z makhani.', 'Warm naan with fresh garlic. Try it with makhani.'],
+ [/^Coriander Naan$/, 'Naan ze świeżą kolendrą.', 'Naan topped with fresh coriander.'],
+ [/^Butter Naan$/, 'Naan posmarowany masłem po upieczeniu.', 'Freshly baked naan brushed with butter.'],
+ [/^Moti Naan/, 'Naan z ziarnami sezamu.', 'Naan with sesame seeds.'],
+ [/^Keema /, 'Naan z nadzieniem z jagnięciny.', 'Lamb-filled naan.'],
+ [/^Lachha Paratha$/, 'Warstwowy chlebek z mąki pełnoziarnistej z masłem.', 'Layered wholemeal flatbread with butter.'],
+ [/^Onion Kulcha$/, 'Chlebek z pikantnym nadzieniem cebulowym.', 'Flatbread with a spiced onion filling.'],
+ [/^Aloo Paratha$/, 'Chlebek z nadzieniem ziemniaczanym.', 'Potato-filled flatbread.'],
+ [/^Garlic Roti$/, 'Roti z posiekanym czosnkiem.', 'Flatbread topped with chopped garlic.'],
+ [/^Methi (Roti|Naan)$/, 'Chlebek z kozieradką.', 'Flatbread with fenugreek.'],
+ [/^Butter Roti$/, 'Indyjski chlebek z masłem.', 'Indian flatbread with butter.'],
+ [/^Plain Naan$/, 'Klasyczny naan z pieca tandoor.', 'Classic tandoor-baked naan.'],
+ [/ Biryani$/, 'Aromatyczne danie z ryżem basmati i przyprawami.', 'Fragrant basmati rice cooked with spices.'],
+ [/ Hariyali Tikka/, 'Marynata z mięty, kolendry i zielonych ziół.', 'Mint, coriander and green herb marinade.'],
+ [/ Garlic Tikka/, 'Czosnkowa marynata i piec tandoor.', 'Garlic marinade, roasted in the tandoor.'],
+ [/ Malai Tikka/, 'Marynata śmietankowa z orzechami.', 'Cream and nut marinade.'],
+ [/ Classic Grilled Tikka|^Tandoori Chicken$/, 'Marynowane w jogurcie i przyprawach, pieczone w tandoorze.', 'Marinated in spiced yoghurt and roasted in the tandoor.'],
+ [/ Samosa /, 'Dwa chrupiące pierożki z nadzieniem.', 'Two crisp, filled pastries.'],
+ [/ Seekh Kebab$/, 'Mięso mielone z przyprawami, grillowane w tandoorze.', 'Spiced minced meat grilled in the tandoor.'],
+ [/ 65$/, 'Chrupiąca, pikantna panierka w stylu południowych Indii.', 'Crisp, spicy South Indian coating.'],
+ [/^Honey Chilli/, 'Słodko-pikantny sos z miodem i chili.', 'Sweet and spicy honey chilli sauce.'],
+ [/ Chilli$/, 'Chrupiąca przekąska w ostro-kwaśnym sosie.', 'Crisp bites in a hot and sour sauce.'],
+ [/ Pakora$/, 'Smażone w panierce z mąki grochowej.', 'Fried in a pea flour coating.'],
+ [/ Tom Yum$/, 'Ostro-kwaśna zupa z trawą cytrynową.', 'Hot and sour soup with lemongrass.'],
+ [/ Balti$/, 'Curry z mieszanką ziół Balti.', 'Curry with a Balti herb blend.'],
+ [/^Chicken Soup$/, 'Zupa z imbirem, czosnkiem i kolendrą.', 'Chicken broth with ginger, garlic and coriander.'],
+ [/^Tomato Soup$/, 'Zupa pomidorowa z ziołami i indyjskimi przyprawami.', 'Tomato soup with herbs and Indian spices.'],
+ [/^Dal Soup$/, 'Żółta soczewica, kumin i czosnek.', 'Yellow lentils, cumin and garlic.']
+];
+export function dishNotes(name:string){
+ const match=notes.find(([pattern])=>pattern.test(name));
+ return {pl:match?.[1]||null,en:match?.[2]||null};
+}

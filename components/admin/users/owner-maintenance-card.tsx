@@ -1,5 +1,6 @@
 'use client';
 
+import { restaurant } from "@/config/restaurant";
 import React, { useState } from 'react';
 import { useLocale } from 'next-intl';
 import { 
@@ -23,7 +24,7 @@ export default function OwnerMaintenanceCard({ initialSettings }: Props) {
     headline_en: initialSettings?.headline_en || 'Scheduled Maintenance',
     message_pl: initialSettings?.message_pl || 'Nasza strona internetowa przechodzi obecnie zaplanowaną przerwę techniczną. Wkrótce wrócimy! W sprawach pilnych prosimy o kontakt telefoniczny.',
     message_en: initialSettings?.message_en || 'Our website is temporarily undergoing scheduled maintenance. We will be back online shortly! For immediate phone orders or inquiries, please call us.',
-    phone: initialSettings?.phone || '511984331',
+    phone: initialSettings?.phone || restaurant.phone,
     estimated_return: initialSettings?.estimated_return || '',
     updated_at: initialSettings?.updated_at,
     updated_by: initialSettings?.updated_by,
@@ -243,7 +244,7 @@ export default function OwnerMaintenanceCard({ initialSettings }: Props) {
                   type="text"
                   value={settings.phone || ''}
                   onChange={e => setSettings({ ...settings, phone: e.target.value })}
-                  placeholder="511984331"
+                  placeholder={restaurant.phone}
                   className="w-full bg-[#07111F] border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-[#4B5563] focus:border-[#C5A880] outline-none"
                 />
               </div>

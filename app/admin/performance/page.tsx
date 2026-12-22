@@ -11,7 +11,7 @@ export async function generateMetadata() {
   const cookieStore = await cookies();
   const locale = cookieStore.get("NEXT_LOCALE")?.value || "pl";
   return {
-    title: locale === "en" ? "Operational Performance — Namaste Admin" : "Wydajność Operacyjna — Namaste Admin",
+    title: locale === "en" ? "Operational Performance — Delhi Delicious Admin" : "Wydajność Operacyjna — Delhi Delicious Admin",
     robots: { index: false, follow: false },
   };
 }

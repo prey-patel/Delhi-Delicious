@@ -16,6 +16,8 @@ const cspHeader = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: false,
+  distDir: process.env.DD_BUILD_CHECK === '1' ? '.next-check' : '.next',
   async headers() {
     return [
       {

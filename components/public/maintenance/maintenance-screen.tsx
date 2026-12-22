@@ -1,5 +1,6 @@
 'use client';
 
+import { restaurant } from "@/config/restaurant";
 import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -29,7 +30,7 @@ export default function MaintenanceScreen({
     ? (settings?.message_pl || 'Nasza strona internetowa przechodzi obecnie zaplanowaną przerwę techniczną. Wkrótce wrócimy! W sprawach pilnych prosimy o kontakt telefoniczny.')
     : (settings?.message_en || 'Our website is temporarily undergoing scheduled maintenance. We will be back online shortly! For immediate phone orders or inquiries, please call us.');
 
-  const phone = settings?.phone || restaurantPhone || '511984331';
+  const phone = settings?.phone || restaurantPhone || restaurant.phone;
   const cleanPhone = phone.replace(/\s+/g, '');
 
   return (
@@ -56,7 +57,7 @@ export default function MaintenanceScreen({
           <div className="relative w-10 h-10 rounded-full overflow-hidden border border-[#C5A880]/30 bg-[#0A192F] shadow-lg flex items-center justify-center p-1">
             <Image
               src="/images/logo.png"
-              alt="Namaste Indian Restaurant Logo"
+              alt="Delhi Delicious Logo"
               width={36}
               height={36}
               className="object-contain"
@@ -65,10 +66,10 @@ export default function MaintenanceScreen({
           </div>
           <div>
             <span className="font-serif text-lg font-bold tracking-wide text-[#E8D7B8] block leading-tight">
-              NAMASTE
+              DELHI DELICIOUS
             </span>
             <span className="text-[10px] uppercase tracking-widest text-[#9CA3AF] block font-mono">
-              Indian Restaurant • Ciechanów
+              Indian Restaurant • Ząbki
             </span>
           </div>
         </div>
@@ -115,7 +116,7 @@ export default function MaintenanceScreen({
           <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-[#0F2642] to-[#0A192F] border border-[#C5A880]/40 flex items-center justify-center shadow-2xl p-4">
             <Image
               src="/images/logo.png"
-              alt="Namaste"
+              alt="Delhi Delicious"
               width={72}
               height={72}
               className="object-contain"
@@ -167,7 +168,7 @@ export default function MaintenanceScreen({
 
       {/* Footer with Discreet Admin Link */}
       <footer className="relative z-10 w-full max-w-6xl mx-auto px-6 py-6 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B7280]">
-        <p>© {new Date().getFullYear()} Namaste Indian Restaurant. Ciechanów.</p>
+        <p>© {new Date().getFullYear()} Delhi Delicious. Ząbki.</p>
         <Link
           href="/admin/login"
           className="inline-flex items-center gap-1.5 text-[#9CA3AF] hover:text-[#C5A880] transition-colors"

@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmailViaBrevo } from "./brevo";
@@ -42,10 +43,10 @@ interface RestaurantContactDetails {
 
 async function getRestaurantContactDetails(adminClient: any): Promise<RestaurantContactDetails> {
   const defaultDetails = {
-    name: "Namaste Indian Restaurant",
-    address: "Warszawska 1/3, 06-400 Ciechanów, Poland",
-    phone: "+48 511 984 331",
-    email: "info@namaste.pl"
+    name: restaurant.name,
+    address: restaurant.address,
+    phone: "+48 739 683 485",
+    email: restaurant.email
   };
 
   try {
@@ -315,7 +316,7 @@ export async function sendReservationNewAdminEmail(reservationId: string) {
 
     const result = await sendEmailViaBrevo({
       toEmail: adminEmail,
-      toName: "Namaste Admin",
+      toName: "Delhi Delicious Admin",
       subject,
       htmlContent: html
     });

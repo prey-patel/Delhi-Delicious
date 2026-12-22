@@ -133,8 +133,8 @@ export async function createMenuItemAction(rawData: z.infer<typeof menuItemFormS
         is_popular: data.is_popular,
         is_new: data.is_new,
         image_url: data.image_url,
-        is_available: true,
-        is_active: true,
+        is_available: data.is_available ?? true,
+        is_active: data.is_active ?? true,
         is_deleted: false,
       })
       .select('id')
@@ -180,13 +180,7 @@ export async function updateMenuItemAction(
   try {
     await validateAdminAccess();
 
-    // Partial parse of Zod schema fields plus explicit boolean flags
-    const { is_available, is_active, ...zodFields } = rawData;
-    const data = menuItemFormSchema.partial().parse(zodFields);
-
-    const updatePayload: Record<string, any> = { ...data };
-    if (is_available !== undefined) updatePayload.is_available = is_available;
-    if (is_active !== undefined) updatePayload.is_active = is_active;
+    const updatePayload = menuItemFormSchema.partial().parse(rawData);
 
     const supabase = await createClient();
     const { error } = await supabase

@@ -120,7 +120,7 @@ export default async function ReservationEmailActionPage({ params, searchParams 
       <div className="max-w-md w-full bg-white border border-[#EAE3D2] rounded-xl p-8 shadow-sm space-y-6">
         <div className="text-center space-y-1.5">
           <h2 className="text-xs font-bold uppercase tracking-widest text-[#9E690A]">
-            Namaste Admin Control
+            Delhi Delicious Admin Control
           </h2>
           <h1 className="text-xl font-serif font-black">
             {action === "approve"

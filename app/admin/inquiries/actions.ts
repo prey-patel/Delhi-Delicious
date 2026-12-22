@@ -69,7 +69,7 @@ export async function replyToInquiryAction(id: string, replyText: string) {
     const emailSubject = `Re: ${inquiry.subject}`;
     const emailHtml = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eaeaea; border-radius: 12px; background-color: #ffffff;">
-        <h2 style="color: #d4af37; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 0;">Reply from Namaste Indian Restaurant</h2>
+        <h2 style="color: #d4af37; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 0;">Reply from Delhi Delicious</h2>
         <p>Dear ${escapeHtml(inquiry.name)},</p>
         
         <div style="background-color: #fafafa; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #eaeaea; color: #333; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(validatedReplyText)}</div>
@@ -83,9 +83,9 @@ export async function replyToInquiryAction(id: string, replyText: string) {
         
         <p style="font-size: 12px; color: #777; margin-top: 25px;">
           Best regards,<br />
-          <strong>Namaste Indian Restaurant Team</strong><br />
-          ul. Warszawska 1/3, Ciechanów<br />
-          Phone: 511984331
+          <strong>Delhi Delicious Team</strong><br />
+          ul. Władysława Sikorskiego 33/48, Ząbki<br />
+          Phone: 739683485
         </p>
       </div>
     `;

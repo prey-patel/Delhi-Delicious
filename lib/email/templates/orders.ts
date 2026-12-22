@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import "server-only";
 
 export interface OrderItemEmailData {
@@ -36,7 +37,7 @@ export interface OrderEmailData {
 }
 
 /**
- * Reusable HTML wrapper with Namaste premium light branding.
+ * Reusable HTML wrapper with Delhi Delicious premium light branding.
  */
 function getEmailLayout(
   title: string,
@@ -44,11 +45,11 @@ function getEmailLayout(
   contact?: { name: string; address: string; phone: string; email: string },
   customLogoUrl?: string
 ): string {
-  const name = contact?.name || "Namaste Indian Restaurant";
-  const address = contact?.address || "Warszawska 1/3, 06-400 Ciechanów, Poland";
-  const phone = contact?.phone || "+48 511 984 331";
-  const email = contact?.email || "info@namaste.pl";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://namaste-ciechanow.pl";
+  const name = contact?.name || restaurant.name;
+  const address = contact?.address || restaurant.address;
+  const phone = contact?.phone || "+48 739 683 485";
+  const email = contact?.email || restaurant.email;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const logoUrl = customLogoUrl || `${siteUrl}/images/logo.png`;
   return `
 <!DOCTYPE html>
@@ -212,10 +213,10 @@ function getEmailLayout(
       <table border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr>
           <td width="70" valign="middle" style="padding-right: 15px;">
-            <img src="${logoUrl}" alt="Namaste Logo" width="60" height="60" style="display: block; border-radius: 50%; border: 2px solid #BF953F;" />
+            <img src="${logoUrl}" alt="Delhi Delicious Logo" width="60" height="60" style="display: block; border-radius: 50%; border: 2px solid #BF953F;" />
           </td>
           <td valign="middle" style="text-align: left;">
-            <h1 style="color: #BF953F; font-family: 'Georgia', serif; font-size: 24px; font-weight: bold; letter-spacing: 0.15em; margin: 0; text-transform: uppercase; line-height: 1.1;">Namaste</h1>
+            <h1 style="color: #BF953F; font-family: 'Georgia', serif; font-size: 24px; font-weight: bold; letter-spacing: 0.15em; margin: 0; text-transform: uppercase; line-height: 1.1;">Delhi Delicious</h1>
             <p style="color: #EAE3D2; font-size: 10px; letter-spacing: 0.2em; margin: 4px 0 0 0; text-transform: uppercase; line-height: 1;">Indian Restaurant</p>
           </td>
         </tr>
@@ -344,8 +345,8 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
   const isPl = data.lang === "pl";
   const shortId = data.orderId.substring(0, 8).toUpperCase();
   const subject = isPl 
-    ? `Otrzymaliśmy Twoje zamówienie #${shortId} — Namaste` 
-    : `We received your order #${shortId} — Namaste`;
+    ? `Otrzymaliśmy Twoje zamówienie #${shortId} — Delhi Delicious` 
+    : `We received your order #${shortId} — Delhi Delicious`;
 
   const body = `
     <h2>${isPl ? "Potwierdzenie Otrzymania Zamówienia" : "Order Request Received"}</h2>
@@ -387,8 +388,8 @@ export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subjec
   const isPl = data.lang === "pl";
   const shortId = data.orderId.substring(0, 8).toUpperCase();
   const subject = isPl 
-    ? `Twoje zamówienie #${shortId} zostało zaakceptowane! — Namaste` 
-    : `Your order #${shortId} has been approved! — Namaste`;
+    ? `Twoje zamówienie #${shortId} zostało zaakceptowane! — Delhi Delicious` 
+    : `Your order #${shortId} has been approved! — Delhi Delicious`;
 
   const etaText = data.etaMinutes
     ? (isPl ? `Szacowany czas: <strong>${data.etaMinutes} minut</strong>` : `Estimated duration: <strong>${data.etaMinutes} minutes</strong>`)
@@ -396,8 +397,8 @@ export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subjec
 
   const instructions = data.orderType === "takeaway"
     ? (isPl 
-        ? "Twoje dania są przygotowywane. Zapraszamy po odbiór osobisty w restauracji: Warszawska 1/3, Ciechanów." 
-        : "Your dishes are being prepared. Please pick up your order at our restaurant: Warszawska 1/3, Ciechanów.")
+        ? "Twoje dania są przygotowywane. Zapraszamy po odbiór osobisty w restauracji: Władysława Sikorskiego 33/48, Ząbki." 
+        : "Your dishes are being prepared. Please pick up your order at our restaurant: Władysława Sikorskiego 33/48, Ząbki.")
     : (isPl
         ? `Twoje zamówienie jest przygotowywane i zostanie dostarczone na adres: <strong>${data.deliveryAddressSummary}</strong>.`
         : `Your order is in preparation and will be delivered to: <strong>${data.deliveryAddressSummary}</strong>.`);
@@ -431,8 +432,8 @@ export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subjec
   const isPl = data.lang === "pl";
   const shortId = data.orderId.substring(0, 8).toUpperCase();
   const subject = isPl 
-    ? `Zamówienie #${shortId} nie zostało zaakceptowane — Namaste` 
-    : `Order #${shortId} could not be accepted — Namaste`;
+    ? `Zamówienie #${shortId} nie zostało zaakceptowane — Delhi Delicious` 
+    : `Order #${shortId} could not be accepted — Delhi Delicious`;
 
   const body = `
     <h2>${isPl ? "Anulowanie Zamówienia" : "Order Cancellation Update"}</h2>
@@ -468,8 +469,8 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
   const isPl = data.lang === "pl";
   const shortId = data.orderId.substring(0, 8).toUpperCase();
   const subject = isPl 
-    ? `Twoje zamówienie #${shortId} jest gotowe do odbioru! — Namaste` 
-    : `Your order #${shortId} is ready for pickup! — Namaste`;
+    ? `Twoje zamówienie #${shortId} jest gotowe do odbioru! — Delhi Delicious` 
+    : `Your order #${shortId} is ready for pickup! — Delhi Delicious`;
 
   const body = `
     <h2>${isPl ? "Zamówienie Gotowe do Odbioru" : "Order Ready for Pickup"}</h2>
@@ -484,7 +485,7 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
         ${isPl ? "Zapraszamy po odbiór!" : "Ready for collection!"}
       </p>
       <p style="margin: 5px 0 0 0; font-size: 12px; color: #718096;">
-        Warszawska 1/3, 06-400 Ciechanów | Tel: +48 511 984 331
+        Władysława Sikorskiego 33/48, 05-091 Ząbki | Tel: +48 739 683 485
       </p>
     </div>
 
@@ -506,8 +507,8 @@ export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subje
   const isPl = data.lang === "pl";
   const shortId = data.orderId.substring(0, 8).toUpperCase();
   const subject = isPl 
-    ? `Dziękujemy za zamówienie #${shortId}! — Namaste` 
-    : `Thank you for order #${shortId}! — Namaste`;
+    ? `Dziękujemy za zamówienie #${shortId}! — Delhi Delicious` 
+    : `Thank you for order #${shortId}! — Delhi Delicious`;
 
   const body = `
     <h2>${isPl ? "Zamówienie Doręczone" : "Order Delivered"}</h2>

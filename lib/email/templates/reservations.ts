@@ -1,3 +1,4 @@
+import { restaurant } from "@/config/restaurant";
 import "server-only";
 
 export interface ReservationEmailData {
@@ -26,7 +27,7 @@ export interface ReservationEmailData {
 }
 
 /**
- * Reusable HTML wrapper with Namaste premium light branding.
+ * Reusable HTML wrapper with Delhi Delicious premium light branding.
  */
 function getEmailLayout(
   title: string,
@@ -34,11 +35,11 @@ function getEmailLayout(
   contact?: { name: string; address: string; phone: string; email: string },
   customLogoUrl?: string
 ): string {
-  const name = contact?.name || "Namaste Indian Restaurant";
-  const address = contact?.address || "Warszawska 1/3, 06-400 Ciechanów, Poland";
-  const phone = contact?.phone || "+48 511 984 331";
-  const email = contact?.email || "info@namaste.pl";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://namaste-ciechanow.pl";
+  const name = contact?.name || restaurant.name;
+  const address = contact?.address || restaurant.address;
+  const phone = contact?.phone || "+48 739 683 485";
+  const email = contact?.email || restaurant.email;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const logoUrl = customLogoUrl || `${siteUrl}/images/logo.png`;
   return `
 <!DOCTYPE html>
@@ -172,10 +173,10 @@ function getEmailLayout(
       <table border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr>
           <td width="70" valign="middle" style="padding-right: 15px;">
-            <img src="${logoUrl}" alt="Namaste Logo" width="60" height="60" style="display: block; border-radius: 50%; border: 2px solid #BF953F;" />
+            <img src="${logoUrl}" alt="Delhi Delicious Logo" width="60" height="60" style="display: block; border-radius: 50%; border: 2px solid #BF953F;" />
           </td>
           <td valign="middle" style="text-align: left;">
-            <h1 style="color: #BF953F; font-family: 'Georgia', serif; font-size: 24px; font-weight: bold; letter-spacing: 0.15em; margin: 0; text-transform: uppercase; line-height: 1.1;">Namaste</h1>
+            <h1 style="color: #BF953F; font-family: 'Georgia', serif; font-size: 24px; font-weight: bold; letter-spacing: 0.15em; margin: 0; text-transform: uppercase; line-height: 1.1;">Delhi Delicious</h1>
             <p style="color: #EAE3D2; font-size: 10px; letter-spacing: 0.2em; margin: 4px 0 0 0; text-transform: uppercase; line-height: 1;">Indian Restaurant</p>
           </td>
         </tr>
@@ -224,8 +225,8 @@ function getTrackingSectionHtml(data: ReservationEmailData): string {
 export function getReservationRequestReceivedCustomerTemplate(data: ReservationEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
   const subject = isPl 
-    ? "Otrzymaliśmy Twoją prośbę o rezerwację — Namaste" 
-    : "We received your reservation request — Namaste";
+    ? "Otrzymaliśmy Twoją prośbę o rezerwację — Delhi Delicious" 
+    : "We received your reservation request — Delhi Delicious";
 
   const body = `
     <h2>${isPl ? "Prośba o rezerwację stolika" : "Table Reservation Request"}</h2>
@@ -275,8 +276,8 @@ export function getReservationRequestReceivedCustomerTemplate(data: ReservationE
 export function getReservationConfirmedCustomerTemplate(data: ReservationEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
   const subject = isPl 
-    ? "Twoja rezerwacja została potwierdzona! — Namaste" 
-    : "Your reservation has been confirmed! — Namaste";
+    ? "Twoja rezerwacja została potwierdzona! — Delhi Delicious" 
+    : "Your reservation has been confirmed! — Delhi Delicious";
 
   const body = `
     <h2>${isPl ? "Rezerwacja Potwierdzona" : "Reservation Confirmed"}</h2>
@@ -320,8 +321,8 @@ export function getReservationConfirmedCustomerTemplate(data: ReservationEmailDa
 export function getReservationRejectedCustomerTemplate(data: ReservationEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
   const subject = isPl 
-    ? "Aktualizacja statusu rezerwacji — Namaste" 
-    : "Reservation status update — Namaste";
+    ? "Aktualizacja statusu rezerwacji — Delhi Delicious" 
+    : "Reservation status update — Delhi Delicious";
 
   const body = `
     <h2>${isPl ? "Rezerwacja nie może zostać zaakceptowana" : "Reservation Request Update"}</h2>
@@ -357,8 +358,8 @@ export function getReservationRejectedCustomerTemplate(data: ReservationEmailDat
 export function getReservationCancelledCustomerTemplate(data: ReservationEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
   const subject = isPl 
-    ? "Twoja rezerwacja została anulowana — Namaste" 
-    : "Your reservation has been cancelled — Namaste";
+    ? "Twoja rezerwacja została anulowana — Delhi Delicious" 
+    : "Your reservation has been cancelled — Delhi Delicious";
 
   const body = `
     <h2>${isPl ? "Rezerwacja Anulowana" : "Reservation Cancelled"}</h2>

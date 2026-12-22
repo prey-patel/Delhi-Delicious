@@ -20,7 +20,11 @@ ON CONFLICT (key) DO NOTHING;
 
 -- 2. Update get_public_system_settings RPC to whitelist maintenance_mode
 CREATE OR REPLACE FUNCTION public.get_public_system_settings()
-RETURNS TABLE(key text, value jsonb) AS $$
+RETURNS TABLE(key text, value jsonb)
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
 BEGIN
     RETURN QUERY
     SELECT s.key, s.value
@@ -54,4 +58,4 @@ BEGIN
         'maintenance_mode'
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;

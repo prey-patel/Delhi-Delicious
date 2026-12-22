@@ -289,9 +289,9 @@ export async function completeOrderAction(id: string, paymentReceived: boolean) 
       return { success: true };
     }
 
-    const allowedStatuses = ['ready_for_pickup', 'out_for_delivery'];
-    if (!allowedStatuses.includes(order.status)) {
-      throw new Error(`Cannot complete order from status: ${order.status}`);
+    const requiredStatus = order.order_type === 'delivery' ? 'out_for_delivery' : 'ready_for_pickup';
+    if (order.status !== requiredStatus) {
+      return {success: false, error: `Cannot complete order from status: ${order.status}`};
     }
 
     const now = new Date().toISOString();

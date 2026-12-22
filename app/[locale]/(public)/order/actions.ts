@@ -184,6 +184,12 @@ export async function createOrderRequestAction(rawData: any) {
       deliveryAddressInput
     );
 
+    if (data.order_type === 'delivery' && !pricingResult.isDeliveryFeeCalculated) {
+      return {success:false,error:data.source_language==='pl'
+        ? 'Nie udało się potwierdzić kosztu dostawy. Wybierz odbiór lub zadzwoń do restauracji.'
+        : 'Delivery cost could not be confirmed. Choose pickup or call the restaurant.'};
+    }
+
     // 5.5 Block delivery if the matched zone has action='block'
     if (data.order_type === 'delivery' && pricingResult.deliveryZoneAction === 'block') {
       return {

@@ -151,7 +151,7 @@ export default function DineInOrderClient({
       setCustomerName(initialSession.customerName);
       setIsSettingName(false);
     } else {
-      const storedSession = localStorage.getItem(`namaste_table_session_${table.id}`);
+      const storedSession = localStorage.getItem(`delhi_delicious_table_session_${table.id}`);
       if (storedSession) {
         try {
           const parsed = JSON.parse(storedSession);
@@ -159,7 +159,7 @@ export default function DineInOrderClient({
           setCustomerName(parsed.customerName);
           setIsSettingName(false);
         } catch (e) {
-          localStorage.removeItem(`namaste_table_session_${table.id}`);
+          localStorage.removeItem(`delhi_delicious_table_session_${table.id}`);
         }
       }
     }
@@ -267,7 +267,7 @@ export default function DineInOrderClient({
           id: res.tableSessionId || '',
           customerName
         };
-        localStorage.setItem(`namaste_table_session_${table.id}`, JSON.stringify(newSession));
+        localStorage.setItem(`delhi_delicious_table_session_${table.id}`, JSON.stringify(newSession));
         setSession(newSession);
 
         // Fetch refreshed orders for this session
@@ -342,7 +342,7 @@ export default function DineInOrderClient({
           <div className="text-center space-y-2">
             <User className="w-10 h-10 text-primary mx-auto" />
             <h2 className="text-xl font-serif font-black tracking-wide text-foreground">
-              {isPl ? 'Witaj w restauracji Namaste!' : 'Welcome to Namaste!'}
+              {isPl ? 'Witaj w restauracji Delhi Delicious!' : 'Welcome to Delhi Delicious!'}
             </h2>
             <p className="text-xs text-muted-foreground/60">
               {isPl 
