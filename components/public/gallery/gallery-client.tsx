@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState, type TouchEvent} from 'react';
 import {motion, useReducedMotion} from 'framer-motion';
-import {ArrowLeft, ArrowRight, Grid2X2, Grid3X3, Maximize2, X} from 'lucide-react';
+import {ArrowLeft, ArrowRight, GalleryHorizontalEnd, Grid3X3, Maximize2, X} from 'lucide-react';
 import Image from 'next/image';
 import {Link} from '@/i18n/routing';
 import styles from './gallery.module.css';
@@ -29,6 +29,22 @@ const collection = [
 
 const number = (n: number) => String(n).padStart(2, '0');
 
+// Fill the opening spread with existing site photography when the album is small.
+function openingSpread(album: Photo[], local: Photo[]) {
+  if (album.length >= 4) return album;
+  const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const matches = (file: string) => album.some(photo => {
+    const name = normalize(file.split('.')[0]);
+    return normalize(photo.title).includes(name) || normalize(photo.src.split('?')[0]).includes(name);
+  });
+  const extras = ['delhi-table.avif', 'mixed-sizzler.avif', 'garlic_naan.png', 'lamb-leg.avif',
+    'chicken_biryani.png', 'butter_chicken.png', 'dal_makhani.png']
+    .filter(file => !matches(file))
+    .map(file => local.find(photo => photo.id === file))
+    .filter((photo): photo is Photo => Boolean(photo));
+  return [...album, ...extras.slice(0, 4 - album.length)];
+}
+
 function Picture({photo, sizes, priority = false}: {photo: Photo; sizes: string; priority?: boolean}) {
   return <Image src={photo.src} alt={photo.title} fill sizes={sizes} priority={priority}
     unoptimized={!photo.src.startsWith('/')} draggable={false}/>;
@@ -36,14 +52,16 @@ function Picture({photo, sizes, priority = false}: {photo: Photo; sizes: string;
 
 export default function GalleryClient({locale, dbImages}: Props) {
   const pl = locale === 'pl';
-  const photos: Photo[] = dbImages.length ? dbImages.map((p, i) => ({
-    id: p.id, src: p.url,
-    title: (pl ? p.alt_text_pl : p.alt_text_en)?.trim() || 'Delhi Delicious · ' + number(i + 1)
-  })) : collection.map(([file, en, polish]) => ({
+  const local = collection.map(([file, en, polish]) => ({
     id: file, src: '/images/' + file, title: pl ? polish : en
   }));
+  const album: Photo[] = dbImages.length ? dbImages.map((p, i) => ({
+    id: p.id, src: p.url,
+    title: (pl ? p.alt_text_pl : p.alt_text_en)?.trim() || 'Delhi Delicious · ' + number(i + 1)
+  })) : local;
   const [selected, setSelected] = useState<number | null>(null);
   const [compact, setCompact] = useState(false);
+  const photos = compact ? album : openingSpread(album, local);
   const reduced = useReducedMotion();
   const dialog = useRef<HTMLDialogElement>(null);
   const touch = useRef<{x: number; y: number} | null>(null);
@@ -88,23 +106,23 @@ export default function GalleryClient({locale, dbImages}: Props) {
   return <div className={styles.gallery}>
     <section className={styles.album} id="album">
       <div className={styles.heading}>
-        <div>
-          <p className={styles.kicker}>{pl ? 'Galeria' : 'Gallery'} · Ząbki</p>
-          <h1>Delhi <em>{pl ? 'w kadrach' : 'in frames'}</em></h1>
-        </div>
-        <div className={styles.density} role="group" aria-label={pl ? 'Rozmiar zdjęć' : 'Photo size'}>
-          <button aria-pressed={!compact} title={pl ? 'Małe zdjęcia' : 'Small photos'} onClick={()=>setCompact(false)}><Grid2X2 size={18}/></button>
+        <h1>{pl ? 'Smaki' : 'A Taste'} <em>{pl ? 'Delhi' : 'of Delhi'}</em></h1>
+        <p>{pl
+          ? 'Od pierwszego placka naan z pieca tandoor po ostatnią łyżkę curry. Zajrzyj do naszej kuchni w Ząbkach.'
+          : 'From the first naan out of the tandoor to the last spoonful of curry. A glimpse inside our kitchen in Ząbki.'}</p>
+        <div className={styles.density} role="group" aria-label={pl ? 'Układ galerii' : 'Gallery layout'}>
+          <button aria-pressed={!compact} title={pl ? 'Album' : 'Album'} onClick={()=>setCompact(false)}><GalleryHorizontalEnd size={18}/></button>
           <button aria-pressed={compact} title={pl ? 'Miniatury' : 'Thumbnails'} onClick={()=>setCompact(true)}><Grid3X3 size={18}/></button>
         </div>
       </div>
-      <div className={styles.wall} data-compact={compact}>
+      <div className={styles.wall} data-compact={compact} data-spread={!compact && count >= 4}>
         {photos.map((photo,i)=><motion.button key={photo.id} className={styles.print}
           layout={reduced?false:'position'} transition={{duration:.48,ease:[.22,1,.36,1]}}
           onClick={()=>setSelected(i)} aria-label={photo.title}>
           <span className={styles.frame}>
-            <Picture photo={photo} priority={i < 2} sizes={compact
+            <Picture photo={photo} priority={i < 3} sizes={compact
               ? '(max-width: 640px) 30vw, (max-width: 920px) 23vw, 200px'
-              : '(max-width: 640px) 46vw, (max-width: 920px) 30vw, 250px'}/>
+              : '(max-width: 640px) 46vw, (max-width: 1120px) 30vw, 324px'}/>
             <span className={styles.zoom}><Maximize2 size={18}/></span>
           </span>
           <span className={styles.caption}><small>{number(i+1)}</small>{photo.title}</span>
