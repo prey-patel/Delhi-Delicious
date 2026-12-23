@@ -1,8 +1,8 @@
 'use client';
 
 import {useEffect, useRef, useState, type TouchEvent} from 'react';
-import {AnimatePresence, motion, useReducedMotion} from 'framer-motion';
-import {ArrowDown, ArrowLeft, ArrowRight, Columns2, Grid2X2, Maximize2, Pause, Play, X} from 'lucide-react';
+import {motion, useReducedMotion} from 'framer-motion';
+import {ArrowLeft, ArrowRight, Grid2X2, Grid3X3, Maximize2, X} from 'lucide-react';
 import Image from 'next/image';
 import {Link} from '@/i18n/routing';
 import styles from './gallery.module.css';
@@ -28,7 +28,6 @@ const collection = [
 ] as const;
 
 const number = (n: number) => String(n).padStart(2, '0');
-const duration = 8000;
 
 function Picture({photo, sizes, priority = false}: {photo: Photo; sizes: string; priority?: boolean}) {
   return <Image src={photo.src} alt={photo.title} fill sizes={sizes} priority={priority}
@@ -43,34 +42,13 @@ export default function GalleryClient({locale, dbImages}: Props) {
   })) : collection.map(([file, en, polish]) => ({
     id: file, src: '/images/' + file, title: pl ? polish : en
   }));
-  const [slide, setSlide] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
-  const [grid, setGrid] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [compact, setCompact] = useState(false);
   const reduced = useReducedMotion();
-  const cover = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const touch = useRef<{x: number; y: number} | null>(null);
   const count = photos.length;
-  const featured = photos.slice(0, 4);
-  const length = featured.length;
-  const current = slide % length;
   const index = selected === null ? null : selected % count;
-  const playing = visible && !paused && !reduced && index === null && length > 1;
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
-    if (cover.current) observer.observe(cover.current);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setTimeout(() => setSlide((current + 1) % length), duration);
-    return () => window.clearTimeout(timer);
-  }, [playing, current, length]);
-
   const open = selected !== null;
   useEffect(() => {
     if (!open) return;
@@ -86,7 +64,6 @@ export default function GalleryClient({locale, dbImages}: Props) {
 
   function step(delta: number) {
     if (index !== null) setSelected((index + delta + count) % count);
-    else setSlide((current + delta + length) % length);
   }
 
   const swipe = {
@@ -109,52 +86,25 @@ export default function GalleryClient({locale, dbImages}: Props) {
   </>;
 
   return <div className={styles.gallery}>
-    <section className={styles.cover} ref={cover} {...swipe} aria-label={pl?'Galeria':'Gallery'}>
-      <AnimatePresence initial={false}>
-        <motion.div key={featured[current].id} className={styles.scene}
-          initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}
-          transition={{duration:reduced ? 0 : 0.95}} data-playing={playing}>
-          <Picture photo={featured[current]} sizes="100vw" priority/>
-        </motion.div>
-      </AnimatePresence>
-      <div className={styles.intro}>
-        <p className={styles.kicker}>Delhi Delicious <span/> Ząbki</p>
-        <h1>Delhi <em>{pl?'w kadrach':'in frames'}</em></h1>
-        <a href="#album"><ArrowDown size={18}/>{pl?'Zobacz galerię':'Explore the gallery'}</a>
-      </div>
-      <button className={styles.expand} onClick={()=>setSelected(current)} aria-label={pl?'Powiększ zdjęcie':'Expand photo'}><Maximize2 size={20}/></button>
-      {length>1 && <div className={styles.console}>
-        <div className={styles.controls}>
-          {arrows}
-          <span>{number(current+1)}</span>
-          <div className={styles.track}><i key={current} data-playing={playing}/></div>
-          <span>{number(length)}</span>
-          {!reduced && <button className={styles.play} aria-label={paused?(pl?'Wznów':'Play slideshow'):(pl?'Wstrzymaj':'Pause slideshow')} onClick={()=>setPaused(!paused)}>
-            {paused?<Play size={16}/>:<Pause size={16}/>}
-          </button>}
-        </div>
-        <div className={styles.strip}>
-          {featured.map((photo,i)=><button key={photo.id} aria-pressed={i===current} onClick={()=>setSlide(i)}>
-            <Picture photo={photo} sizes="110px"/>
-          </button>)}
-        </div>
-      </div>}
-    </section>
-
     <section className={styles.album} id="album">
       <div className={styles.heading}>
-        <h2>{pl?'Galeria':'Gallery'} <sup>{number(count)}</sup></h2>
         <div>
-          <button aria-pressed={!grid} aria-label={pl?'Układ albumu':'Editorial layout'} onClick={()=>setGrid(false)}><Columns2 size={20}/></button>
-          <button aria-pressed={grid} aria-label={pl?'Siatka zdjęć':'Photo grid'} onClick={()=>setGrid(true)}><Grid2X2 size={20}/></button>
+          <p className={styles.kicker}>{pl ? 'Galeria' : 'Gallery'} · Ząbki</p>
+          <h1>Delhi <em>{pl ? 'w kadrach' : 'in frames'}</em></h1>
+        </div>
+        <div className={styles.density} role="group" aria-label={pl ? 'Rozmiar zdjęć' : 'Photo size'}>
+          <button aria-pressed={!compact} title={pl ? 'Małe zdjęcia' : 'Small photos'} onClick={()=>setCompact(false)}><Grid2X2 size={18}/></button>
+          <button aria-pressed={compact} title={pl ? 'Miniatury' : 'Thumbnails'} onClick={()=>setCompact(true)}><Grid3X3 size={18}/></button>
         </div>
       </div>
-      <div className={styles.wall} data-grid={grid}>
+      <div className={styles.wall} data-compact={compact}>
         {photos.map((photo,i)=><motion.button key={photo.id} className={styles.print}
           layout={reduced?false:'position'} transition={{duration:.48,ease:[.22,1,.36,1]}}
           onClick={()=>setSelected(i)} aria-label={photo.title}>
           <span className={styles.frame}>
-            <Picture photo={photo} sizes={grid?'(max-width: 700px) 46vw, 30vw':'(max-width: 700px) 92vw, 55vw'}/>
+            <Picture photo={photo} priority={i < 2} sizes={compact
+              ? '(max-width: 640px) 30vw, (max-width: 920px) 23vw, 200px'
+              : '(max-width: 640px) 46vw, (max-width: 920px) 30vw, 250px'}/>
             <span className={styles.zoom}><Maximize2 size={18}/></span>
           </span>
           <span className={styles.caption}><small>{number(i+1)}</small>{photo.title}</span>
