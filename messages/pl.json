@@ -37,7 +37,7 @@
     "pickupEta": "Czas do odbioru",
     "minutes": "(min)",
     "street": "Ulica i numer domu *",
-    "exampleStreet": "np. Warszawska 10/2",
+    "exampleStreet": "np. Władysława Sikorskiego 10/2",
     "postal": "Kod pocztowy *",
     "examplePostal": "XX-XXX (np. 05-091)",
     "city": "Miasto *",
@@ -87,7 +87,7 @@
     "noData": "Brak danych",
     "details": "Szczegóły",
     "back": "Wróć",
-    "openingSoon": "Otwarcie Wkrótce w Ząbkach"
+    "openingSoon": "Autentyczna Kuchnia Indyjska w Ząbkach"
   },
   "nav": {
     "home": "Główna",
@@ -112,7 +112,7 @@
     "heroViewMenu": "Zobacz menu →",
     "heroReserveTable": "Zarezerwuj stolik",
     "heroOrderOnline": "Zamów online",
-    "infoOpening": "Otwarcie wkrótce!",
+    "infoOpening": "Zapraszamy codziennie!",
     "infoAddress": "Władysława Sikorskiego 33/48, Ząbki",
     "infoPhone": "739 683 485",
     "infoHours": "Codziennie: 12:00 - 22:00",
@@ -148,7 +148,7 @@
     "dishBiryaniDesc": "Aromatyczny ryż basmati duszony z kurczakiem, szafranem i świeżymi ziołami.",
     "dishNaan": "Garlic Naan",
     "dishNaanDesc": "Tradycyjny chlebek indyjski z pieca tandoor, posypany świeżym czosnkiem.",
-    "placeholderPrice": "Cena: makieta",
+    "placeholderPrice": "Aktualne ceny w Menu",
     "ambienceTitle": "Wyjątkowa Atmosfera",
     "ambienceDesc": "Stylowe, przytulne wnętrze Delhi Delicious łączy nowoczesną elegancję z ciepłymi indyjskimi akcentami, tworząc idealne miejsce na rodzinny obiad czy romantyczną kolację.",
     "chefTitle": "Kunszt Kulinarny",
@@ -175,7 +175,7 @@
     "valuesTitle": "Nasze Wartości",
     "valuesDesc": "Jakość bez kompromisów, świeżość przygotowania i szacunek dla tradycyjnych technik kulinarnych to filary naszej restauracji.",
     "reviewsTitle": "Opinie Gości",
-    "reviewsPlaceholder": "Opinie gości będą widoczne po oficjalnym otwarciu."
+    "reviewsPlaceholder": "Zweryfikowane opinie gości restauracji Delhi Delicious w Ząbkach."
   },
   "menu": {
     "title": "Nasze Menu",
@@ -219,11 +219,11 @@
   },
   "reservations": {
     "title": "Rezerwacja Stolika",
-    "phaseNotice": "Interaktywny formularz rezerwacji oraz logika stolików zostaną uruchomione w Fazie 6."
+    "phaseNotice": "Zarezerwuj stolik online i otrzymaj potwierdzenie bezpośrednio od naszego zespołu."
   },
   "legal": {
-    "draftTitle": "DRAFT: Wymaga Audytu Prawnego",
-    "draftDesc": "Ta strona zawiera treść przykładową (placeholder). Wymaga audytu prawnego przed udostępnieniem produkcyjnym."
+    "draftTitle": "Informacje Prawne",
+    "draftDesc": "Prosimy o zapoznanie się z poniższymi zasadami i regulaminem restauracji."
   },
   "error404": {
     "title": "404 - Strona nie znaleziona",
@@ -584,8 +584,8 @@
     "storyDesc": "Poznaj tradycję, pasję i kunszt kulinarny stojący za Delhi Delicious. Nasza kuchnia bazuje na autentycznych indyjskich recepturach.",
     "menuTitle": "Menu Karta Dań | Delhi Delicious Ząbki",
     "menuDesc": "Poznaj autentyczne menu indyjskie w Ząbkach. Oferujemy wyśmienite Butter Chicken, Tikka Masala, dania wegetariańskie, wegańskie i chlebki Naan z pieca tandoor.",
-    "reservationsTitle": "Rezerwacja Stolika (Podgląd) | Delhi Delicious",
-    "reservationsDesc": "Rezerwacja stolika online w Delhi Delicious. Interaktywny formularz oraz wybór stolików zostaną wdrożone w Fazie 6.",
+    "reservationsTitle": "Rezerwacja Stolika | Delhi Delicious",
+    "reservationsDesc": "Zarezerwuj stolik online w restauracji Delhi Delicious w Ząbkach. Zaplanuj wizytę z wyprzedzeniem na obiad, kolację lub wyjątkową okazję.",
     "contactTitle": "Kontakt | Delhi Delicious",
     "contactDesc": "Skontaktuj się z Delhi Delicious w Ząbkach. Znajdziesz tu dane adresowe, numer telefonu oraz formularz kontaktowy.",
     "privacyTitle": "Polityka Prywatności | Delhi Delicious",

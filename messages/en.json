@@ -37,7 +37,7 @@
     "pickupEta": "Pickup ETA",
     "minutes": "(Minutes)",
     "street": "Street Address *",
-    "exampleStreet": "e.g. Warszawska 10/2",
+    "exampleStreet": "e.g. Władysława Sikorskiego 10/2",
     "postal": "Postal Code *",
     "examplePostal": "XX-XXX (e.g. 05-091)",
     "city": "City *",
@@ -87,7 +87,7 @@
     "noData": "No data available",
     "details": "Details",
     "back": "Back",
-    "openingSoon": "Opening Soon in Ząbki"
+    "openingSoon": "Authentic Indian Cuisine in Ząbki"
   },
   "nav": {
     "home": "Home",
@@ -112,7 +112,7 @@
     "heroViewMenu": "View the menu →",
     "heroReserveTable": "Reserve a table",
     "heroOrderOnline": "Order online",
-    "infoOpening": "Opening soon!",
+    "infoOpening": "Open Daily!",
     "infoAddress": "Władysława Sikorskiego 33/48, Ząbki",
     "infoPhone": "739 683 485",
     "infoHours": "Everyday: 12:00 - 22:00",
@@ -148,7 +148,7 @@
     "dishBiryaniDesc": "Aromatic basmati rice simmered with chicken, saffron, and fresh herbs.",
     "dishNaan": "Garlic Naan",
     "dishNaanDesc": "Traditional Indian bread from the tandoor oven, sprinkled with fresh garlic.",
-    "placeholderPrice": "Price: mockup",
+    "placeholderPrice": "See current prices in Menu",
     "ambienceTitle": "Exquisite Ambience",
     "ambienceDesc": "The stylish, cozy interior of Delhi Delicious combines modern elegance with warm Indian accents, creating the perfect place for a family dinner or a romantic date.",
     "chefTitle": "Culinary Craft",
@@ -175,7 +175,7 @@
     "valuesTitle": "Kitchen Values",
     "valuesDesc": "Uncompromising quality, fresh preparation, and respect for traditional cooking techniques are the pillars of our kitchen.",
     "reviewsTitle": "Guest Reviews",
-    "reviewsPlaceholder": "Guest reviews will be visible after the official opening."
+    "reviewsPlaceholder": "Verified guest reviews from Delhi Delicious in Ząbki."
   },
   "menu": {
     "title": "Our Menu",
@@ -219,11 +219,11 @@
   },
   "reservations": {
     "title": "Table Reservations",
-    "phaseNotice": "Interactive reservations and table selector forms will launch in Phase 6."
+    "phaseNotice": "Reserve your table online and receive confirmation directly from our team."
   },
   "legal": {
-    "draftTitle": "DRAFT: Legal Review Required",
-    "draftDesc": "This page contains placeholder template text and requires professional legal review before production launch."
+    "draftTitle": "Legal Information",
+    "draftDesc": "Please review our restaurant policies and terms of service below."
   },
   "error404": {
     "title": "404 - Page Not Found",
@@ -584,8 +584,8 @@
     "storyDesc": "Learn about the tradition, passion, and culinary craft behind Delhi Delicious. Our kitchen is built on authentic Indian recipes.",
     "menuTitle": "Our Menu | Delhi Delicious Ząbki",
     "menuDesc": "Explore the authentic Indian menu at Delhi Delicious in Ząbki. We offer delicious Butter Chicken, Tikka Masala, vegetarian, vegan dishes and Naan bread from tandoor oven.",
-    "reservationsTitle": "Table Reservation Preview | Delhi Delicious",
-    "reservationsDesc": "Book your table online at Delhi Delicious. Interactive forms and table selector will launch in Phase 6.",
+    "reservationsTitle": "Table Reservations | Delhi Delicious",
+    "reservationsDesc": "Book your table online at Delhi Delicious in Ząbki. Reserve a table in advance for lunch, dinner, or special occasions.",
     "contactTitle": "Contact Us | Delhi Delicious",
     "contactDesc": "Get in touch with Delhi Delicious in Ząbki. Find address details, phone numbers, and our contact form.",
     "privacyTitle": "Privacy Policy | Delhi Delicious",

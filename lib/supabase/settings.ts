@@ -60,7 +60,7 @@ async function fetchPublicSystemSettings(): Promise<PublicSettings> {
     coordinates: { status: 'unverified', latitude: null, longitude: null },
     restaurant_name: restaurant.name,
     public_display_name: restaurant.name,
-    restaurant_email: 'preyapatel247@gmail.com',
+    restaurant_email: restaurant.email,
     google_maps_link: '',
     short_description: 'Authentic Indian restaurant in Ząbki',
     restaurant_city: restaurant.city,
