@@ -625,10 +625,12 @@ export async function uploadGalleryImagesAction(formData: FormData) {
       });
     }
 
-    revalidateAllPaths();
-
     const succeeded = results.filter(r => r.success).length;
     const failed = results.filter(r => !r.success).length;
+    if (succeeded) {
+      revalidatePath('/pl/gallery');
+      revalidatePath('/en/gallery');
+    }
 
     return {
       success: true,

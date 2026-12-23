@@ -58,16 +58,18 @@ export default async function AdminSettingsPage() {
 
   if (rawGallery.length > 0) {
     const adminClient = createAdminClient();
+    const { data: links, error } = await adminClient.storage
+      .from('gallery-images')
+      .createSignedUrls(rawGallery.map(asset => asset.file_path), 3600);
+    if (error) console.error('Gallery preview signing failed:', error);
+    const urls = new Map(links?.map(link => [link.path, link.signedUrl]));
     for (const asset of rawGallery) {
-      const { data: signData, error: signError } = await adminClient.storage
-        .from('gallery-images')
-        .createSignedUrl(asset.file_path, 3600); // 1 hour
-
-      if (signData?.signedUrl && !signError) {
+      const url = urls.get(asset.file_path);
+      if (url) {
         galleryImages.push({
           id: asset.id,
           file_path: asset.file_path,
-          url: signData.signedUrl,
+          url,
           alt_text_pl: asset.alt_text_pl,
           alt_text_en: asset.alt_text_en,
           created_at: asset.created_at

@@ -1,3 +1,5 @@
+export const galleryBatchSize = 30;
+
 // Leave space for the multipart headers and React's Server Action fields.
 const requestBudget = 900 * 1024;
 const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];

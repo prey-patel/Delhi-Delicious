@@ -1,6 +1,6 @@
 'use client';
 
-import { prepareGalleryPhoto } from './gallery-upload';
+import { galleryBatchSize, prepareGalleryPhoto } from './gallery-upload';
 import {menuName} from '@/lib/admin/menu-name';
 import { restaurant } from "@/config/restaurant";
 import {useLocale} from 'next-intl';
@@ -83,7 +83,9 @@ export default function SettingsClient({
 
   // Gallery Management States
   const [galleryState, setGalleryState] = useState(galleryImages);
-  const [galleryProgress, setGalleryProgress] = useState<string | null>(null);
+  const [galleryProgress, setGalleryProgress] = useState<{
+    completed: number; total: number; uploaded: number; name: string;
+  } | null>(null);
   const [galleryUploadError, setGalleryUploadError] = useState<string | null>(null);
 
   // Profile Form State
@@ -364,13 +366,17 @@ export default function SettingsClient({
     const files = Array.from(e.currentTarget.files ?? []);
     if (!files.length || galleryProgress) return;
     e.currentTarget.value = '';
+    if (files.length > galleryBatchSize) {
+      setGalleryUploadError(`You selected ${files.length} photos. Select up to ${galleryBatchSize} at a time, then add the rest in another batch.`);
+      return;
+    }
     setGalleryUploadError(null);
     const failures: string[] = [];
     let uploaded = 0;
 
     try {
       for (const [index, file] of files.entries()) {
-        setGalleryProgress(`Uploading photo ${index + 1} of ${files.length}`);
+        setGalleryProgress({ completed: index, total: files.length, uploaded, name: file.name });
         let photo: File;
         try {
           photo = await prepareGalleryPhoto(file);
@@ -1646,7 +1652,15 @@ export default function SettingsClient({
                 {galleryProgress ? (
                   <div className="flex flex-col items-center justify-center space-y-3 py-4">
                     <Loader2 className="w-10 h-10 text-primary animate-spin" />
-                    <span className="text-xs font-bold text-primary uppercase tracking-wider animate-pulse" role="status">{galleryProgress}</span>
+                    <span className="text-sm font-bold text-primary" role="status">
+                      Uploading photo {galleryProgress.completed + 1} of {galleryProgress.total}
+                    </span>
+                    <progress className="w-full max-w-sm accent-orange-600" aria-label="Photos processed"
+                      value={galleryProgress.completed} max={galleryProgress.total} />
+                    <span className="max-w-full break-all text-sm">{galleryProgress.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {galleryProgress.uploaded} uploaded · {galleryProgress.completed - galleryProgress.uploaded} failed. Keep this page open.
+                    </span>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -1654,7 +1668,7 @@ export default function SettingsClient({
                       <ImageIcon className="w-12 h-12 text-primary/40" />
                     </div>
                     <div className="text-xs space-y-1">
-                      <p className="font-semibold text-foreground">Select multiple photos to upload</p>
+                      <p className="font-semibold text-foreground">Select up to {galleryBatchSize} photos at a time</p>
                       <p className="text-muted-foreground/60">PNG, JPEG or WebP up to 5 MB each. Larger photos are optimized before upload.</p>
                     </div>
                     <div className="flex justify-center">
