@@ -637,7 +637,9 @@ export async function uploadGalleryImagesAction(formData: FormData) {
     };
   } catch (err: any) {
     console.error('uploadGalleryImagesAction error:', err);
-    return { success: false, error: err.message || 'Server error' };
+    return { success: false, error: err.message === 'Unauthorized'
+      ? 'Sign in as an active owner or manager and retry.'
+      : 'Upload failed on the server. Refresh the gallery before retrying.' };
   }
 }
 

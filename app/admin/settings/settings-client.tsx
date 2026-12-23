@@ -1,5 +1,6 @@
 'use client';
 
+import { prepareGalleryPhoto } from './gallery-upload';
 import {menuName} from '@/lib/admin/menu-name';
 import { restaurant } from "@/config/restaurant";
 import {useLocale} from 'next-intl';
@@ -82,7 +83,7 @@ export default function SettingsClient({
 
   // Gallery Management States
   const [galleryState, setGalleryState] = useState(galleryImages);
-  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [galleryProgress, setGalleryProgress] = useState<string | null>(null);
   const [galleryUploadError, setGalleryUploadError] = useState<string | null>(null);
 
   // Profile Form State
@@ -360,40 +361,51 @@ export default function SettingsClient({
   };
 
   const handleUploadGalleryImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    setUploadingGallery(true);
+    const files = Array.from(e.currentTarget.files ?? []);
+    if (!files.length || galleryProgress) return;
+    e.currentTarget.value = '';
     setGalleryUploadError(null);
-
-    const formData = new FormData();
-    for (let i = 0; i < files.length; i++) {
-      formData.append('files', files[i]);
-    }
+    const failures: string[] = [];
+    let uploaded = 0;
 
     try {
-      const res = await uploadGalleryImagesAction(formData);
-      if (res.success && res.results) {
-        showFeedback('success', res.message || 'Images uploaded successfully.');
-        const newlyUploaded = (res.results.filter((r: any) => r.success) as any[]).map(r => ({
-          id: r.id as string,
-          file_path: r.file_path as string,
-          url: r.url as string,
-          alt_text_pl: r.alt_text_pl || null,
-          alt_text_en: r.alt_text_en || null,
-          created_at: r.created_at as string
-        }));
-        setGalleryState((prev) => [...newlyUploaded, ...prev]);
-      } else {
-        setGalleryUploadError(res.error || 'Failed to upload images.');
-        showFeedback('error', res.error || 'Failed to upload images.');
+      for (const [index, file] of files.entries()) {
+        setGalleryProgress(`Uploading photo ${index + 1} of ${files.length}`);
+        let photo: File;
+        try {
+          photo = await prepareGalleryPhoto(file);
+        } catch (err) {
+          const reason = err instanceof Error && err.name === 'Error'
+            ? err.message : 'Cannot read this photo. Try exporting it as a JPEG.';
+          failures.push(`${file.name} - ${reason}`);
+          continue;
+        }
+
+        const formData = new FormData();
+        formData.append('files', photo);
+        try {
+          const res = await uploadGalleryImagesAction(formData);
+          const result = res.results?.[0];
+          if (result?.success && result.id && result.file_path && result.created_at) {
+            const item = {
+              id: result.id, file_path: result.file_path, url: result.url || '',
+              alt_text_pl: result.alt_text_pl || null, alt_text_en: result.alt_text_en || null,
+              created_at: result.created_at
+            };
+            setGalleryState(prev => [item, ...prev]);
+            uploaded++;
+          } else {
+            failures.push(`${file.name} - ${result?.error || res.error || 'Upload failed.'}`);
+          }
+        } catch {
+          failures.push(`${file.name} - Server or network error. Refresh the gallery before retrying.`);
+        }
       }
-    } catch (err: any) {
-      setGalleryUploadError(err.message || 'An error occurred during upload.');
-      showFeedback('error', err.message || 'An error occurred during upload.');
+      const summary = `Uploaded ${uploaded} of ${files.length} photos.`;
+      if (failures.length) setGalleryUploadError([summary, ...failures].join('\n'));
+      showFeedback(failures.length ? 'error' : 'success', summary);
     } finally {
-      setUploadingGallery(false);
-      e.target.value = '';
+      setGalleryProgress(null);
     }
   };
 
@@ -1631,10 +1643,10 @@ export default function SettingsClient({
 
               {/* Uploader Section */}
               <div className="border border-dashed border-border rounded-lg p-8 text-center bg-muted/20 hover:border-primary transition-colors duration-300 relative">
-                {uploadingGallery ? (
+                {galleryProgress ? (
                   <div className="flex flex-col items-center justify-center space-y-3 py-4">
                     <Loader2 className="w-10 h-10 text-primary animate-spin" />
-                    <span className="text-xs font-bold text-primary uppercase tracking-wider animate-pulse">Uploading photos...</span>
+                    <span className="text-xs font-bold text-primary uppercase tracking-wider animate-pulse" role="status">{galleryProgress}</span>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -1643,14 +1655,14 @@ export default function SettingsClient({
                     </div>
                     <div className="text-xs space-y-1">
                       <p className="font-semibold text-foreground">Select multiple photos to upload</p>
-                      <p className="text-muted-foreground/60">Max 5MB per file (PNG, JPEG, WEBP)</p>
+                      <p className="text-muted-foreground/60">PNG, JPEG or WebP up to 5 MB each. Larger photos are optimized before upload.</p>
                     </div>
                     <div className="flex justify-center">
                       <label className="cursor-pointer bg-primary/10 hover:bg-primary/20 border border-primary/30 px-5 py-2.5 rounded-lg text-xs font-bold text-primary transition-colors tracking-wide uppercase">
                         Choose Files
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/png,image/jpeg,image/webp"
                           multiple
                           onChange={handleUploadGalleryImages}
                           className="hidden"
@@ -1662,7 +1674,7 @@ export default function SettingsClient({
               </div>
 
               {galleryUploadError && (
-                <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 p-3 rounded-lg text-center">
+                <p role="alert" className="whitespace-pre-line break-words text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 p-3 rounded-lg text-center">
                   {galleryUploadError}
                 </p>
               )}

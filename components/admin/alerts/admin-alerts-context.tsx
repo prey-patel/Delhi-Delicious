@@ -53,7 +53,7 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
           .from('system_settings')
           .select('value')
           .eq('key', 'admin_notification_sound')
-          .single();
+          .maybeSingle();
         if (!error && data && data.value) {
           setSoundSetting(data.value);
           localStorage.setItem('admin_notification_sound', data.value);
