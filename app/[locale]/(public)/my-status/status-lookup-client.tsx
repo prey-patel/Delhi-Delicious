@@ -1,5 +1,6 @@
 'use client';
 
+import styles from '@/components/public/guest.module.css';
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, ShoppingBag, Calendar, AlertCircle, ArrowRight } from 'lucide-react';
@@ -67,44 +68,7 @@ export default function StatusLookupClient({ locale }: Props) {
   return (
     <div className="w-full max-w-lg mx-auto space-y-8 animate-fade-in">
 
-      {/* What you can track */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex items-center gap-3 p-3 bg-[#0a0f26]/80 border border-primary/10 rounded-xl">
-          <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center flex-shrink-0">
-            <ShoppingBag className="w-4 h-4 text-amber-400" />
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider font-bold text-amber-400/80">
-              {locale === 'pl' ? 'Zamówienia' : 'Orders'}
-            </p>
-            <p className="text-[10px] text-muted-foreground/60 font-light leading-tight mt-0.5">
-              {locale === 'pl' ? 'Na wynos & dostawa' : 'Takeaway & delivery'}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 p-3 bg-[#0a0f26]/80 border border-primary/10 rounded-xl">
-          <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center flex-shrink-0">
-            <Calendar className="w-4 h-4 text-amber-400" />
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider font-bold text-amber-400/80">
-              {locale === 'pl' ? 'Rezerwacje' : 'Reservations'}
-            </p>
-            <p className="text-[10px] text-muted-foreground/60 font-light leading-tight mt-0.5">
-              {locale === 'pl' ? 'Rezerwacje stolika' : 'Table bookings'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Search Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="relative overflow-hidden bg-gradient-to-b from-[#0e1329] via-[#070b1e] to-[#040614] border border-primary/20 rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl"
-      >
-        {/* Gold top accent bar */}
-        <div key="gold-bar" className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-amber-500/60 to-transparent" />
-
+      <form onSubmit={handleSubmit} className="space-y-5">
         <div key="label-container" className="space-y-1.5">
           <label htmlFor="reference-code" className="text-[10px] uppercase tracking-widest text-amber-500/80 font-bold block">
             {locale === 'pl' ? 'Twój Kod Referencyjny' : 'Your Reference Code'}
@@ -140,7 +104,7 @@ export default function StatusLookupClient({ locale }: Props) {
               <label htmlFor="verification-info" className="text-[10px] uppercase tracking-widest text-amber-400 font-bold block">
                 {locale === 'pl' ? 'Dodatkowa Weryfikacja' : 'Secondary Verification'}
               </label>
-              <p className="text-[9px] text-muted-foreground/60 leading-normal">
+              <p className="text-sm text-muted-foreground/60 leading-normal">
                 {locale === 'pl'
                   ? 'Dla bezpieczeństwa wpisz adres e-mail lub numer telefonu podany w zamówieniu/rezerwacji.'
                   : 'For security, enter the email address or phone number from the order/reservation.'}
@@ -193,8 +157,11 @@ export default function StatusLookupClient({ locale }: Props) {
         </button>
       </form>
 
-      {/* Help hint */}
-      <p className="text-[10px] text-muted-foreground/40 text-center font-light leading-relaxed px-4">
+      <div className={styles.services}>
+        <div><ShoppingBag/><span>{locale === 'pl' ? 'Zamówienia' : 'Orders'}<small>{locale === 'pl' ? 'Na wynos i z dostawą' : 'Takeaway & delivery'}</small></span></div>
+        <div><Calendar/><span>{locale === 'pl' ? 'Rezerwacje' : 'Reservations'}<small>{locale === 'pl' ? 'Rezerwacje stolika' : 'Table bookings'}</small></span></div>
+      </div>
+      <p className="text-sm text-muted-foreground leading-relaxed">
         {locale === 'pl'
           ? 'Kod referencyjny jest unikalnym identyfikatorem wysłanym na Twój email po złożeniu zamówienia lub rezerwacji.'
           : 'The reference code is a unique identifier sent to your email after placing an order or reservation.'}

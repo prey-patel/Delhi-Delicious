@@ -1,9 +1,9 @@
-import React from 'react';
-import Image from 'next/image';
+import GuestScene from '@/components/public/guest-scene';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
-import MandalaWatermark from '@/components/ui/mandala-watermark';
 import StatusLookupClient from './status-lookup-client';
+
+import styles from '@/components/public/guest.module.css';
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -26,45 +26,27 @@ export default async function MyStatusPage({ params }: Props) {
 
   return (
     <PageTransition>
-      <section className="relative overflow-hidden bg-[#070B1E] py-20 text-center border-b border-primary/15 min-h-[85vh] flex flex-col justify-center animate-fade-in">
-        {/* Decorative Watermarks */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[350px] h-[350px] bg-primary/5 rounded-full blur-[90px] pointer-events-none" />
-        <MandalaWatermark className="w-[300px] h-[300px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.02]" />
-
-        <div className="container mx-auto px-4 relative z-10 space-y-8 max-w-2xl">
-          {/* Header */}
-          <div className="space-y-3 flex flex-col items-center">
-            <Image
-              src="/images/logo.png"
-              alt="Delhi Delicious Logo"
-              width={140}
-              height={64}
-              className="h-16 w-auto object-contain mb-2"
-              priority
-            />
-            <div className="flex justify-center items-center space-x-2 text-primary">
-              <div className="h-[1px] w-6 bg-primary/30" />
-              <span className="text-[10px] tracking-[0.25em] font-extrabold uppercase">
-                {locale === 'pl' ? 'Śledzenie Zamówienia' : 'Track Order'}
-              </span>
-              <div className="h-[1px] w-6 bg-primary/30" />
-            </div>
-            
-            <h1 className="text-3xl sm:text-5xl font-serif font-black tracking-wide text-foreground uppercase">
-              {t('status')}
-            </h1>
-            
-            <p className="text-xs sm:text-sm text-muted-foreground/80 font-light leading-relaxed max-w-md mx-auto">
-              {locale === 'pl'
-                ? 'Wprowadź swój kod referencyjny, aby natychmiast sprawdzić i śledzić w czasie rzeczywistym status swojego zamówienia lub rezerwacji stolika.'
-                : 'Enter your reference code below to check and track the real-time status of your order or table reservation.'}
-            </p>
+      <GuestScene image="mixed-sizzler.avif">
+        <section className={styles.lookup}>
+          <div>
+            <p className={styles.eyebrow}>Delhi Delicious · Ząbki</p>
+            <h1>{t('status')}</h1>
+            <p className={styles.lead}>{locale === 'pl'
+              ? 'Wprowadź swój kod referencyjny, aby na bieżąco śledzić status zamówienia lub rezerwacji stolika.'
+              : 'Enter your reference code below to check and track the real-time status of your order or table reservation.'}</p>
+            <svg className={styles.route} aria-hidden="true" viewBox="0 0 360 105" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="45" cy="58" r="42" fill="#235955" stroke="none"/>
+              <path d="M12 69h72l-6 7H18zM18 65a30 30 0 0 1 60 0M26 56q2-9 13-13M48 35v-5M44 30h8M38 23c-7-7 6-9 0-17M57 25c-7-7 6-9 0-17"/>
+              <path d="M89 71c83 25 134-62 73-43-57 18 42 100 130 44" strokeDasharray="4 6"/>
+              <path d="M311 76s-22-25-22-39a22 22 0 1 1 44 0c0 14-22 39-22 39Z" fill="#95e4cf"/>
+              <circle cx="311" cy="37" r="8" fill="#103632"/>
+            </svg>
           </div>
-
-          {/* Interactive Search Lookup Component */}
-          <StatusLookupClient locale={locale as 'pl' | 'en'} />
-        </div>
-      </section>
+          <div className={styles.panel}>
+            <StatusLookupClient locale={locale as 'pl' | 'en'}/>
+          </div>
+        </section>
+      </GuestScene>
     </PageTransition>
   );
 }

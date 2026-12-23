@@ -7,7 +7,6 @@ import { ROUTES } from '@/lib/routes/path';
 import { submitContactInquiry } from './actions';
 import PremiumButton from '@/components/ui/premium-button';
 import LuxuryAlert from '@/components/ui/luxury-alert';
-import GoldFrame from '@/components/ui/gold-frame';
 
 type ContactFormProps = {
   locale: string;
@@ -68,7 +67,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
 
   if (success) {
     return (
-      <GoldFrame className="w-full">
+      <>
         <div className="text-center p-8 sm:p-12 space-y-6 bg-[#040815]/80 backdrop-blur-md rounded-xl">
           <div className="w-16 h-16 rounded-full border border-primary/30 flex items-center justify-center text-primary bg-primary/5 mx-auto animate-pulse">
             <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -89,13 +88,13 @@ export default function ContactForm({ locale }: ContactFormProps) {
             </PremiumButton>
           </div>
         </div>
-      </GoldFrame>
+      </>
     );
   }
 
   return (
-    <GoldFrame className="w-full">
-      <div className="p-6 md:p-8 space-y-6 bg-[#040815]/90 backdrop-blur-md rounded-xl">
+    <>
+      <div className="space-y-6">
         <h3 className="font-serif font-medium text-center text-primary text-xl uppercase tracking-widest border-b border-primary/10 pb-4">
           {locale === 'pl' ? 'Napisz do nas' : 'Send a Message'}
         </h3>
@@ -272,6 +271,6 @@ export default function ContactForm({ locale }: ContactFormProps) {
           </div>
         </form>
       </div>
-    </GoldFrame>
+    </>
   );
 }

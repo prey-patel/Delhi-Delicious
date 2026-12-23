@@ -1,0 +1,226 @@
+.page {
+  --night: #062628;
+  --jade: #9de8d1;
+  --ink: #103b38;
+  --primary: 169 68% 24%;
+  --foreground: 177 55% 14%;
+  --muted-foreground: 171 14% 33%;
+  --border: 167 18% 82%;
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  background: var(--night);
+  color: #fffaf0;
+  font-family: var(--font-outfit), sans-serif;
+  overflow-wrap: anywhere;
+}
+.backdrop {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: min(100%, 840px);
+  pointer-events: none;
+}
+.backdrop img {object-fit: cover; object-position: 50% 46%; filter: saturate(.8)}
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg,var(--night),transparent 64%),
+    linear-gradient(95deg,#031d20f7 0%,#042426d9 32%,#04242657 70%,#032326bf);
+}
+.content {width: min(89%,1180px); margin: auto; padding: clamp(44px,6vw,92px) 0}
+.split,.lookup,.hours,.record {
+  display: grid;
+  grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+  gap: clamp(38px,7vw,100px);
+  align-items: start;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--jade);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .22em;
+  margin-bottom: 20px;
+}
+.eyebrow::before {content: ""; width: 40px; height: 1px; background: currentColor}
+.page h1,.page h2,.panel h3,.panel label[for="reference-code"] {
+  font: 500 clamp(46px,5vw,76px)/1.09 var(--font-playfair), Georgia, serif;
+  letter-spacing: -.042em;
+  text-wrap: balance;
+  color: inherit;
+  text-transform: none;
+}
+.page h1 {font-style: italic}
+.page h2,.panel h3,.panel label[for="reference-code"] {font-size: clamp(27px,2.4vw,36px); line-height: 1.2}
+.lead {margin-top: 20px; font-size: clamp(16px,1.25vw,19px); line-height: 1.65; color: #e0eeea; max-width: 46ch}
+.page :is(a,button):focus-visible {outline: 3px solid #3eb797; outline-offset: 4px}
+
+/* Pearl paper forms */
+.panel,.record,.notice,.hours>div:last-child {
+  background: #f7faf6;
+  color: var(--ink);
+  border-radius: 24px;
+  box-shadow: 0 20px 70px #001c2038;
+}
+.panel {padding: clamp(26px,3vw,46px); min-width: 0}
+.panel>form {border: none; background: none; padding: 0; max-width: none}
+.panel h3 {text-align: left}
+.panel form label {
+  color: #204541;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: .01em;
+  text-transform: none;
+}
+.panel form :is(input:not([type=checkbox]),textarea,select) {
+  border-radius: 10px;
+  color: var(--ink);
+  border: 1px solid #bccfc8;
+  min-height: 48px;
+  min-width: 0;
+  max-width: 100%;
+  color-scheme: light;
+}
+.panel form :is(input,textarea)::placeholder {color: #637972}
+.panel form :is(input,textarea,select):focus {
+  outline: 2px solid #137868;
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.panel form :is(input,textarea)[class*="border-red"] {border-color: #b63837}
+.panel input[type=checkbox] {accent-color: #126858; flex-shrink: 0}
+.panel form :is(p,label:has(input),label[for=consent]),.panel form span[class*="text-red"] {font-size: 13px; line-height: 1.55}
+.panel form p {color: #435d56; font-weight: 400}
+.page .panel button,.actions a,.notice a {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: #07574e;
+  color: white;
+  min-height: 50px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  font: 550 16px/1.35 var(--font-outfit);
+  text-transform: none;
+  letter-spacing: .005em;
+  box-shadow: none;
+  white-space: normal;
+  text-align: center;
+  transition: background .2s, color .2s;
+}
+.page .panel button:enabled:hover,.actions a:hover,.notice a:hover {background: #093c38; color: white}
+.panel form button span:empty {border-color: #ffffff60; border-top-color: white}
+.panel form:has(input[id=name]) {display: grid; grid-template-columns: 1fr 1fr; gap: 16px}
+.panel form:has(input[id=name])>div {margin: 0; grid-column: 1/-1; min-width: 0}
+.panel form:has(input[id=name])>div:has(input:is([type=email],[type=tel])) {grid-column: auto}
+.secure {display: flex; justify-content: center; align-items: center; gap: 8px; color: #49675f; font-size: 12px; margin-top: 18px}
+
+/* Contact */
+.directory {margin: 32px 0}
+.directory a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+  border-top: 1px solid #ccece738;
+  padding: 18px 0;
+  font-size: clamp(17px,1.4vw,21px);
+  line-height: 1.35;
+}
+.directory small,.services small {display: block; font-size: 13px; margin-bottom: 5px}
+.directory small,.directory svg,.directory a:hover,.policy svg,.policy a:hover {color: var(--jade)}
+.directory svg:last-child {width: 18px}
+.map {color: var(--ink); isolation: isolate}
+.map>div {background: #eaf3ef; border: 0; border-radius: 18px; padding: 10px}
+.map>div>div:empty:not([role]) {display: none}
+.map>div>div:last-child {background: none; border: 0; padding: 3px; font-size: 12px; gap: 10px; flex-wrap: wrap}
+.map h4 {text-transform: none; letter-spacing: 0; font-size: 21px}
+.map a button {border-radius: 9px; font-size: 12px}
+.page .map a button[class*="bg-gold"] {background: #07574e; color: white}
+.hours {border-top: 1px solid #ccece738; padding-top: 54px; margin-top: 64px}
+.hours>div:last-child {border: none}
+.hours table :is(th,td) {padding: 13px 15px; color: var(--ink); font-size: 14px; letter-spacing: 0; text-transform: none; font-family: inherit}
+.hours table td:first-child {flex-wrap: wrap}
+
+/* Reservations */
+.policy {margin-top: 42px; border-top: 1px solid #ccece738; padding-top: 28px}
+.policy ol {counter-reset: rule; margin: 20px 0 28px}
+.policy li {display: flex; gap: 18px; margin: 16px 0; color: #e0eeea; line-height: 1.55}
+.policy li::before {counter-increment: rule; content: counter(rule,decimal-leading-zero); font-size: 13px; padding-top: 3px; color: var(--jade)}
+.policy :is(a,p) {display: flex; gap: 12px; align-items: center; margin: 10px 0; font-size: 15px}
+.policy svg {flex-shrink: 0}
+
+/* Reference lookup */
+.lookup {align-items: center; min-height: 54svh; grid-template-columns: 1fr minmax(0,1.05fr)}
+.route {width: min(80%,360px); color: var(--jade); margin-top: 36px}
+.lookup .panel label[for="reference-code"] {margin-bottom: 12px; color: var(--ink)}
+.lookup form input {padding-right: 42px}
+.services {display: flex; flex-wrap: wrap; gap: 18px; border-top: 1px solid #c7d9d4; padding-top: 22px}
+.services>div {flex: 1 0 150px; display: flex; align-items: center; gap: 12px; font-weight: 600}
+.services small {color: #45635c; font-weight: 400; margin: 3px 0 0}
+.services + p {margin-top: 15px}
+
+/* Booking pass */
+.pass {display: flex; align-items: end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 42px}
+.pass strong {display: block; color: var(--jade); font: 500 24px monospace; margin-top: 4px}
+.record {grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 0; align-items: stretch; overflow: hidden}
+.ticket,.history {padding: clamp(25px,3.3vw,50px)}
+.ticket>div+div {margin-top: 22px}
+.ticket .explanation {font: 500 23px/1.4 var(--font-playfair); color: #10584a}
+.ticket .explanation:is([data-status=rejected],[data-status=cancelled]) {color: #962e2c}
+.ticket span[class*="inline-flex"] {color: #183f3b; font-size: 12px}
+.when {display: flex; flex-wrap: wrap; gap: 22px; justify-content: space-between; border-block: 1px dashed #aec6be; padding: 24px 0}
+.when svg {flex-shrink: 0}
+.history {background: #e5f1ec; border-left: 1px dashed #adc7bc}
+.timeline {margin: 28px 6px; border-left: 1px solid #99bdb1; padding-left: 23px}
+.timeline>div+div {margin-top: 22px}
+.timeline p {font-weight: 400}
+.actions {display: flex; gap: 12px; flex-wrap: wrap}
+.actions a {flex: 1 0 150px; font-size: 14px}
+.actions a:last-child {background: transparent; color: var(--ink); border: 1px solid #95aea5}
+.actions a:last-child:hover {background: white}
+.notice {max-width: 580px; margin: 6vh auto; text-align: center; padding: clamp(24px,4vw,60px)}
+.notice h1 {font-size: clamp(32px,4vw,48px); margin: 20px auto}
+
+@media (max-width: 960px) {
+  .content {width: 92%}
+  .split,.lookup,.hours {gap: 30px}
+  .page h1 {font-size: 44px}
+  .hours table :is(th,td) {padding: 12px 9px}
+}
+@media (max-width: 840px) {
+  .content {max-width: 630px; padding: 36px 0 50px}
+  .split,.lookup,.record,.hours {grid-template-columns: minmax(0,1fr)}
+  .booking {display: contents}
+  .booking .eyebrow,.booking .lead,.policy {margin: 0}
+  .split:has(.booking) {gap: 16px}
+  .policy {order: 2; margin-top: 16px}
+  .booking + .panel {margin-top: 10px}
+  .route {display: none}
+  .hours {margin-top: 38px; padding-top: 34px}
+  .history {border: 0; border-top: 1px dashed #adc7bc}
+  .pass {margin-bottom: 26px}
+  .backdrop {height: 530px}
+  .backdrop::after {background: linear-gradient(0deg,var(--night),#0320234f),linear-gradient(90deg,#031d20e0,transparent)}
+}
+@media (max-width: 540px) {
+  .page h1 {font-size: clamp(35px,10.5vw,49px)}
+  .eyebrow {font-size: 10px; margin-bottom: 12px}
+  .panel,.ticket,.history {padding: 24px 18px}
+  .panel form:has(input[id=name]) {grid-template-columns: minmax(0,1fr)}
+  .panel form>div:has(input[type=date]) {grid-template-columns: minmax(0,1.45fr) minmax(0,1fr)}
+  .panel form>div>div:has(input[type=date]) {grid-column: auto; min-width: 0}
+  .panel input[type=date],.panel select {padding-inline: 5px}
+  .hours table :is(th,td) {font-size: 12px; padding: 11px 6px}
+  .hours table th svg {display: none}
+  .directory {margin: 22px 0}
+  .directory a {gap: 12px; padding: 14px 0}
+  .services {gap: 12px}
+  .services>div {flex-basis: 110px; gap: 6px; font-size: 14px}
+  .services svg {width: 17px}
+}
