@@ -1,39 +1,41 @@
-import {getStoreMenu} from '@/lib/store-menu';
+import { publicUrl } from '@/lib/seo/site-url';
+import { pageMetadata } from '@/lib/seo/metadata';
+import { categoryPath, menuSection } from '@/lib/seo/menu';
+import { getStoreMenu } from '@/lib/store-menu';
+import { Link } from '@/i18n/routing';
 import PublicOrderPage from '../order/page';
-import { getTranslations } from 'next-intl/server';
+
 export const dynamic = 'force-dynamic';
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'seo' });
-  return {
-    title: t('menuTitle'),
-    description: t('menuDesc'),
-    alternates: {
-      canonical: `${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/${locale}/menu`,
-    },
-    openGraph: {
-      title: t('menuTitle'),
-      description: t('menuDesc'),
-      locale: locale === 'pl' ? 'pl_PL' : 'en_US',
-      type: 'website',
-      url: `${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/${locale}/menu`,
-    },
-  };
+type Props = { params: Promise<{ locale: string }> };
+
+export async function generateMetadata({ params }: Props) {
+  return pageMetadata((await params).locale, 'menu');
 }
 
-export default async function MenuPage(props: {params:Promise<{locale:string}>}){
-  const {locale}=await props.params;
-  const {items,categories,preview}=await getStoreMenu();
-  const data={
-    '@context':'https://schema.org','@type':'Menu',name:'Delhi Delicious',
-    hasMenuSection:categories.map(c=>({
-      '@type':'MenuSection',name:locale==='pl'?c.name_pl:c.name_en,
-      hasMenuItem:items.filter(i=>i.category_id===c.id).map(i=>({
-        '@type':'MenuItem',name:locale==='pl'?i.name_pl:i.name_en,
-        offers:{'@type':'Offer',price:i.price,priceCurrency:'PLN'}
-      }))
-    }))
-  }
-  return <>{!preview && <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(data).replace(/</g,'\\u003c')}}/>}
-    <PublicOrderPage params={props.params}/></>
+export default async function MenuPage({ params }: Props) {
+  const { locale } = await params;
+  const { items, categories, preview } = await getStoreMenu();
+  const sections = categories.map(category => ({
+    category, dishes: items.filter(item => item.category_id === category.id)
+  })).filter(group => group.dishes.length > 0);
+  const url = publicUrl(locale, '/menu');
+  const data = {
+    '@context': 'https://schema.org', '@type': 'Menu', name: 'Delhi Delicious',
+    '@id': url + '#menu', url, inLanguage: locale,
+    hasMenuSection: sections.map(({ category, dishes }) => menuSection(locale, category, dishes))
+  };
+  return <>
+    {!preview && sections.length > 0 && <script type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }}/>}
+    <PublicOrderPage params={params}/>
+    {sections.length > 0 && <nav className="dd-wrap pb-12" aria-label={locale === 'pl' ? 'Kategorie menu' : 'Menu categories'}>
+      <h2 className="mb-4 font-serif text-2xl">{locale === 'pl' ? 'Menu według kategorii' : 'Browse the menu by category'}</h2>
+      <div className="flex flex-wrap gap-x-6 gap-y-3">
+        {sections.map(({ category }) => <Link key={category.id} prefetch={false}
+          className="text-primary underline-offset-4 hover:underline" href={categoryPath(category.slug)}>
+          {locale === 'pl' ? category.name_pl : category.name_en}
+        </Link>)}
+      </div>
+    </nav>}
+  </>;
 }

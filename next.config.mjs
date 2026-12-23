@@ -16,6 +16,15 @@ const cspHeader = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async redirects() {
+    // Keep links from the previous Polish website working after the domain moves.
+    return [
+      { source: '/menu', destination: '/pl/menu', permanent: true },
+      { source: '/nasza-historia', destination: '/pl/our-story', permanent: true },
+      { source: '/kontakt', destination: '/pl/contact', permanent: true },
+      { source: '/opinie', destination: '/pl/contact#opinie', permanent: true },
+    ];
+  },
   devIndicators: false,
   distDir: process.env.DD_BUILD_CHECK === '1' ? '.next-check' : '.next',
   async headers() {

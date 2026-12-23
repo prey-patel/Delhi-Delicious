@@ -1,4 +1,5 @@
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { pageMetadata } from '@/lib/seo/metadata';
+import { setRequestLocale } from 'next-intl/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import GalleryClient from '@/components/public/gallery/gallery-client';
@@ -8,18 +9,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'seo' });
-  return {
-    title: t('galleryTitle'),
-    description: t('galleryDesc'),
-    openGraph: {
-      title: t('galleryTitle'),
-      description: t('galleryDesc'),
-      locale: locale === 'pl' ? 'pl_PL' : 'en_US',
-      type: 'website',
-    },
-  };
+  return pageMetadata((await params).locale, 'gallery');
 }
 
 export default async function GalleryPage({ params }: Props) {

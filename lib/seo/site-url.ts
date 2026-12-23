@@ -1,19 +1,12 @@
-/**
- * Resolves the canonical public site origin without a trailing slash.
- */
-export function getSiteUrl(): string {
-  const candidate =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    process.env.APP_BASE_URL?.trim() ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
-      : '') ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : '') ||
-    'https://delhidelicious.pl';
+// Search and social links always point to the public domain, including on previews.
+export function getSiteUrl() {
+  return 'https://delhidelicious.pl';
+}
 
-  const withProtocol = /^https?:\/\//i.test(candidate)
-    ? candidate
-    : `https://${candidate}`;
+export function publicUrl(locale: string, path = '/') {
+  return getSiteUrl() + '/' + locale + (path === '/' ? '' : path);
+}
 
-  return withProtocol.replace(/\/+$/, '');
+export function alternateUrls(path: string) {
+  return { pl: publicUrl('pl', path), en: publicUrl('en', path), 'x-default': publicUrl('pl', path) };
 }

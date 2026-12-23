@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { ReactNode } from 'react';
 import './typography.css';
 import PwaRegister from '@/components/pwa-register';
@@ -28,9 +29,10 @@ type Props = {
   children: ReactNode;
 };
 
-export default function RootLayout({ children }: Props) {
+export default async function RootLayout({ children }: Props) {
+  const locale = (await headers()).get('x-next-intl-locale') === 'en' ? 'en' : 'pl';
   return (
-    <html lang="pl" className="dark" suppressHydrationWarning>
+    <html lang={locale} className="dark" suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-background text-foreground flex flex-col font-sans" suppressHydrationWarning>
         <DomSafetyPatch />
         <a

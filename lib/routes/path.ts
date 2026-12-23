@@ -6,6 +6,7 @@ export const ROUTES = {
   // Public Client Paths (Locale-prefixed via routing middleware)
   home: '/',
   menu: '/menu',
+  delivery: '/delivery',
   reservations: '/reservations',
   story: '/our-story',
   contact: '/contact',

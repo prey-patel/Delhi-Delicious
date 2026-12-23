@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { getAlertSoundSignedUrlAction } from '@/app/admin/settings/actions';
+import {
+  isSynthAlertSound,
+  playSynthesizedAlert,
+  resolveAlertSoundUrl,
+} from '@/lib/admin/alert-sound';
 
-// Background Web Worker code to bypass browser background tab throttling
 const createWorkerBlobUrl = () => {
   const code = `
     let timer = null;
@@ -32,65 +36,251 @@ const createWorkerBlobUrl = () => {
 };
 
 /**
- * Custom hook to manage Admin Pending Order audio alerts.
- * Features:
- * - Continuous dual-tone chime loop when pending orders exist.
- * - Browser AudioContext autoplay unlock helper.
- * - Cross-tab coordination via BroadcastChannel (only one tab plays sound).
- * - Background keep-alive using inline Web Worker.
- * - Dynamic 3-stage escalating alarm based on order age.
- * - Blinking tab title when new orders are pending and tab is hidden.
+ * Manages continuous escalating audio alerts and blinking tab titles when pending orders exist.
+ * Coordinates playback across tabs via BroadcastChannel and keeps the active sound buffer synced
+ * with the current soundSetting without stale worker closures or race conditions.
  */
-export function useAdminOrderAlerts(pendingCount: number, soundSetting: string = 'alarm-drum-bass') {
+export function useAdminOrderAlerts(
+  pendingCount: number,
+  soundSetting: string = 'alarm-drum-bass',
+  soundSettingReady: boolean = true
+) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isLeader, setIsLeader] = useState(true);
   const [isVisible, setIsVisible] = useState(true);
   const [audioState, setAudioState] = useState<AudioContextState>('suspended');
   const [hasUnlockedInSession, setHasUnlockedInSession] = useState(false);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const unlocked = sessionStorage.getItem('admin_audio_unlocked_session') === 'true';
-        if (unlocked) {
-          setHasUnlockedInSession(true);
-        }
-      } catch (e) {}
-    }
-  }, []);
-
   const audioContextRef = useRef<AudioContext | null>(null);
   const decodedBufferRef = useRef<AudioBuffer | null>(null);
-  const isLoadingSoundRef = useRef<boolean>(false);
+  const loadedSoundKeyRef = useRef<string | null>(null);
+  const loadingPromiseRef = useRef<Promise<AudioBuffer | null> | null>(null);
+  const loadingKeyRef = useRef<string | null>(null);
+  const loadRequestIdRef = useRef(0);
+  const activeBufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
+
   const isPlayingRef = useRef(false);
   const workerRef = useRef<Worker | null>(null);
-  
+
   const tabIdRef = useRef(Math.random());
   const lastLeaderPingRef = useRef<number>(Date.now());
   const pendingStartTimeRef = useRef<number | null>(null);
-  const currentStageRef = useRef<number>(1);
+  const currentStageRef = useRef<1 | 2 | 3>(1);
+
+  const soundSettingRef = useRef(soundSetting);
+  soundSettingRef.current = soundSetting;
+  const soundSettingReadyRef = useRef(soundSettingReady);
+  soundSettingReadyRef.current = soundSettingReady;
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const pendingCountRef = useRef(pendingCount);
+  pendingCountRef.current = pendingCount;
+  const isLeaderRef = useRef(isLeader);
+  isLeaderRef.current = isLeader;
 
   const originalTitleRef = useRef<string>('');
-  const blinkIntervalRef = useRef<any>(null);
+  const blinkIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // 1. Load sound preference (defaults to true if not set)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const stored = localStorage.getItem('admin_sound_enabled');
-    if (stored === 'false') {
-      setSoundEnabled(false);
-    } else {
-      setSoundEnabled(true);
-      localStorage.setItem('admin_sound_enabled', 'true');
+    try {
+      if (sessionStorage.getItem('admin_audio_unlocked_session') === 'true') {
+        setHasUnlockedInSession(true);
+      }
+      const stored = localStorage.getItem('admin_sound_enabled');
+      if (stored === 'false') {
+        setSoundEnabled(false);
+      } else {
+        setSoundEnabled(true);
+        localStorage.setItem('admin_sound_enabled', 'true');
+      }
+    } catch {
+      // Ignore storage errors
     }
   }, []);
 
-  // Unlock AudioContext on the first interaction anywhere on the page
+  const ensureAudioContext = async (): Promise<AudioContext | null> => {
+    if (typeof window === 'undefined') return null;
+    if (!audioContextRef.current) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      ctx.onstatechange = () => {
+        setAudioState(ctx.state);
+      };
+      audioContextRef.current = ctx;
+      setAudioState(ctx.state);
+    }
+
+    const ctx = audioContextRef.current;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+        setAudioState(ctx.state);
+      } catch (err) {
+        console.error('[Audio Alerts] AudioContext resume failed:', err);
+      }
+    }
+    return ctx;
+  };
+
+  const stopActiveBufferSource = () => {
+    if (activeBufferSourceRef.current) {
+      try {
+        activeBufferSourceRef.current.stop();
+        activeBufferSourceRef.current.disconnect();
+      } catch {
+        // Ignore already-stopped source errors
+      }
+      activeBufferSourceRef.current = null;
+    }
+  };
+
+  const loadSoundBuffer = async (targetSetting: string): Promise<AudioBuffer | null> => {
+    if (!soundSettingReadyRef.current || isSynthAlertSound(targetSetting)) {
+      return null;
+    }
+
+    if (decodedBufferRef.current && loadedSoundKeyRef.current === targetSetting) {
+      return decodedBufferRef.current;
+    }
+
+    if (loadingPromiseRef.current && loadingKeyRef.current === targetSetting) {
+      return loadingPromiseRef.current;
+    }
+
+    const requestId = ++loadRequestIdRef.current;
+    loadingKeyRef.current = targetSetting;
+
+    const promise = (async () => {
+      try {
+        const ctx = await ensureAudioContext();
+        if (!ctx) return null;
+
+        const audioUrl = await resolveAlertSoundUrl(targetSetting, getAlertSoundSignedUrlAction);
+        const fetchRes = await fetch(audioUrl, { cache: 'no-store' });
+        if (!fetchRes.ok) {
+          throw new Error(`Failed to fetch alert audio (${fetchRes.status})`);
+        }
+
+        const arrayBuffer = await fetchRes.arrayBuffer();
+        const decodedBuffer = await ctx.decodeAudioData(arrayBuffer);
+
+        // Discard result if soundSetting changed while this download/decode was in flight.
+        if (requestId !== loadRequestIdRef.current || soundSettingRef.current !== targetSetting) {
+          return null;
+        }
+
+        decodedBufferRef.current = decodedBuffer;
+        loadedSoundKeyRef.current = targetSetting;
+        return decodedBuffer;
+      } catch (err) {
+        console.error('[Audio Alerts] Failed to load/decode alert sound:', err);
+        return null;
+      } finally {
+        if (loadingKeyRef.current === targetSetting) {
+          loadingKeyRef.current = null;
+          loadingPromiseRef.current = null;
+        }
+      }
+    })();
+
+    loadingPromiseRef.current = promise;
+    return promise;
+  };
+
+  const playTone = (stage: 1 | 2 | 3) => {
+    const ctx = audioContextRef.current;
+    const activeSetting = soundSettingRef.current;
+    if (!ctx || ctx.state === 'suspended' || !soundSettingReadyRef.current) return;
+
+    try {
+      if (isSynthAlertSound(activeSetting)) {
+        playSynthesizedAlert(ctx, activeSetting, stage);
+        return;
+      }
+
+      if (!decodedBufferRef.current || loadedSoundKeyRef.current !== activeSetting) {
+        void loadSoundBuffer(activeSetting);
+        return;
+      }
+
+      stopActiveBufferSource();
+
+      const now = ctx.currentTime;
+      const source = ctx.createBufferSource();
+      source.buffer = decodedBufferRef.current;
+
+      const gain = ctx.createGain();
+      source.connect(gain);
+      gain.connect(ctx.destination);
+
+      const volume = stage === 1 ? 0.25 : stage === 2 ? 0.6 : 1.0;
+      gain.gain.setValueAtTime(volume, now);
+
+      if (stage === 3) {
+        source.playbackRate.setValueAtTime(1.15, now);
+      }
+
+      activeBufferSourceRef.current = source;
+      source.onended = () => {
+        if (activeBufferSourceRef.current === source) {
+          activeBufferSourceRef.current = null;
+        }
+      };
+      source.start(now);
+    } catch (err) {
+      console.warn('[Audio Alerts] Sound playback error:', err);
+    }
+  };
+
+  const playToneRef = useRef(playTone);
+  playToneRef.current = playTone;
+
+  const unlockAudio = async () => {
+    const ctx = await ensureAudioContext();
+    if (!ctx) return;
+
+    try {
+      sessionStorage.setItem('admin_audio_unlocked_session', 'true');
+      setHasUnlockedInSession(true);
+    } catch {
+      // Ignore private browsing errors
+    }
+
+    // Silent 20ms oscillator pulse wakes Safari/iOS Web Audio without triggering audible chime snippets.
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.02);
+    } catch {
+      // Ignore wake errors
+    }
+
+    const activeSetting = soundSettingRef.current;
+    if (soundSettingReadyRef.current && !isSynthAlertSound(activeSetting)) {
+      const loaded = await loadSoundBuffer(activeSetting);
+      if (
+        loaded &&
+        soundEnabledRef.current &&
+        pendingCountRef.current > 0 &&
+        isLeaderRef.current &&
+        isPlayingRef.current
+      ) {
+        playToneRef.current(currentStageRef.current);
+      }
+    }
+  };
+
+  // Unlock AudioContext on first user gesture anywhere in the panel
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const handleGlobalInteraction = () => {
-      unlockAudio();
+      void unlockAudio();
       document.removeEventListener('click', handleGlobalInteraction);
       document.removeEventListener('touchstart', handleGlobalInteraction);
     };
@@ -102,18 +292,42 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
       document.removeEventListener('click', handleGlobalInteraction);
       document.removeEventListener('touchstart', handleGlobalInteraction);
     };
-  }, [soundSetting]);
+  }, []);
 
-  // Reset/reload audio buffer when soundSetting changes
+  // Invalidate cached audio buffer whenever soundSetting changes, and preload if ready
   useEffect(() => {
+    loadRequestIdRef.current += 1;
+    loadingKeyRef.current = null;
+    loadingPromiseRef.current = null;
     decodedBufferRef.current = null;
-    isLoadingSoundRef.current = false;
-    if (soundEnabled && pendingCount > 0 && isLeader) {
-      unlockAudio();
-    }
-  }, [soundSetting]);
+    loadedSoundKeyRef.current = null;
+    stopActiveBufferSource();
 
-  // 2. Web Worker Initialization
+    if (!soundSettingReady) return;
+
+    if (isSynthAlertSound(soundSetting)) {
+      if (soundEnabled && pendingCount > 0 && isLeader) {
+        playToneRef.current(currentStageRef.current);
+      }
+      return;
+    }
+
+    if (audioContextRef.current || (soundEnabled && pendingCount > 0 && isLeader)) {
+      void loadSoundBuffer(soundSetting).then((buf) => {
+        if (
+          buf &&
+          soundEnabledRef.current &&
+          pendingCountRef.current > 0 &&
+          isLeaderRef.current &&
+          isPlayingRef.current
+        ) {
+          playToneRef.current(currentStageRef.current);
+        }
+      });
+    }
+  }, [soundSetting, soundSettingReady]);
+
+  // Web Worker Initialization (always invokes playToneRef.current so closure is never stale)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const url = createWorkerBlobUrl();
@@ -121,7 +335,7 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
 
     worker.onmessage = (e) => {
       if (e.data === 'tick') {
-        playTone(currentStageRef.current);
+        playToneRef.current(currentStageRef.current);
       }
     };
 
@@ -133,10 +347,10 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
     };
   }, []);
 
-  // 3. Cross-tab leadership election
+  // Cross-tab leadership election
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const channel = new BroadcastChannel('namaste_orders_alert_channel');
+    const channel = new BroadcastChannel('delhi_delicious_orders_alert_channel');
 
     const ping = () => {
       channel.postMessage({ type: 'ping', tabId: tabIdRef.current });
@@ -149,7 +363,6 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
       const msg = event.data;
       if (msg && msg.type === 'ping') {
         if (msg.tabId < tabIdRef.current) {
-          // Found an older tab. Yield leadership.
           setIsLeader(false);
           lastLeaderPingRef.current = Date.now();
         }
@@ -159,9 +372,7 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
     channel.addEventListener('message', handleMessage);
 
     const watchdog = setInterval(() => {
-      // If we are not the leader, but we haven't heard from the leader in 2.5s, claim leadership
       if (!isLeader && Date.now() - lastLeaderPingRef.current > 2500) {
-        console.log('[Audio Alerts] Tab claiming alert leadership.');
         setIsLeader(true);
       }
     }, 1000);
@@ -174,7 +385,7 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
     };
   }, [isLeader]);
 
-  // 4. Tab Visibility Tracker
+  // Tab Visibility Tracker
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const handleVisibility = () => {
@@ -186,7 +397,7 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
     };
   }, []);
 
-  // 5. Title Blinking Handler
+  // Title Blinking Handler
   const startBlinking = () => {
     if (typeof window === 'undefined' || blinkIntervalRef.current) return;
     if (!originalTitleRef.current) {
@@ -219,113 +430,27 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
     return () => stopBlinking();
   }, [pendingCount, isVisible]);
 
-  // 6. Play tone based on dynamic stages using decoded sound files or synthesis
-  const playTone = (stage: number) => {
-    if (!audioContextRef.current) return;
-    const ctx = audioContextRef.current;
-    if (ctx.state === 'suspended') return;
-
-    try {
-      const now = ctx.currentTime;
-
-      if (soundSetting === 'digital-beeps') {
-        // Digital Beeps (synthesis)
-        const repeats = stage === 3 ? 4 : stage === 2 ? 3 : 2;
-        for (let i = 0; i < repeats; i++) {
-          const beepTime = now + (i * 0.15);
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.type = 'square';
-          osc.frequency.setValueAtTime(987.77, beepTime);
-          
-          const volume = stage === 1 ? 0.08 : stage === 2 ? 0.18 : 0.3;
-          gain.gain.setValueAtTime(volume, beepTime);
-          gain.gain.exponentialRampToValueAtTime(0.0001, beepTime + 0.12);
-          osc.start(beepTime);
-          osc.stop(beepTime + 0.15);
-        }
-      } else if (soundSetting === 'high-chime') {
-        // High chime (synthesis)
-        const volume = stage === 1 ? 0.15 : stage === 2 ? 0.25 : 0.45;
-        const osc1 = ctx.createOscillator();
-        const gain1 = ctx.createGain();
-        osc1.connect(gain1);
-        gain1.connect(ctx.destination);
-        osc1.frequency.setValueAtTime(880, now);
-        osc1.type = 'sine';
-        gain1.gain.setValueAtTime(volume, now);
-        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-        osc1.start(now);
-        osc1.stop(now + 0.4);
-
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.connect(gain2);
-        gain2.connect(ctx.destination);
-        osc2.frequency.setValueAtTime(1100, now + 0.1);
-        osc2.type = 'sine';
-        gain2.gain.setValueAtTime(volume, now + 0.1);
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-        osc2.start(now + 0.1);
-        osc2.stop(now + 0.5);
-      } else if (soundSetting === 'modulating-siren') {
-        // Emergency siren (synthesis)
-        const volume = stage === 1 ? 0.08 : stage === 2 ? 0.18 : 0.3;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(440, now);
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.35);
-        osc.frequency.exponentialRampToValueAtTime(440, now + 0.7);
-        gain.gain.setValueAtTime(volume, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
-        osc.start(now);
-        osc.stop(now + 0.7);
-      } else {
-        // Load buffer play (Drum & Bass, or custom uploaded file)
-        if (!decodedBufferRef.current) {
-          console.warn('[Audio Alerts] Cannot play sound: context or buffer not ready for sound setting:', soundSetting);
-          return;
-        }
-        const source = ctx.createBufferSource();
-        source.buffer = decodedBufferRef.current;
-
-        const gain = ctx.createGain();
-        source.connect(gain);
-        gain.connect(ctx.destination);
-
-        // Adjust volume based on stage
-        let volume = 0.25;
-        if (stage === 1) {
-          volume = 0.25;
-        } else if (stage === 2) {
-          volume = 0.6;
-        } else {
-          volume = 1.0;
-        }
-
-        gain.gain.setValueAtTime(volume, now);
-
-        if (stage === 3) {
-          source.playbackRate.setValueAtTime(1.15, now);
-        }
-
-        source.start(now);
-      }
-    } catch (err) {
-      console.warn('[Audio Alerts] Sound playback error:', err);
+  const stopSound = () => {
+    isPlayingRef.current = false;
+    stopActiveBufferSource();
+    if (workerRef.current) {
+      workerRef.current.postMessage({ action: 'stop' });
     }
   };
 
   const startSound = (interval: number) => {
     if (isPlayingRef.current) return;
+    isPlayingRef.current = true;
     try {
-      unlockAudio();
-      isPlayingRef.current = true;
+      void unlockAudio().then(() => {
+        if (
+          isPlayingRef.current &&
+          isSynthAlertSound(soundSettingRef.current) &&
+          soundSettingReadyRef.current
+        ) {
+          playToneRef.current(currentStageRef.current);
+        }
+      });
 
       if (workerRef.current) {
         workerRef.current.postMessage({ action: 'start', interval });
@@ -335,21 +460,13 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
     }
   };
 
-  const stopSound = () => {
-    isPlayingRef.current = false;
-    if (workerRef.current) {
-      workerRef.current.postMessage({ action: 'stop' });
-    }
-    if (audioContextRef.current && audioContextRef.current.state === 'running') {
-      audioContextRef.current.suspend();
-    }
-  };
-
-  // 7. Core Alert Coordinator with Escalating Timer Loop
+  // Core Alert Coordinator with Escalating Timer Loop
   useEffect(() => {
-    if (!soundEnabled || pendingCount === 0 || !isLeader) {
+    if (!soundEnabled || pendingCount === 0 || !isLeader || !soundSettingReady) {
       stopSound();
-      pendingStartTimeRef.current = null;
+      if (pendingCount === 0) {
+        pendingStartTimeRef.current = null;
+      }
       return;
     }
 
@@ -357,7 +474,6 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
       pendingStartTimeRef.current = Date.now();
     }
 
-    // Trigger immediately with initial Stage 1 configuration (8s interval)
     currentStageRef.current = 1;
     startSound(8000);
 
@@ -365,7 +481,7 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
       if (pendingStartTimeRef.current === null) return;
       const elapsedSec = (Date.now() - pendingStartTimeRef.current) / 1000;
 
-      let targetStage = 1;
+      let targetStage: 1 | 2 | 3 = 1;
       let targetInterval = 8000;
 
       if (elapsedSec >= 120) {
@@ -377,7 +493,6 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
       }
 
       if (targetStage !== currentStageRef.current) {
-        console.log(`[Audio Alerts] Transitioning to Alarm Stage ${targetStage} (Interval: ${targetInterval}ms)`);
         currentStageRef.current = targetStage;
         if (workerRef.current && isPlayingRef.current) {
           workerRef.current.postMessage({ action: 'setInterval', interval: targetInterval });
@@ -389,86 +504,21 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
       clearInterval(checkStageInterval);
       stopSound();
     };
-  }, [soundEnabled, pendingCount, isLeader, soundSetting]);
+  }, [soundEnabled, pendingCount, isLeader, soundSettingReady]);
 
   const toggleSound = () => {
     setSoundEnabled((prev) => {
       const next = !prev;
-      localStorage.setItem('admin_sound_enabled', String(next));
+      try {
+        localStorage.setItem('admin_sound_enabled', String(next));
+      } catch {
+        // Ignore storage errors
+      }
       if (!next) {
         stopSound();
       }
       return next;
     });
-  };
-
-  const unlockAudio = async () => {
-    if (!audioContextRef.current) {
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      ctx.onstatechange = () => {
-        setAudioState(ctx.state);
-      };
-      audioContextRef.current = ctx;
-      setAudioState(ctx.state);
-    }
-    const ctx = audioContextRef.current;
-    if (ctx.state === 'suspended') {
-      try {
-        await ctx.resume();
-        setAudioState(ctx.state);
-      } catch (err) {
-        console.error('[Audio Alerts] AudioContext resume failed:', err);
-      }
-    }
-
-    // Mark as unlocked in the current session
-    try {
-      sessionStorage.setItem('admin_audio_unlocked_session', 'true');
-      setHasUnlockedInSession(true);
-    } catch (e) {
-      // Ignore storage errors in private browsing/unsupported environs
-    }
-
-    // Trigger load and decode of the sound setting if needed
-    if (
-      soundSetting !== 'digital-beeps' &&
-      soundSetting !== 'high-chime' &&
-      soundSetting !== 'modulating-siren' &&
-      !decodedBufferRef.current &&
-      !isLoadingSoundRef.current
-    ) {
-      isLoadingSoundRef.current = true;
-      try {
-        let audioUrl = '/alarm.mp3';
-        if (soundSetting.startsWith('alert-sounds/')) {
-          const res = await getAlertSoundSignedUrlAction(soundSetting);
-          if (res.success && res.signedUrl) {
-            audioUrl = res.signedUrl;
-          }
-        }
-        
-        console.log('[Audio Alerts] Loading alert audio from:', audioUrl);
-        const fetchRes = await fetch(audioUrl);
-        const arrayBuffer = await fetchRes.arrayBuffer();
-        const decodedBuffer = await ctx.decodeAudioData(arrayBuffer);
-        decodedBufferRef.current = decodedBuffer;
-        console.log('[Audio Alerts] Custom sound loaded and decoded successfully.');
-        
-        // Play a tiny silent tone to wake AudioContext on iOS/safari
-        const source = ctx.createBufferSource();
-        source.buffer = decodedBuffer;
-        const gain = ctx.createGain();
-        source.connect(gain);
-        gain.connect(ctx.destination);
-        gain.gain.setValueAtTime(0.01, ctx.currentTime);
-        source.start(ctx.currentTime);
-        source.stop(ctx.currentTime + 0.1);
-      } catch (err) {
-        console.error('[Audio Alerts] Failed to load/decode alarm sound:', err);
-      } finally {
-        isLoadingSoundRef.current = false;
-      }
-    }
   };
 
   return {
@@ -477,6 +527,6 @@ export function useAdminOrderAlerts(pendingCount: number, soundSetting: string =
     unlockAudio,
     isLeader,
     audioState,
-    hasUnlockedInSession
+    hasUnlockedInSession,
   };
 }

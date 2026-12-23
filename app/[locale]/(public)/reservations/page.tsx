@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo/metadata';
 import GuestScene from '@/components/public/guest-scene';
 import { MapPin, Phone } from 'lucide-react';
 import { restaurant } from "@/config/restaurant";
@@ -13,18 +14,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'seo' });
-  return {
-    title: t('reservationsTitle'),
-    description: t('reservationsDesc'),
-    openGraph: {
-      title: t('reservationsTitle'),
-      description: t('reservationsDesc'),
-      locale: locale === 'pl' ? 'pl_PL' : 'en_US',
-      type: 'website',
-    },
-  };
+  return pageMetadata((await params).locale, 'reservations');
 }
 
 export default async function ReservationsPage({ params }: Props) {

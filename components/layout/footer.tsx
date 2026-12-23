@@ -76,6 +76,7 @@ export default async function Footer() {
           <nav className="grid grid-cols-2 gap-2 text-xs sm:text-sm" aria-label="Menu stópki / Footer navigation">
             <Link href={ROUTES.home} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('home')}</Link>
             <Link href={ROUTES.menu} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('menu')}</Link>
+            <Link href={ROUTES.delivery} className="hover:text-primary p-0.5">{locale === 'pl' ? 'Zasięg i koszty dostawy' : 'Delivery areas and fees'}</Link>
             <Link href={ROUTES.order} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('orderOnline')}</Link>
             <Link href={ROUTES.reservations} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('reservations')}</Link>
             <Link href={ROUTES.story} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('story')}</Link>

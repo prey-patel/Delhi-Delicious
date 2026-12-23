@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo/metadata';
 import GuestScene from '@/components/public/guest-scene';
 import { restaurant } from "@/config/restaurant";
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -16,18 +17,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'seo' });
-  return {
-    title: t('contactTitle'),
-    description: t('contactDesc'),
-    openGraph: {
-      title: t('contactTitle'),
-      description: t('contactDesc'),
-      locale: locale === 'pl' ? 'pl_PL' : 'en_US',
-      type: 'website',
-    },
-  };
+  return pageMetadata((await params).locale, 'contact');
 }
 
 export default async function ContactPage({ params }: Props) {
@@ -66,6 +56,12 @@ export default async function ContactPage({ params }: Props) {
             <div className={styles.map}>
               <ContactMap address={address} phone={phone} coordinates={settings.coordinates} locale={locale}/>
             </div>
+            <a id="opinie" className="mt-5 inline-flex items-center gap-2 underline underline-offset-4"
+              href={settings.google_maps_link?.startsWith('https://') ? settings.google_maps_link : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.name + ' ' + address)}`}
+              target="_blank" rel="noopener noreferrer">
+              {locale === 'pl' ? 'Zobacz opinie o Delhi Delicious w Mapach Google' : 'Read Delhi Delicious reviews on Google Maps'}
+              <ArrowUpRight size={16}/>
+            </a>
           </div>
           <div className={styles.panel}>
             <ContactForm locale={locale}/>

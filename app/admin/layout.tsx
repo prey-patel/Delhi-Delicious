@@ -13,6 +13,7 @@ type Props = {
 };
 
 export const metadata = {
+  robots: { index: false, follow: false },
   title: 'Delhi Delicious Admin Panel',
   description: 'Delhi Delicious Restaurant Admin Panel',
 };

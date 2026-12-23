@@ -1,23 +1,20 @@
-# SEO & Structured Metadata Strategy
+# Delhi Delicious search visibility
 
-This document details the search engine optimization (SEO) configurations and structured business data embedded in public pages.
+[300 Polish and English search pairs by page](./local-seo-keywords.md)
 
----
+## Local restaurant information
 
-## 1. Dynamic Meta Configuration
+The restaurant is at Władysława Sikorskiego 33/48, 05-091 Ząbki, Poland. The public number is +48 739 683 485. The homepage builds Restaurant structured data from public restaurant settings and weekly dine-in hours. It includes coordinates only after verification.
 
-Next.js `generateMetadata` exports are defined on all public page routes. They query translations from the `seo` namespace based on the active language locale (`pl` or `en`):
-*   **Localized tags:** Translates page titles, descriptions, and Open Graph attributes dynamically.
-*   **Alternate links:** Automatically handles language-aware indexing paths (e.g., `/pl` and `/en`).
-*   **Robots rules:** Public pages allow indexing (`index, follow`). Admin paths and temporary status pages are blocked from indexing.
+## Menu coverage
 
----
+The Polish and English menu pages list all available dishes in active categories. Each category has a localized page under /pl/menu/ or /en/menu/. The main menu and category pages share the same MenuItem data, prices in PLN and dish links. Menu changes are reflected after the public menu cache refreshes.
 
-## 2. JSON-LD Structured Data
+The keyword list is a planning document. Rows 101–270 reflect the 170 dishes available on 23 December 2026. Rows 271–300 cover broader searches. Review the list when the menu changes. The website reads current menu data directly and never publishes this keyword table.
 
-A verified `Restaurant` schema is injected on the Home page using a `<script type="application/ld+json">` tag. It includes only confirmed information to avoid indexing penalties:
-*   **Cuisine:** Indian.
-*   **Address:** Warszawska 1/3, 06-400 Ciechanów, Poland.
-*   **Phone:** +48 511 984 331.
-*   **Opening Hours:** Everyday: 12:00 - 22:00.
-*   **Exclusions:** Guessed geographical coordinates (since coordinates are unverified in system settings), fake reviews, fake ratings, or links to online ordering platforms (slated for later phases) are excluded.
+## Launch checks
+
+- Confirm https://delhidelicious.pl serves the new site before submitting https://delhidelicious.pl/sitemap.xml in Search Console.
+- Check both language versions of the menu. Follow a category link and confirm that selecting a dish opens the ordering page with the dish selected.
+- Check that the sitemap contains both language versions for every nonempty public category. With nine categories, the expected total is 38 URLs.
+- Compare public prices and opening hours with the restaurant settings. Check the homepage and menu with the Schema Markup Validator.

@@ -1,4 +1,5 @@
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { pageMetadata } from '@/lib/seo/metadata';
+import { setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
 import SectionContainer from '@/components/ui/section-container';
 
@@ -7,18 +8,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'seo' });
-  return {
-    title: t('termsTitle'),
-    description: t('termsDesc'),
-    openGraph: {
-      title: t('termsTitle'),
-      description: t('termsDesc'),
-      locale: locale === 'pl' ? 'pl_PL' : 'en_US',
-      type: 'website',
-    },
-  };
+  return pageMetadata((await params).locale, 'terms');
 }
 
 export default async function TermsPage({ params }: Props) {

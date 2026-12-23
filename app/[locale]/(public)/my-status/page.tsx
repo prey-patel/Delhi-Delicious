@@ -13,6 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'nav' });
   return {
+    robots: { index: false, follow: true },
     title: `${t('status')} | Delhi Delicious`,
     description: 'Track the real-time status of your takeaway, delivery orders or table reservations.',
   };

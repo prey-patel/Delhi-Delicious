@@ -1,6 +1,7 @@
+import { pageMetadata } from '@/lib/seo/metadata';
 import { restaurant } from "@/config/restaurant";
 import React from 'react';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
 import SectionContainer from '@/components/ui/section-container';
 import { getStoreMenu } from '@/lib/store-menu';
@@ -16,18 +17,7 @@ type Props = {
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'seo' });
-  return {
-    title: t('orderTitle'),
-    description: t('orderDesc'),
-    openGraph: {
-      title: t('orderTitle'),
-      description: t('orderDesc'),
-      locale: locale === 'pl' ? 'pl_PL' : 'en_US',
-      type: 'website',
-    },
-  };
+  return pageMetadata((await params).locale, 'order');
 }
 
 export default async function PublicOrderPage({ params }: Props) {

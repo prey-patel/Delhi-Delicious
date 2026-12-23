@@ -4,7 +4,13 @@ import { galleryBatchSize, prepareGalleryPhoto } from './gallery-upload';
 import {menuName} from '@/lib/admin/menu-name';
 import { restaurant } from "@/config/restaurant";
 import {useLocale} from 'next-intl';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  broadcastSoundSettingUpdate,
+  isSynthAlertSound,
+  playSynthesizedAlert,
+  resolveAlertSoundUrl,
+} from '@/lib/admin/alert-sound';
 import Image from 'next/image';
 import Link from 'next/link';
 import { 
@@ -109,6 +115,38 @@ export default function SettingsClient({
   const [isSavingSound, setIsSavingSound] = useState(false);
   const [customSoundFile, setCustomSoundFile] = useState<File | null>(null);
   const [uploadingSound, setUploadingSound] = useState(false);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
+  const previewCtxRef = useRef<AudioContext | null>(null);
+  const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const previewStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopPreviewSound = () => {
+    if (previewStopTimerRef.current) {
+      clearTimeout(previewStopTimerRef.current);
+      previewStopTimerRef.current = null;
+    }
+    if (previewSourceRef.current) {
+      try {
+        previewSourceRef.current.stop();
+        previewSourceRef.current.disconnect();
+      } catch {
+        // Ignore already-stopped source errors
+      }
+      previewSourceRef.current = null;
+    }
+    setIsPreviewPlaying(false);
+    setIsPreviewLoading(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopPreviewSound();
+      if (previewCtxRef.current && previewCtxRef.current.state !== 'closed') {
+        void previewCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, []);
 
   // Operational Status Form State
   const [opStatusForm, setOpStatusForm] = useState({
@@ -180,9 +218,72 @@ export default function SettingsClient({
     const res = await updateNotificationSettingsAction({ admin_notification_sound: notificationSound });
     setIsSavingSound(false);
     if (res.success) {
+      broadcastSoundSettingUpdate(notificationSound);
       showFeedback('success', 'Admin alert notification sound updated successfully.');
     } else {
       showFeedback('error', res.error || 'Failed to update notification sound.');
+    }
+  };
+
+  const handlePreviewSound = async () => {
+    if (isPreviewPlaying || isPreviewLoading) {
+      stopPreviewSound();
+      return;
+    }
+
+    stopPreviewSound();
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!previewCtxRef.current || previewCtxRef.current.state === 'closed') {
+        previewCtxRef.current = new AudioCtx();
+      }
+      const ctx = previewCtxRef.current;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+
+      if (isSynthAlertSound(notificationSound)) {
+        playSynthesizedAlert(ctx, notificationSound, 2);
+        return;
+      }
+
+      setIsPreviewLoading(true);
+      const audioUrl = await resolveAlertSoundUrl(notificationSound, getAlertSoundSignedUrlAction);
+      const audioRes = await fetch(audioUrl, { cache: 'no-store' });
+      if (!audioRes.ok) {
+        throw new Error(`Failed to fetch preview audio (${audioRes.status})`);
+      }
+
+      const buf = await audioRes.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(buf);
+      const playNow = ctx.currentTime;
+      const source = ctx.createBufferSource();
+      source.buffer = decoded;
+      const gain = ctx.createGain();
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.6, playNow);
+
+      const previewDurationSec = Math.min(decoded.duration || 10, 10);
+      previewSourceRef.current = source;
+      setIsPreviewLoading(false);
+      setIsPreviewPlaying(true);
+
+      source.onended = () => {
+        if (previewSourceRef.current === source) {
+          stopPreviewSound();
+        }
+      };
+
+      source.start(playNow);
+      source.stop(playNow + previewDurationSec);
+      previewStopTimerRef.current = setTimeout(() => {
+        stopPreviewSound();
+      }, previewDurationSec * 1000 + 100);
+    } catch (err: any) {
+      stopPreviewSound();
+      console.error('Preview error:', err);
+      showFeedback('error', err.message || 'Error playing preview sound.');
     }
   };
 
@@ -683,106 +784,10 @@ export default function SettingsClient({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-                        const now = ctx.currentTime;
-                        
-                        if (!['alarm-drum-bass', 'digital-beeps', 'high-chime', 'modulating-siren'].includes(notificationSound)) {
-                          // Custom sound preview
-                          const playCustom = async () => {
-                            try {
-                              const res = await getAlertSoundSignedUrlAction(notificationSound);
-                              if (res.success && res.signedUrl) {
-                                const audioRes = await fetch(res.signedUrl);
-                                const buf = await audioRes.arrayBuffer();
-                                const decoded = await ctx.decodeAudioData(buf);
-                                const source = ctx.createBufferSource();
-                                source.buffer = decoded;
-                                const gain = ctx.createGain();
-                                source.connect(gain);
-                                gain.connect(ctx.destination);
-                                gain.gain.setValueAtTime(0.5, now);
-                                source.start(now);
-                                // Set a long stop time for custom files just in case
-                                source.stop(now + 10.0);
-                              } else {
-                                alert(res.error || 'Failed to get signed URL for preview.');
-                              }
-                            } catch (err: any) {
-                              console.error('Preview error:', err);
-                              alert(err.message || 'Error playing custom preview.');
-                            }
-                          };
-                          playCustom();
-                        } else if (notificationSound === 'alarm-drum-bass') {
-                          fetch('/alarm.mp3')
-                            .then(res => res.arrayBuffer())
-                            .then(buf => ctx.decodeAudioData(buf))
-                            .then(decoded => {
-                              const source = ctx.createBufferSource();
-                              source.buffer = decoded;
-                              const gain = ctx.createGain();
-                              source.connect(gain);
-                              gain.connect(ctx.destination);
-                              gain.gain.setValueAtTime(0.5, now);
-                              source.start(now);
-                              source.stop(now + 2.5);
-                            })
-                            .catch(err => console.error('Preview error:', err));
-                        } else if (notificationSound === 'digital-beeps') {
-                          for (let i = 0; i < 3; i++) {
-                            const beepTime = now + (i * 0.15);
-                            const osc = ctx.createOscillator();
-                            const gain = ctx.createGain();
-                            osc.connect(gain);
-                            gain.connect(ctx.destination);
-                            osc.type = 'square';
-                            osc.frequency.setValueAtTime(987.77, beepTime);
-                            gain.gain.setValueAtTime(0.2, beepTime);
-                            gain.gain.exponentialRampToValueAtTime(0.0001, beepTime + 0.12);
-                            osc.start(beepTime);
-                            osc.stop(beepTime + 0.12);
-                          }
-                        } else if (notificationSound === 'high-chime') {
-                          const osc1 = ctx.createOscillator();
-                          const gain1 = ctx.createGain();
-                          osc1.connect(gain1);
-                          gain1.connect(ctx.destination);
-                          osc1.frequency.setValueAtTime(880, now);
-                          osc1.type = 'sine';
-                          gain1.gain.setValueAtTime(0.3, now);
-                          gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-                          osc1.start(now);
-                          osc1.stop(now + 0.4);
-
-                          const osc2 = ctx.createOscillator();
-                          const gain2 = ctx.createGain();
-                          osc2.connect(gain2);
-                          gain2.connect(ctx.destination);
-                          osc2.frequency.setValueAtTime(1100, now + 0.1);
-                          osc2.type = 'sine';
-                          gain2.gain.setValueAtTime(0.3, now + 0.1);
-                          gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-                          osc2.start(now + 0.1);
-                          osc2.stop(now + 0.5);
-                        } else if (notificationSound === 'modulating-siren') {
-                          const osc = ctx.createOscillator();
-                          const gain = ctx.createGain();
-                          osc.connect(gain);
-                          gain.connect(ctx.destination);
-                          osc.type = 'sawtooth';
-                          osc.frequency.setValueAtTime(440, now);
-                          osc.frequency.exponentialRampToValueAtTime(880, now + 0.3);
-                          osc.frequency.exponentialRampToValueAtTime(440, now + 0.6);
-                          gain.gain.setValueAtTime(0.2, now);
-                          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-                          osc.start(now);
-                          osc.stop(now + 0.6);
-                        }
-                      }}
+                      onClick={handlePreviewSound}
                       className="w-full sm:w-auto bg-muted hover:bg-muted/80 text-foreground text-xs font-bold uppercase tracking-wider px-5 py-3.5 rounded transition-all"
                     >
-                      🔊 Preview Sound
+                      {isPreviewLoading ? '⏳ Loading Sound...' : isPreviewPlaying ? '⏹ Stop Preview' : '🔊 Preview Sound'}
                     </button>
                   </div>
                 </div>

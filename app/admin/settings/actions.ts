@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { geocodeRestaurantAddress } from '@/lib/delivery/distance';
+import { validateUserAccess } from '@/lib/auth/guards';
 
 // Helper to check owner/manager authorization
 async function verifyAuth() {
@@ -686,12 +687,17 @@ const NotificationSettingsSchema = z.object({
 
 export async function updateNotificationSettingsAction(rawData: unknown) {
   try {
-    const { supabase } = await verifyAuth();
+    const { supabase, userId } = await verifyAuth();
     const data = NotificationSettingsSchema.parse(rawData);
 
     const { error } = await supabase
       .from('system_settings')
-      .upsert({ key: 'admin_notification_sound', value: data.admin_notification_sound });
+      .upsert({
+        key: 'admin_notification_sound',
+        value: data.admin_notification_sound,
+        updated_by: userId,
+        updated_at: new Date().toISOString(),
+      });
 
     if (error) {
       console.error('Failed to update notification sound setting:', error);
@@ -791,8 +797,12 @@ export async function uploadAlertSoundAction(formData: FormData) {
 
 export async function getAlertSoundSignedUrlAction(filePath: string) {
   try {
-    const { supabase } = await verifyAuth();
-    
+    await validateUserAccess();
+
+    if (!filePath || !filePath.startsWith('alert-sounds/') || filePath.includes('..')) {
+      return { success: false, error: 'Invalid sound file path' };
+    }
+
     // Create secure admin client to sign the private storage URL
     const adminClient = createAdminClient();
     const { data, error } = await adminClient.storage

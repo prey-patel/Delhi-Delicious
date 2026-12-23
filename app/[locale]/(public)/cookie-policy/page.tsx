@@ -1,4 +1,5 @@
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { pageMetadata } from '@/lib/seo/metadata';
+import { setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
 import SectionContainer from '@/components/ui/section-container';
 
@@ -7,18 +8,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'seo' });
-  return {
-    title: t('cookieTitle'),
-    description: t('cookieDesc'),
-    openGraph: {
-      title: t('cookieTitle'),
-      description: t('cookieDesc'),
-      locale: locale === 'pl' ? 'pl_PL' : 'en_US',
-      type: 'website',
-    },
-  };
+  return pageMetadata((await params).locale, 'cookie');
 }
 
 export default async function CookiePolicyPage({ params }: Props) {

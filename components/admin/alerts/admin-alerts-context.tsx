@@ -3,6 +3,11 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAdminOrderAlerts } from '@/hooks/use-admin-order-alerts';
+import {
+  ADMIN_SOUND_BROADCAST_CHANNEL,
+  ADMIN_SOUND_STORAGE_KEY,
+  ADMIN_SOUND_UPDATED_EVENT,
+} from '@/lib/admin/alert-sound';
 
 interface AdminAlertsContextType {
   soundEnabled: boolean;
@@ -11,6 +16,8 @@ interface AdminAlertsContextType {
   pendingCount: number;
   audioState: AudioContextState;
   hasUnlockedInSession: boolean;
+  soundSetting: string;
+  soundSettingReady: boolean;
 }
 
 const AdminAlertsContext = createContext<AdminAlertsContextType | undefined>(undefined);
@@ -18,19 +25,33 @@ const AdminAlertsContext = createContext<AdminAlertsContextType | undefined>(und
 export function AdminAlertsProvider({ children }: { children: ReactNode }) {
   const [pendingCount, setPendingCount] = useState(0);
   const [soundSetting, setSoundSetting] = useState<string>('alarm-drum-bass');
-  const { soundEnabled, toggleSound, unlockAudio, audioState, hasUnlockedInSession } = useAdminOrderAlerts(pendingCount, soundSetting);
+  const [soundSettingReady, setSoundSettingReady] = useState(false);
+
+  const { soundEnabled, toggleSound, unlockAudio, audioState, hasUnlockedInSession } =
+    useAdminOrderAlerts(pendingCount, soundSetting, soundSettingReady);
 
   useEffect(() => {
     const supabase = createClient();
 
-    // Load cached sound setting immediately on client mount
-    if (typeof window !== 'undefined') {
+    const applySoundSetting = (nextSetting: string) => {
+      if (!nextSetting) return;
+      setSoundSetting(nextSetting);
       try {
-        const cached = localStorage.getItem('admin_notification_sound');
-        if (cached) {
-          setSoundSetting(cached);
-        }
-      } catch (e) {}
+        localStorage.setItem(ADMIN_SOUND_STORAGE_KEY, nextSetting);
+      } catch {
+        // Ignore storage errors
+      }
+    };
+
+    // Load cached sound immediately for fast visual state, while keeping soundSettingReady
+    // gated until DB confirms the active team setting so stale /alarm.mp3 never preloads early.
+    try {
+      const cached = localStorage.getItem(ADMIN_SOUND_STORAGE_KEY);
+      if (cached) {
+        setSoundSetting(cached);
+      }
+    } catch {
+      // Ignore storage errors
     }
 
     const fetchPendingCount = async () => {
@@ -54,20 +75,19 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
           .select('value')
           .eq('key', 'admin_notification_sound')
           .maybeSingle();
-        if (!error && data && data.value) {
-          setSoundSetting(data.value);
-          localStorage.setItem('admin_notification_sound', data.value);
+        if (!error && typeof data?.value === 'string' && data.value.trim().length > 0) {
+          applySoundSetting(data.value);
         }
       } catch (err) {
         console.error('[Admin Alerts Context] Failed to fetch sound setting:', err);
+      } finally {
+        setSoundSettingReady(true);
       }
     };
 
-    // Initial fetch
     fetchPendingCount();
     fetchSoundSetting();
 
-    // Subscribe to realtime orders changes
     const ordersChannel = supabase
       .channel('admin-global-orders-alert')
       .on(
@@ -79,30 +99,62 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
       )
       .subscribe();
 
-    // Subscribe to settings changes
     const settingsChannel = supabase
       .channel('admin-global-settings-alert')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'system_settings', filter: 'key=eq.admin_notification_sound' },
         (payload) => {
-          if (payload.new && (payload.new as any).value) {
-            const val = (payload.new as any).value;
-            setSoundSetting(val);
-            localStorage.setItem('admin_notification_sound', val);
+          const val = (payload.new as any)?.value;
+          if (typeof val === 'string' && val.trim().length > 0) {
+            applySoundSetting(val);
+            setSoundSettingReady(true);
           }
         }
       )
       .subscribe();
 
+    const handleLocalSoundUpdate = (event: Event) => {
+      const next = (event as CustomEvent<string>).detail;
+      if (typeof next === 'string' && next.trim().length > 0) {
+        applySoundSetting(next);
+        setSoundSettingReady(true);
+      }
+    };
+    window.addEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);
+
+    let soundChannel: BroadcastChannel | null = null;
+    if ('BroadcastChannel' in window) {
+      soundChannel = new BroadcastChannel(ADMIN_SOUND_BROADCAST_CHANNEL);
+      soundChannel.onmessage = (event: MessageEvent) => {
+        if (event.data?.type === 'sound-updated' && typeof event.data.value === 'string') {
+          applySoundSetting(event.data.value);
+          setSoundSettingReady(true);
+        }
+      };
+    }
+
     return () => {
       ordersChannel.unsubscribe();
       settingsChannel.unsubscribe();
+      window.removeEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);
+      soundChannel?.close();
     };
   }, []);
 
   return (
-    <AdminAlertsContext.Provider value={{ soundEnabled, toggleSound, unlockAudio, pendingCount, audioState, hasUnlockedInSession }}>
+    <AdminAlertsContext.Provider
+      value={{
+        soundEnabled,
+        toggleSound,
+        unlockAudio,
+        pendingCount,
+        audioState,
+        hasUnlockedInSession,
+        soundSetting,
+        soundSettingReady,
+      }}
+    >
       {children}
     </AdminAlertsContext.Provider>
   );
