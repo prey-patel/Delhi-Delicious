@@ -1,11 +1,6 @@
 .page {
-  --night: #062628;
-  --jade: #9de8d1;
-  --ink: #103b38;
-  --primary: 169 68% 24%;
-  --foreground: 177 55% 14%;
-  --muted-foreground: 171 14% 33%;
-  --border: 167 18% 82%;
+  --night: #241308;
+  --highlight: #ffbd75;
   position: relative;
   isolation: isolate;
   flex: 1;
@@ -27,7 +22,7 @@
   position: absolute;
   inset: 0;
   background: linear-gradient(0deg,var(--night),transparent 64%),
-    linear-gradient(95deg,#031d20f7 0%,#042426d9 32%,#04242657 70%,#032326bf);
+    linear-gradient(95deg,#170b04ed 0%,#1a0a04ce 32%,#11070336 70%,#170a0485);
 }
 .content {width: min(89%,1180px); margin: auto; padding: clamp(44px,6vw,92px) 0}
 .split,.lookup,.hours,.record {
@@ -40,7 +35,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  color: var(--jade);
+  color: var(--highlight);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
@@ -57,21 +52,21 @@
 }
 .page h1 {font-style: italic}
 .page h2,.panel h3,.panel label[for="reference-code"] {font-size: clamp(27px,2.4vw,36px); line-height: 1.2}
-.lead {margin-top: 20px; font-size: clamp(16px,1.25vw,19px); line-height: 1.65; color: #e0eeea; max-width: 46ch}
-.page :is(a,button):focus-visible {outline: 3px solid #3eb797; outline-offset: 4px}
+.lead {margin-top: 20px; font-size: clamp(16px,1.25vw,19px); line-height: 1.65; color: #fff4e9; max-width: 46ch}
+.page :is(a,button):focus-visible {outline: 3px solid #ff962f; outline-offset: 4px}
 
-/* Pearl paper forms */
+/* Forms */
 .panel,.record,.notice,.hours>div:last-child {
-  background: #f7faf6;
+  background: var(--paper);
   color: var(--ink);
   border-radius: 24px;
-  box-shadow: 0 20px 70px #001c2038;
+  box-shadow: 0 20px 70px #210b0338;
 }
 .panel {padding: clamp(26px,3vw,46px); min-width: 0}
 .panel>form {border: none; background: none; padding: 0; max-width: none}
 .panel h3 {text-align: left}
 .panel form label {
-  color: #204541;
+  color: var(--wine);
   font-size: 14px;
   font-weight: 500;
   letter-spacing: .01em;
@@ -80,28 +75,50 @@
 .panel form :is(input:not([type=checkbox]),textarea,select) {
   border-radius: 10px;
   color: var(--ink);
-  border: 1px solid #bccfc8;
+  border: 1px solid #d9c8b9;
   min-height: 48px;
   min-width: 0;
   max-width: 100%;
   color-scheme: light;
 }
-.panel form :is(input,textarea)::placeholder {color: #637972}
+.panel form :is(input,textarea)::placeholder {color: #806b5e}
+.calendar {display: none}
+/* Keep the native picker as the click target under the visible icon. */
+@supports selector(input::-webkit-calendar-picker-indicator) or (-webkit-touch-callout: none) {
+  .panel form input[type=date] {position: relative; padding-right: 36px}
+  .panel input[type=date]::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 36px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .calendar {
+    display: block;
+    position: absolute;
+    right: 10px;
+    bottom: 15px;
+    color: var(--wine);
+    pointer-events: none;
+  }
+}
 .panel form :is(input,textarea,select):focus {
-  outline: 2px solid #137868;
+  outline: 2px solid #b64a0d;
   outline-offset: 1px;
   box-shadow: none;
 }
 .panel form :is(input,textarea)[class*="border-red"] {border-color: #b63837}
-.panel input[type=checkbox] {accent-color: #126858; flex-shrink: 0}
+.panel input[type=checkbox] {accent-color: #b64a0d; flex-shrink: 0}
 .panel form :is(p,label:has(input),label[for=consent]),.panel form span[class*="text-red"] {font-size: 13px; line-height: 1.55}
-.panel form p {color: #435d56; font-weight: 400}
+.panel form p {color: #604d44; font-weight: 400}
 .page .panel button,.actions a,.notice a {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  background: #07574e;
-  color: white;
+  background: var(--orange); color: var(--ink);
   min-height: 50px;
   padding: 12px 20px;
   border-radius: 12px;
@@ -113,12 +130,12 @@
   text-align: center;
   transition: background .2s, color .2s;
 }
-.page .panel button:enabled:hover,.actions a:hover,.notice a:hover {background: #093c38; color: white}
-.panel form button span:empty {border-color: #ffffff60; border-top-color: white}
+.page .panel button:enabled:hover,.actions a:hover,.notice a:hover {background: #ffad52; color: var(--ink)}
+.panel form button span:empty {border-color: #52160f55; border-top-color: var(--wine)}
 .panel form:has(input[id=name]) {display: grid; grid-template-columns: 1fr 1fr; gap: 16px}
 .panel form:has(input[id=name])>div {margin: 0; grid-column: 1/-1; min-width: 0}
 .panel form:has(input[id=name])>div:has(input:is([type=email],[type=tel])) {grid-column: auto}
-.secure {display: flex; justify-content: center; align-items: center; gap: 8px; color: #49675f; font-size: 12px; margin-top: 18px}
+.secure {display: flex; justify-content: center; align-items: center; gap: 8px; color: #735d50; font-size: 12px; margin-top: 18px}
 
 /* Contact */
 .directory {margin: 32px 0}
@@ -127,62 +144,62 @@
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 18px;
-  border-top: 1px solid #ccece738;
+  border-top: 1px solid #ffead338;
   padding: 18px 0;
   font-size: clamp(17px,1.4vw,21px);
   line-height: 1.35;
 }
 .directory small,.services small {display: block; font-size: 13px; margin-bottom: 5px}
-.directory small,.directory svg,.directory a:hover,.policy svg,.policy a:hover {color: var(--jade)}
+.directory small,.directory svg,.directory a:hover,.policy svg,.policy a:hover {color: var(--highlight)}
 .directory svg:last-child {width: 18px}
 .map {color: var(--ink); isolation: isolate}
-.map>div {background: #eaf3ef; border: 0; border-radius: 18px; padding: 10px}
+.map>div {background: var(--soft); border: 0; border-radius: 18px; padding: 10px}
 .map>div>div:empty:not([role]) {display: none}
 .map>div>div:last-child {background: none; border: 0; padding: 3px; font-size: 12px; gap: 10px; flex-wrap: wrap}
 .map h4 {text-transform: none; letter-spacing: 0; font-size: 21px}
 .map a button {border-radius: 9px; font-size: 12px}
-.page .map a button[class*="bg-gold"] {background: #07574e; color: white}
-.hours {border-top: 1px solid #ccece738; padding-top: 54px; margin-top: 64px}
+.page .map a button[class*="bg-gold"] {background: var(--orange); color: var(--ink)}
+.hours {border-top: 1px solid #ffead338; padding-top: 54px; margin-top: 64px}
 .hours>div:last-child {border: none}
 .hours table :is(th,td) {padding: 13px 15px; color: var(--ink); font-size: 14px; letter-spacing: 0; text-transform: none; font-family: inherit}
 .hours table td:first-child {flex-wrap: wrap}
 
 /* Reservations */
-.policy {margin-top: 42px; border-top: 1px solid #ccece738; padding-top: 28px}
+.policy {margin-top: 42px; border-top: 1px solid #ffead338; padding-top: 28px}
 .policy ol {counter-reset: rule; margin: 20px 0 28px}
-.policy li {display: flex; gap: 18px; margin: 16px 0; color: #e0eeea; line-height: 1.55}
-.policy li::before {counter-increment: rule; content: counter(rule,decimal-leading-zero); font-size: 13px; padding-top: 3px; color: var(--jade)}
+.policy li {display: flex; gap: 18px; margin: 16px 0; color: #fff4e9; line-height: 1.55}
+.policy li::before {counter-increment: rule; content: counter(rule,decimal-leading-zero); font-size: 13px; padding-top: 3px; color: var(--highlight)}
 .policy :is(a,p) {display: flex; gap: 12px; align-items: center; margin: 10px 0; font-size: 15px}
 .policy svg {flex-shrink: 0}
 
 /* Reference lookup */
 .lookup {align-items: center; min-height: 54svh; grid-template-columns: 1fr minmax(0,1.05fr)}
-.route {width: min(80%,360px); color: var(--jade); margin-top: 36px}
+.route {width: min(80%,360px); color: var(--highlight); margin-top: 36px}
 .lookup .panel label[for="reference-code"] {margin-bottom: 12px; color: var(--ink)}
 .lookup form input {padding-right: 42px}
-.services {display: flex; flex-wrap: wrap; gap: 18px; border-top: 1px solid #c7d9d4; padding-top: 22px}
+.services {display: flex; flex-wrap: wrap; gap: 18px; border-top: 1px solid var(--line); padding-top: 22px}
 .services>div {flex: 1 0 150px; display: flex; align-items: center; gap: 12px; font-weight: 600}
-.services small {color: #45635c; font-weight: 400; margin: 3px 0 0}
+.services small {color: #604d44; font-weight: 400; margin: 3px 0 0}
 .services + p {margin-top: 15px}
 
 /* Booking pass */
 .pass {display: flex; align-items: end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 42px}
-.pass strong {display: block; color: var(--jade); font: 500 24px monospace; margin-top: 4px}
+.pass strong {display: block; color: var(--highlight); font: 500 24px monospace; margin-top: 4px}
 .record {grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 0; align-items: stretch; overflow: hidden}
 .ticket,.history {padding: clamp(25px,3.3vw,50px)}
 .ticket>div+div {margin-top: 22px}
-.ticket .explanation {font: 500 23px/1.4 var(--font-playfair); color: #10584a}
+.ticket .explanation {font: 500 23px/1.4 var(--font-playfair); color: var(--wine)}
 .ticket .explanation:is([data-status=rejected],[data-status=cancelled]) {color: #962e2c}
-.ticket span[class*="inline-flex"] {color: #183f3b; font-size: 12px}
-.when {display: flex; flex-wrap: wrap; gap: 22px; justify-content: space-between; border-block: 1px dashed #aec6be; padding: 24px 0}
+.ticket span[class*="inline-flex"] {color: var(--wine); font-size: 12px}
+.when {display: flex; flex-wrap: wrap; gap: 22px; justify-content: space-between; border-block: 1px dashed #d7bda6; padding: 24px 0}
 .when svg {flex-shrink: 0}
-.history {background: #e5f1ec; border-left: 1px dashed #adc7bc}
-.timeline {margin: 28px 6px; border-left: 1px solid #99bdb1; padding-left: 23px}
+.history {background: var(--soft); border-left: 1px dashed #d7bda6}
+.timeline {margin: 28px 6px; border-left: 1px solid #c79a75; padding-left: 23px}
 .timeline>div+div {margin-top: 22px}
 .timeline p {font-weight: 400}
 .actions {display: flex; gap: 12px; flex-wrap: wrap}
 .actions a {flex: 1 0 150px; font-size: 14px}
-.actions a:last-child {background: transparent; color: var(--ink); border: 1px solid #95aea5}
+.actions a:last-child {background: transparent; color: var(--ink); border: 1px solid #bd9677}
 .actions a:last-child:hover {background: white}
 .notice {max-width: 580px; margin: 6vh auto; text-align: center; padding: clamp(24px,4vw,60px)}
 .notice h1 {font-size: clamp(32px,4vw,48px); margin: 20px auto}
@@ -203,10 +220,10 @@
   .booking + .panel {margin-top: 10px}
   .route {display: none}
   .hours {margin-top: 38px; padding-top: 34px}
-  .history {border: 0; border-top: 1px dashed #adc7bc}
+  .history {border: 0; border-top: 1px dashed #d7bda6}
   .pass {margin-bottom: 26px}
   .backdrop {height: 530px}
-  .backdrop::after {background: linear-gradient(0deg,var(--night),#0320234f),linear-gradient(90deg,#031d20e0,transparent)}
+  .backdrop::after {background: linear-gradient(0deg,var(--night),#10070160),linear-gradient(90deg,#170b04e0,transparent)}
 }
 @media (max-width: 540px) {
   .page h1 {font-size: clamp(35px,10.5vw,49px)}

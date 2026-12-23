@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { CalendarDays } from 'lucide-react';
+import styles from '../guest.module.css';
 import { useTranslations } from 'next-intl';
 import { createReservationRequestAction } from '@/app/[locale]/(public)/reservations/actions';
 import { reservationRequestSchema } from '@/lib/validation/reservations';
@@ -199,7 +201,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
 
       <div className="grid grid-cols-3 gap-3">
         {/* Date */}
-        <div className="col-span-2 space-y-1.5">
+        <div className="relative col-span-2 space-y-1.5">
           <label htmlFor="reservation_date" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
             {t('dateLabel')} *
           </label>
@@ -210,8 +212,9 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required
-            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors cursor-pointer [&::-webkit-calendar-picker-indicator]:invert"
+            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors cursor-pointer"
           />
+          <CalendarDays aria-hidden="true" size={19} className={styles.calendar} />
         </div>
 
         {/* Time */}
