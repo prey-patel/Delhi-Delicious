@@ -209,7 +209,11 @@ export async function sendOrderRequestReceivedCustomerEmail(orderId: string) {
     const baseUrl = await getBaseUrl();
     const lang = order.customer_language === "en" ? "en" : "pl";
     const viewUrl = `${baseUrl}/${lang}/order/status?id=${order.id}&token=${order.token}`;
+    // The link can only populate a draft. Never embed order credentials or personal data.
+    const repeat = (order.order_items || []).filter((i:any)=>i.menu_item_id)
+      .map((i:any)=>({id:i.menu_item_id,qty:i.quantity,price:Number(i.unit_price)}));
     const { subject, html } = getOrderRequestReceivedCustomerTemplate({
+      repeatUrl: repeat.length ? baseUrl+'/'+lang+'/order#repeat='+encodeURIComponent(JSON.stringify(repeat)) : undefined,
       orderId: order.id,
       customerName: order.customer_name,
       customerPhone: order.customer_phone,

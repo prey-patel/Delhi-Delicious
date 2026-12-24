@@ -1,6 +1,11 @@
 'use client';
 
 import { restaurant } from "@/config/restaurant";
+import './shopping.css';
+import {StreetInput} from './street-input';
+import {SavedAddress} from './saved-address';
+import {FoodFilters, RepeatOrders, readHistory, historyKey} from './shopping-tools';
+import {snapshot,empty,matches,mergeBasket,pairings} from '@/lib/orders/shopping';
 import {DishPicker} from './dish-picker';
 import Image from 'next/image';
 import {useSearchParams} from 'next/navigation';
@@ -133,6 +138,15 @@ export default function OrderingWorkflowClient({
   const [apartment, setApartment] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [city, setCity] = useState(restaurant.city);
+  const [needNumber,setNeedNumber]=useState(false);
+  const streetProps={
+    pl:locale==='pl',enabled:!preview&&routingConfigured,
+    choose:(a:{street:string;city:string;postal:string;number?:boolean})=>{
+      setStreetAddress(a.street);setPostalCode(a.postal);setCity(a.city);setApartment('');setNeedNumber(a.number===false)
+    }
+  };
+  const addresses = !preview && <SavedAddress pl={locale==='pl'} street={streetAddress} city={city} postal={postalCode}
+    choose={streetProps.choose}/>
 
   // Basket State
   const [basket, setBasket] = useState<BasketItem[]>([]);
@@ -152,27 +166,44 @@ export default function OrderingWorkflowClient({
     setSelectedCategoryId(categories.find(c=>c.slug===initialCategory)?.id||null)
   },[dish,pl,items,categories,initialCategory,initialQuery]);
   const key=preview?'dd-preview-v1':'dd-cart-v1';
-  const [ready,setReady]=useState(false);
-  const restored=useRef<string | null>(null);
+  const [readyKey,setReadyKey]=useState('');
+  const [filters,setFilters]=useState(empty);
+  const filtered=React.useMemo(()=>items.filter(i=>matches(i,filters)),[items,filters]);
+  const suggestions=React.useMemo(()=>pairings(filtered,categories,basket),[filtered,categories,basket]);
+  const [cartNotice,setCartNotice]=useState(false);
   useEffect(()=>{
-    if(restored.current===key)return;
-    restored.current=key;
-    try{
-      const data:Record<string,number>=JSON.parse(sessionStorage.getItem(key)||'{}');
+    if(readyKey===key){
+      setBasket(prev=>prev.flatMap(b=>{
+        const current=items.find(i=>i.id===b.menuItem.id&&i.is_available);
+        return current?[{...b,menuItem:current}]:[];
+      }));
+      return;
+    }
+    try {
+      const storage=preview?sessionStorage:localStorage;
+      const data=JSON.parse(storage.getItem(key)??sessionStorage.getItem(key)??'{}')||{};
       const notes=JSON.parse(sessionStorage.getItem(key+'-notes')||'{}');
-      setBasket(items.filter(i=>Number.isInteger(data[i.id])&&data[i.id]>0).map(menuItem=>({menuItem,quantity:Math.min(data[menuItem.id],50),customerNotes:typeof notes?.[menuItem.id]==='string'?notes[menuItem.id].slice(0,200):''})));
-    }catch{setBasket([])}
-    setReady(true);
-  },[key,items]); // restore quantities only; never trust stored prices
+      const saved=items.filter(i=>i.is_available && Number.isInteger(data[i.id])&&data[i.id]>0)
+        .map(menuItem=>({menuItem,quantity:Math.min(data[menuItem.id],50),customerNotes:typeof notes?.[menuItem.id]==='string'?notes[menuItem.id].slice(0,200):''}));
+      setBasket(saved);
+      setCartNotice(Object.keys(data).length>saved.length);
+    } catch {setBasket([])}
+    setReadyKey(key);
+  },[key,preview,items,readyKey]);
   useEffect(()=>{
-    if(ready && restored.current===key)try{sessionStorage.setItem(key+'-notes',JSON.stringify(Object.fromEntries(basket.map(b=>[b.menuItem.id,b.customerNotes]))));sessionStorage.setItem(key,JSON.stringify(Object.fromEntries(basket.map(b=>[b.menuItem.id,b.quantity]))))}catch{}
-  },[basket,ready,key]);
-  useEffect(()=>{
-    setBasket(prev=>prev.flatMap(b=>{
-      const current=items.find(i=>i.id===b.menuItem.id);
-      return current?[{...b,menuItem:current}]:[];
-    }))
-  },[items]);
+    if(readyKey!==key)return;
+    try{
+      const storage=preview?sessionStorage:localStorage;
+      if(basket.length){
+        storage.setItem(key,JSON.stringify(Object.fromEntries(basket.map(b=>[b.menuItem.id,b.quantity]))));
+        sessionStorage.setItem(key+'-notes',JSON.stringify(Object.fromEntries(basket.map(b=>[b.menuItem.id,b.customerNotes]))));
+      }else{
+        storage.removeItem(key);
+        sessionStorage.removeItem(key+'-notes');
+      }
+      if(!preview)sessionStorage.removeItem(key);
+    }catch{}
+  },[basket,readyKey,key,preview]);
   useEffect(()=>{
     if(!cartDrawerOpen)return;
     const previous=document.activeElement as HTMLElement|null;
@@ -309,7 +340,7 @@ export default function OrderingWorkflowClient({
 
   useEffect(() => {
     setDeliveryFeeInfo(null);
-    if (orderType !== 'delivery' || !routingConfigured || preview) return;
+    if (orderType !== 'delivery' || !routingConfigured || preview || needNumber) return;
     const controller=new AbortController();
 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -322,7 +353,7 @@ export default function OrderingWorkflowClient({
       controller.abort();
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, [streetAddress, postalCode, city, orderType, lookupDeliveryFee, preview,routingConfigured]);
+  }, [streetAddress, postalCode, city, orderType, lookupDeliveryFee, preview,routingConfigured,needNumber]);
 
 
   // Add to basket helper
@@ -398,7 +429,7 @@ export default function OrderingWorkflowClient({
   })();
 
   const estimatedTotal = itemsSubtotal + packagingTotal + liveDeliveryFee;
-  const isDeliveryBlocked = orderType==='delivery' && (!routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action==='block');
+  const isDeliveryBlocked = orderType==='delivery' && (needNumber || !routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action==='block');
 
   // Submit Handler
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -484,6 +515,9 @@ export default function OrderingWorkflowClient({
     try {
       const res = await createOrderRequestAction(payload);
       if (res.success && res.id && res.token) {
+        if(!preview)try {
+          localStorage.setItem(historyKey,JSON.stringify([{time:Date.now(),lines:snapshot(basket)},...readHistory()].slice(0,5)));
+        } catch {}
         setSuccessData({
           id: res.id,
           token: res.token,
@@ -752,13 +786,19 @@ export default function OrderingWorkflowClient({
  {deliveryMinimumOrderValue>0&&<small>Min. {deliveryMinimumOrderValue} zł</small>}</div>:<div><b>{restaurantInfo.address}</b></div>}
  <a href={'tel:'+restaurantInfo.phone}><Phone size={16}/> {restaurantInfo.phone}</a></div>
  {orderType==='delivery' && routingConfigured && !preview && <details className="early-address"><summary><MapPin size={18}/>{pl?'Sprawdź koszt dostawy':'Check delivery cost'} {deliveryFeeInfo?.action==='allow'&&!deliveryFeeInfo.error&&!deliveryFeeInfo.loading&&' · '+deliveryFeeInfo.fee.toFixed(2)+' zł'}</summary>
- <div><input aria-label={t('streetLabel')} placeholder={t('streetLabel')} autoComplete="address-line1" value={streetAddress} onChange={e=>setStreetAddress(e.target.value)}/>
+ <div><StreetInput {...streetProps} aria-label={t('streetLabel')} placeholder={t('streetLabel')} autoComplete="address-line1" value={streetAddress} onChange={e=>{setStreetAddress(e.target.value);if(/\d/.test(e.target.value))setNeedNumber(false)}}/>
  <input aria-label={t('postalCodeLabel')} placeholder="00-000" autoComplete="postal-code" value={postalCode} onChange={e=>setPostalCode(e.target.value)}/>
  <input aria-label={t('cityLabel')} placeholder={t('cityLabel')} autoComplete="address-level2" value={city} onChange={e=>setCity(e.target.value)}/></div>
+ {needNumber&&<p role="status">{pl?'Dodaj numer budynku.':'Add the house number.'}</p>}{addresses}
  <p role="status">{deliveryFeeInfo?.loading?(pl?'Sprawdzamy adres…':'Checking address…'):deliveryFeeInfo?.error||deliveryFeeInfo?.action==='block'?(pl?'Nie możemy potwierdzić dostawy. Sprawdź adres lub wybierz odbiór.':'Delivery unavailable. Check your address or choose pickup.'):deliveryFeeInfo?.action==='contact'?(pl?'Zadzwoń, aby potwierdzić dostawę.':'Call to confirm delivery.'):!deliveryFeeInfo?(pl?'Wpisz ulicę z numerem, kod pocztowy i miejscowość.':'Enter street and number, postal code and town.'):null}</p></details>}
+ {cartNotice&&<p role="status">{pl?'Usunięto niedostępne dania z koszyka.':'Unavailable dishes were removed from your basket.'}</p>}
+ {!preview&&<RepeatOrders pl={pl} items={items} basket={basket} restore={lines=>{
+   setBasket(prev=>mergeBasket(prev,lines,items));setCartDrawerOpen(true)
+ }}/>}
+ <FoodFilters items={items} pl={pl} value={filters} count={filtered.length} change={next=>{setFilters(next);setSelectedCategoryId(null);setQuery('')}}/>
  <div className="catalog-start" id="catalog-start">
  <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null);if(document.activeElement===e.target)document.getElementById('catalog-start')?.scrollIntoView()}}/></label>
- <DishPicker items={items} categories={categories} basket={basket} pl={pl} query={query} selected={selectedCategoryId} filter={filterDishes} add={handleAddToBasket} remove={handleDecreaseQuantity} save={saveDish} review={reviewBasket} total={estimatedTotal} phone={restaurantInfo.phone}/>
+ <DishPicker items={filtered} categories={categories} basket={basket} pl={pl} query={query} selected={selectedCategoryId} filter={filterDishes} add={handleAddToBasket} remove={handleDecreaseQuantity} save={saveDish} review={reviewBasket} total={estimatedTotal} phone={restaurantInfo.phone}/>
  </div></div>
       ) : (
         // ================= CHECKOUT STEP =================
@@ -887,13 +927,13 @@ export default function OrderingWorkflowClient({
                             <MapPin className="w-3.5 h-3.5 text-primary" />
                             {t('streetLabel')} *
                           </label>
-                          <input
-                            id="street_address"
+                          <StreetInput {...streetProps}
+                            id="street_address" autoComplete="address-line1"
                             type="text"
                             required={orderType === 'delivery'}
                             placeholder="ul. Władysława Sikorskiego 33/48"
                             value={streetAddress}
-                            onChange={(e) => setStreetAddress(e.target.value)}
+                            onChange={(e) => {setStreetAddress(e.target.value);if(/\d/.test(e.target.value))setNeedNumber(false)}}
                             className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2.5 text-xs text-foreground focus:outline-none focus:border-primary/35"
                           />
                         </div>
@@ -903,7 +943,7 @@ export default function OrderingWorkflowClient({
                             {t('apartmentLabel')}
                           </label>
                           <input
-                            id="apartment"
+                            id="apartment" autoComplete="address-line2"
                             type="text"
                             placeholder="12"
                             value={apartment}
@@ -934,7 +974,7 @@ export default function OrderingWorkflowClient({
                             {t('cityLabel')} *
                           </label>
                           <input
-                            id="city"
+                            id="city" autoComplete="address-level2"
                             type="text"
                             required={orderType === 'delivery'}
                             placeholder={restaurant.city}
@@ -944,6 +984,7 @@ export default function OrderingWorkflowClient({
                           />
                         </div>
                       </div>
+                      {needNumber&&<p role="status">{pl?'Dodaj numer budynku.':'Add the house number.'}</p>}{addresses}
                     </div>
                   )}
 
@@ -1197,6 +1238,7 @@ export default function OrderingWorkflowClient({
 
             {/* Cart Items List */}
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {basket.length>0&&<button type="button" className="text-sm underline" onClick={()=>setBasket([])}>{pl?'Opróżnij koszyk':'Clear basket'}</button>}
               {basket.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center space-y-3 py-12">
                   <ShoppingBag className="w-12 h-12 text-muted-foreground/30 animate-pulse" />
@@ -1254,6 +1296,12 @@ export default function OrderingWorkflowClient({
                   </div>
                 ))
               )}
+              {suggestions.length>0&&<section className="pair-with">
+                <h3>{pl?'Do Twojego zamówienia':'Pairs with your order'}</h3>
+                {suggestions.map(i=><button type="button" className="repeat-row" key={i.id} onClick={()=>handleAddToBasket(i)}>
+                  <span>{pl?i.name_pl:i.name_en}</span><b>{i.price.toFixed(2)} zł</b><Plus size={16}/>
+                </button>)}
+              </section>}
             </div>
 
             {/* Cart drawer footer (totals & checkout trigger) */}

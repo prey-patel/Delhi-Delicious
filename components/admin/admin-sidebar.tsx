@@ -44,6 +44,7 @@ const groups = [
   {title:['Management','Zarządzanie'],items:[
     {href:a.orderSummary,icon:ClipboardList,label:['Order summary','Podsumowanie']},
     {href:a.analytics,icon:ChartNoAxesCombined,label:['Analytics','Analizy']},
+    {href:'/admin/health',icon:Activity,label:['System health','Stan systemu']},
     {href:a.performance,icon:Activity,label:['Performance','Wydajność']},
     {href:a.users,icon:Users,label:['Team & roles','Zespół i role']},
     {href:a.settings.root,icon:Settings,label:['Settings','Ustawienia']},

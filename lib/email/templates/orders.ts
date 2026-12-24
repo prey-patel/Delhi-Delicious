@@ -26,6 +26,7 @@ export interface OrderEmailData {
   approveUrl?: string;
   rejectUrl?: string;
   viewUrl?: string;
+  repeatUrl?: string;
   logoUrl?: string;
   lang?: "pl" | "en";
   restaurantContact?: {
@@ -376,6 +377,7 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
     ${renderItemsTable(data.items, data.lang || "pl")}
     ${renderPricingSummary(data, data.lang || "pl")}
     ${getOrderTrackingSectionHtml(data)}
+    ${data.repeatUrl ? '<p style="text-align:center"><a style="display:inline-block;background:#963d14;color:#fff;padding:12px 20px;border-radius:28px" href="'+data.repeatUrl+'">'+(isPl?'Zamów ponownie':'Order again')+'</a></p>' : ''}
   `;
 
   return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };

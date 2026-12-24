@@ -234,6 +234,11 @@ export default async function PrivacyPolicyPage({ params }: Props) {
             </>
           )}
         </div>
+        <section className="space-y-2">
+          <h2 className="text-lg font-serif font-bold">{isPl?'Koszyk i podpowiedzi adresów':'Basket and address suggestions'}</h2>
+          <p>{isPl?'Przeglądarka przechowuje koszyk i listy dań z pięciu ostatnich zamówień. Adres zapisujemy na urządzeniu tylko na Twoje życzenie. Możesz usunąć te dane w menu zamówień lub w ustawieniach przeglądarki.':'This browser remembers your basket and the dishes from your last five orders. Addresses are saved on this device only when requested. You can clear these records in the ordering menu or your browser settings.'}</p>
+          <p>{isPl?'Wpisywany adres jest wysyłany do Google Maps w celu uzyskania podpowiedzi i wyliczenia kosztu dostawy.':'Address text is sent to Google Maps for suggestions and delivery calculations.'} <a className="underline" href="https://policies.google.com/privacy">{isPl?'Prywatność Google':'Google Privacy Policy'}</a> · <a className="underline" href="https://maps.google.com/help/terms_maps/">{isPl?'Warunki Google Maps':'Google Maps terms'}</a></p>
+        </section>
       </SectionContainer>
     </PageTransition>
   );

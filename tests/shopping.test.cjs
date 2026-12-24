@@ -1,0 +1,84 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const ts=require('typescript')
+const fs=require('node:fs')
+
+function load(path,mocks={},fetch=()=>{throw Error('network disabled')}){
+  const api={}
+  const js=ts.transpileModule(fs.readFileSync(path,'utf8'),{fileName:path,compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true
+  }}).outputText
+  new Function('exports','require','process','fetch',js)(api,id=>mocks[id]??require(id),
+    {env:{GOOGLE_MAPS_API_KEY:'test',ORDER_IP_HASH_SECRET:'test'}},fetch)
+  return api
+}
+const {mergeBasket,parseLines,matches,snapshot,empty,pairings}=load('lib/orders/shopping.ts')
+const dish=(id,extra={})=>({id,category_id:id,price:25,is_available:true,...extra})
+const food=[dish('curry'),dish('breads',{is_vegetarian:true,allergens:['Milk']}),dish('rice',{is_vegan:true,allergens:['nuts'],spiciness:2}),dish('salads',{is_available:false})]
+const cart=[{menuItem:food[0],quantity:2,customerNotes:'private'}]
+test('repeating re-prices and merges, skips missing or unavailable dishes, caps quantity and keeps current notes',()=>{
+  const lines=snapshot(cart)
+  assert.deepEqual(lines,[{id:'curry',qty:2,price:25}])
+  const first=mergeBasket([],lines,[dish('curry',{price:31})])
+  assert.equal(first[0].menuItem.price,31)
+  assert.equal(first[0].customerNotes,'')
+  const result=mergeBasket(cart,['curry','salads','deleted'].map(id=>({id,qty:50,price:0})),food)
+  assert.equal(result.length,1)
+  assert.equal(result[0].quantity,50)
+  assert.equal(result[0].customerNotes,'private')
+  assert.equal(cart[0].quantity,2)
+  assert.deepEqual(parseLines([null,...[0,-1,51,2.1,'1'].map(qty=>({qty,id:'x',price:1}))]),[])
+})
+test('combined filters exclude missing allergen data, unknown and unavailable items',()=>{
+  const filtered=food.filter(i=>matches(i,{...empty,exclude:['milk']}))
+  assert.deepEqual(filtered,[food[2]])
+  assert.equal(matches(food[2],{...empty,veg:true,vegan:true,spice:'2',max:'25'}),true)
+  assert.equal(matches(food[2],{...empty,max:'20'}),false)
+  assert.equal(matches(food[2],{...empty,gf:true}),false)
+})
+test('pairings respect filters and avoid duplicates',()=>{
+  const cats=food.map(i=>({id:i.id,slug:i.id}))
+  assert.deepEqual(pairings(food,cats,cart),food.slice(1,3))
+  assert.deepEqual(pairings(food.filter(i=>matches(i,{...empty,vegan:true})),cats,cart),[food[2]])
+  assert.deepEqual(pairings(food,cats,[]),[])
+})
+test('Google predictions and details use the same session, reject malformed input and handle API failure',async()=>{
+  const calls=[]
+  let fail=false
+  const {POST}=load('app/api/address/route.ts',{
+    'next/server':{NextResponse:{json:(body,{status})=>({body,status})}},
+    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited:false})}
+  },async(url,options)=>{
+    calls.push({url,options})
+    return {ok:!fail,json:async()=>options.method==='POST'?{suggestions:[{placePrediction:{placeId:'abcdef',text:{text:'Test 1'}}}]}:{
+      addressComponents:[{types:['country'],shortText:'PL'},{types:['route'],longText:'Test'},{types:['street_number'],longText:'1'},
+      {types:['postal_code'],longText:'05-091'},{types:['locality'],longText:'Ząbki'}]
+    }}
+  })
+  const session='ba6f5f75-f9cd-46c5-aec7-0c1487fbebd4'
+  const send=data=>POST({json:async()=>({session,locale:'pl',...data}),headers:new Map([['content-type','application/json']])})
+  assert.equal((await send({input:'ab'})).status,400)
+  const lookup=await send({input:'Test'})
+  assert.equal(lookup.body.suggestions[0].id,'abcdef')
+  assert.deepEqual(JSON.parse(calls[0].options.body).includedRegionCodes,['pl'])
+  const details=await send({place:'abcdef'})
+  assert.equal(details.body.street,'Test 1')
+  assert.equal(details.body.postal,'05-091')
+  assert.equal(new URL(calls[1].url).searchParams.get('sessionToken'),session)
+  fail=true
+  assert.equal((await send({input:'Test'})).status,503)
+})
+test('health dashboard rejects non-managers before any privileged query',async()=>{
+  let profile
+  const db={auth:{getUser:async()=>({data:{user:{id:'staff'}}})},from:()=>({
+    select(){return this},eq(){return this},single(){return {data:profile}}
+  })}
+  const page=load('app/admin/health/page.tsx',{
+    'next/navigation':{redirect(){throw Error('denied')}},
+    'next/headers':{},'@/lib/supabase/server':{createClient:async()=>db},
+    '@/lib/supabase/admin':{createAdminClient(){throw Error('unexpected privileged query')}},'./panel':{}
+  }).default
+  for(profile of [null,{role:'staff',is_active:true},{role:'manager',is_active:false}]){
+    await assert.rejects(page(),/denied/)
+  }
+})
