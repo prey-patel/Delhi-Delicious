@@ -1,5 +1,6 @@
 'use client';
 
+import {disablePush} from '@/hooks/use-admin-push-register'
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -16,6 +17,7 @@ export default function AdminTopbar() {
   const handleLogout = async () => {
     try {
       const supabase = createClient();
+      await disablePush();
       await supabase.auth.signOut();
       router.push('/admin/login');
       router.refresh();

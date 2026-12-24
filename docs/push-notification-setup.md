@@ -1,53 +1,23 @@
-# Web Push Notification Setup and Configuration
+# Delhi Delicious staff notifications
 
-This guide provides steps for setting up VAPID credentials and subscribing to push notifications in the Namaste Indian Restaurant admin panel.
+## Deployment
 
-## VAPID Key Generation
+- Apply supabase/migrations/20261224000000_staff_alerts.sql once. It is installed on the current Supabase project. It starts with new status changes and does not backfill old orders.
+- Deploy the Next.js application to delhi-delicious.vercel.app. Supabase calls /api/staff-alerts there. If that hostname changes, update public.wake_staff_alerts in a new migration. Keep the route reachable by Supabase. Each wake-up requires an unexpired, single-use database ticket.
+- Set NEXT_PUBLIC_VAPID_PUBLIC_KEY at build time, VAPID_PRIVATE_KEY and VAPID_SUBJECT on the server. Keep the original matching pair across deployments. Use a valid mailto address or HTTPS URL for VAPID_SUBJECT. The application also requires its existing Supabase keys, including the server-only service role.
+- A public key change requires rebuilding and re-registering devices. Never place private keys in browser code or logs.
 
-To enable secure message exchange between the application server and the browser push service (such as Google Cloud Messaging or Mozilla Autopush), you must configure VAPID keys.
+## Shift setup
 
-You can generate VAPID keys using `web-push` CLI:
-```bash
-npx web-push generate-vapid-keys
-```
+1. Choose one HTTPS origin for each phone. On iPhone install the site from Safari using Share → Add to Home Screen and launch the installed app. Android can use the browser or installed app.
+2. Sign in as manager or owner. Open Settings → Notifications, enable background alerts, and allow notifications, sounds and lock-screen visibility in system settings.
+3. Give each device a recognizable name. Leave at least one primary device with new orders enabled. Designate secondary devices as backups if desired. Owners receive order alerts from the start by default and an urgent escalation at 90 seconds.
+4. Send a test and lock the phone. Check the actual notification and tap it. The test only targets this device. A sent log means push service acceptance. Confirm reception on the phone.
+5. Keep the counter dashboard awake with audio enabled for a repeating alarm. The device volume, browser suspension, network, OS power policy and Focus settings can affect alerts.
+6. Disable push or sign out at shift end. Owners can revoke other devices. Remote registration status cannot confirm phone sound or permission settings.
 
-This outputs a Public Key and a Private Key.
+## Monitoring
 
----
+Supabase Cron wakes every five seconds. HTTP requests require queued work and a registered device. Orders get an immediate attempt and scheduled reminders at 15, 30 and 60 seconds, then according to the configured interval and owner threshold. Timing is approximate. Pending reminders end on a status change. Notifications already handed to a provider may still appear briefly.
 
-## Configuration
-
-Copy these values into your `.env.local` or environment variables:
-
-```env
-# PWA WEB PUSH CONFIGURATION
-NEXT_PUBLIC_VAPID_PUBLIC_KEY=<your-vapid-public-key>
-VAPID_PRIVATE_KEY=<your-vapid-private-key>
-VAPID_SUBJECT=mailto:namasteadmin.pl@gmail.com
-APP_BASE_URL=http://localhost:3000
-```
-
-- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`: Used by the browser client to subscribe to the push service.
-- `VAPID_PRIVATE_KEY`: Keep this secret on the server; it signs the push payload.
-- `VAPID_SUBJECT`: Contact email or URL to identify the sender to the push service providers.
-
----
-
-## Subscription Workflow
-
-1. **Service Worker Registration**: On page load, `components/admin/alerts/notification-permission-card.tsx` registers the service worker located at `/sw.js`.
-2. **Permission Check**: The browser checks the notification permission state.
-3. **Registration & Subscription**:
-   - The user clicks **"Enable Background Alerts"**.
-   - The browser prompts for permission if not already granted.
-   - Once granted, the client retrieves a `PushSubscription` containing an endpoint URL and security keys (`p256dh`, `auth`).
-4. **Server Sync**: The client sends this subscription payload to the server via the `savePushSubscription` server action. The user profile role is verified and stored in the database.
-
----
-
-## Service Worker Details
-
-The service worker (`public/sw.js`) runs in a separate background thread.
-- It listens for the `push` event.
-- It decrypts the payload and displays a native OS notification.
-- It handles the `notificationclick` event, bringing the restaurant admin dashboard tab into focus and navigating to the specified order path (e.g. `/admin/orders` or `/admin/kds`).
+Review recent attempts and the scheduler timestamp in Settings → Notifications. A queued test with no scheduler activity warrants checking cron.job_run_details, pg_net response status and deployment logs. Monitor quotas and failed attempts. New push logs expire after 30 days. Run node --test tests/staff-alerts.test.cjs for offline checks.

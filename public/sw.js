@@ -8,7 +8,7 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
+      return Promise.allSettled(ASSETS_TO_CACHE.map(asset=>cache.add(asset)));
     }).then(() => {
       return self.skipWaiting();
     })
@@ -20,7 +20,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
+          if (cache.startsWith('delhi-delicious-cache-') && cache !== CACHE_NAME) {
             return caches.delete(cache);
           }
         })
@@ -99,7 +99,10 @@ self.addEventListener('push', (event) => {
       body: body || '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',
-      vibrate: [500, 200, 500, 200, 500],
+      tag: data?.tag,
+      renotify: Boolean(data?.tag),
+      requireInteraction: true,
+      vibrate: data?.vibrate===false?[]:[500, 200, 500, 200, 500],
       data: data || {},
       actions: [
         { action: 'open', title: 'Open Panel' }
@@ -124,18 +127,19 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  const clickPath = event.notification.data?.clickPath || '/admin/orders';
+  const path = event.notification.data?.clickPath;
+  const clickPath = /^\/admin\/[a-z0-9/-]+$/i.test(path) ? path : '/admin/orders';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       // Find matching client if already open
       for (const client of clientList) {
-        if (client.url.includes(self.location.origin)) {
+        if (client.url.startsWith(self.location.origin + '/admin/')) {
           if ('focus' in client) {
-            client.focus();
+            return client.focus().then(active=>active.navigate(clickPath)).catch(()=>self.clients.openWindow(clickPath));
           }
           if ('navigate' in client) {
-            client.navigate(clickPath);
+            return client.navigate(clickPath);
           }
           return;
         }

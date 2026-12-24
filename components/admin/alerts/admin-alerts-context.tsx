@@ -54,13 +54,15 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
       // Ignore storage errors
     }
 
+    let sequence=0;
     const fetchPendingCount = async () => {
       try {
+        const request=++sequence;
         const { count, error } = await supabase
           .from('orders')
           .select('id', { count: 'exact', head: true })
           .eq('status', 'pending');
-        if (!error && count !== null) {
+        if (request===sequence && !error && count !== null) {
           setPendingCount(count);
         }
       } catch (err) {
@@ -87,6 +89,10 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
 
     fetchPendingCount();
     fetchSoundSetting();
+    const refresh=()=>{ if (!document.hidden && navigator.onLine) void fetchPendingCount() }
+    const timer=setInterval(refresh,30000)
+    window.addEventListener('online',refresh)
+    document.addEventListener('visibilitychange',refresh)
 
     const ordersChannel = supabase
       .channel('admin-global-orders-alert')
@@ -135,6 +141,10 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
     }
 
     return () => {
+      clearInterval(timer)
+      sequence++
+      window.removeEventListener('online',refresh)
+      document.removeEventListener('visibilitychange',refresh)
       ordersChannel.unsubscribe();
       settingsChannel.unsubscribe();
       window.removeEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);

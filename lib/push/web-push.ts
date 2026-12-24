@@ -1,3 +1,4 @@
+import { allowedEndpoint } from './policy'
 import webpush from 'web-push';
 
 const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -26,6 +27,7 @@ export async function sendWebPush(
   body: string,
   data: Record<string, any> = {}
 ) {
+  if (!publicKey || !privateKey || !allowedEndpoint(subscription.endpoint)) throw Error('Push configuration invalid')
   const payload = JSON.stringify({
     title,
     body,
@@ -40,6 +42,6 @@ export async function sendWebPush(
         auth: subscription.keys.auth
       }
     },
-    payload
+    payload, { TTL: 20, urgency: 'high', timeout: 5000 }
   );
 }

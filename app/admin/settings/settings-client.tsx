@@ -1,5 +1,7 @@
 'use client';
 
+import AlertPanel from '@/components/admin/alerts/alert-panel'
+import {Bell} from 'lucide-react'
 import { galleryBatchSize, prepareGalleryPhoto } from './gallery-upload';
 import {menuName} from '@/lib/admin/menu-name';
 import { restaurant } from "@/config/restaurant";
@@ -51,7 +53,7 @@ import {
   getAlertSoundSignedUrlAction
 } from './actions';
 
-type TabType = 'profile' | 'hours' | 'status' | 'reservations' | 'delivery' | 'fees' | 'holidays' | 'region' | 'security' | 'gallery';
+type TabType = 'profile' | 'hours' | 'status' | 'reservations' | 'delivery' | 'fees' | 'holidays' | 'region' | 'security' | 'notifications' | 'gallery';
 
 type SettingsClientProps = {
   profile: { role: string; is_active: boolean };
@@ -84,6 +86,26 @@ export default function SettingsClient({
   galleryImages
 }: SettingsClientProps) {
   const [activeTab, setActiveTab] = useState<TabType>('profile');
+  useEffect(() => {
+    const openFromLink = () => {
+      if (location.hash === '#notifications') {
+        setActiveTab('notifications');
+        setMessage(null);
+      }
+    };
+    openFromLink();
+    window.addEventListener('hashchange', openFromLink);
+    return () => window.removeEventListener('hashchange', openFromLink);
+  }, []);
+
+  function chooseSection(section: TabType) {
+    setActiveTab(section);
+    setMessage(null);
+    if (section === 'notifications' || location.hash === '#notifications') {
+      const hash = section === 'notifications' ? '#notifications' : '';
+      window.history.replaceState(window.history.state, '', location.pathname + location.search + hash);
+    }
+  }
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -549,7 +571,7 @@ export default function SettingsClient({
   };
 
   const pl=useLocale()==='pl';
-  const names:Record<TabType,string>={profile:'Restauracja',hours:'Godziny otwarcia',status:'Status usług',reservations:'Rezerwacje',delivery:'Dostawa i odbiór',fees:'Opłaty',holidays:'Dni wolne',region:'Język i region',gallery:'Galeria',security:'Dostęp'};
+  const names:Record<TabType,string>={profile:'Restauracja',hours:'Godziny otwarcia',status:'Status usług',reservations:'Rezerwacje',delivery:'Dostawa i odbiór',fees:'Opłaty',holidays:'Dni wolne',region:'Język i region',notifications:'Powiadomienia',gallery:'Galeria',security:'Dostęp'};
   // Tab Details helper
   const sidebarTabs = [
     { type: 'profile' as TabType, label: 'Restaurant Profile', icon: Store },
@@ -561,6 +583,7 @@ export default function SettingsClient({
     { type: 'holidays' as TabType, label: 'Holiday Closures', icon: CalendarOff },
     { type: 'region' as TabType, label: 'Language & Region', icon: Globe },
     { type: 'gallery' as TabType, label: 'Photo Gallery', icon: ImageIcon },
+    { type: 'notifications' as TabType, label:'Notifications', icon:Bell },
     { type: 'security' as TabType, label: 'Security & Access', icon: Lock }
   ];
 
@@ -599,17 +622,23 @@ export default function SettingsClient({
       {/* Settings layout columns */}
       <div className="folio config">
         <aside>
-          <select aria-label={pl?'Sekcja ustawień':'Settings section'} className="config-select" value={activeTab} onChange={e=>{setActiveTab(e.target.value as TabType);setMessage(null)}}>
+          <button type="button" className="config-alert-shortcut" aria-pressed={activeTab === 'notifications'}
+            aria-controls="settings-panel" onClick={() => chooseSection('notifications')}>
+            <Bell size={20} aria-hidden="true" />
+            {pl ? 'Powiadomienia' : 'Notifications'}
+          </button>
+          <select aria-label={pl?'Sekcja ustawień':'Settings section'} className="config-select" value={activeTab} onChange={e=>chooseSection(e.target.value as TabType)}>
             {sidebarTabs.map(tab=><option key={tab.type} value={tab.type}>{pl?names[tab.type]:tab.label}</option>)}
           </select>
           <nav className="folio-index">
             {sidebarTabs.map(({type,icon:Icon,label})=><button type="button" key={type} aria-pressed={type===activeTab}
-              onClick={()=>{setActiveTab(type);setMessage(null)}}>
+              onClick={()=>chooseSection(type)}>
               <Icon size={18}/>{pl?names[type]:label}
             </button>)}
           </nav>
         </aside>
-        <div className="config-content">
+        <div className="config-content" id="settings-panel">
+          {activeTab === 'notifications' && <AlertPanel/>}
           {activeTab === 'profile' && (
             <div className="space-y-12">
               <form onSubmit={handleSaveProfile} className="space-y-6">

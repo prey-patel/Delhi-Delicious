@@ -194,8 +194,9 @@ export function useAdminOrderAlerts(
     if (!ctx || ctx.state === 'suspended' || !soundSettingReadyRef.current) return;
 
     try {
+      const scale=Math.min(100,Math.max(0,Number(localStorage.getItem('dd-alarm-volume')||100)))/100;
       if (isSynthAlertSound(activeSetting)) {
-        playSynthesizedAlert(ctx, activeSetting, stage);
+        playSynthesizedAlert(ctx, activeSetting, stage, scale);
         return;
       }
 
@@ -215,7 +216,7 @@ export function useAdminOrderAlerts(
       gain.connect(ctx.destination);
 
       const volume = stage === 1 ? 0.25 : stage === 2 ? 0.6 : 1.0;
-      gain.gain.setValueAtTime(volume, now);
+      gain.gain.setValueAtTime(volume*scale, now);
 
       if (stage === 3) {
         source.playbackRate.setValueAtTime(1.15, now);

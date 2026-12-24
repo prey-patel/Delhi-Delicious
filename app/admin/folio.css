@@ -180,7 +180,7 @@
 .review-line p{margin:12px 0;max-width:70ch;line-height:1.55}
 .review-line footer{color:var(--muted-ink);font-size:14px;justify-content:space-between}
 .review-line a{color:var(--heat)}
-.config-select{display:none}
+.config-select,.config-alert-shortcut{display:none}
 .config-content{padding-left:clamp(22px,3vw,52px);min-width:0}
 .edit-canvas{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);gap:clamp(22px,4vw,70px);align-items:start}
 .edit-canvas>*,.editor-group,.work-sections>section>*{min-width:0}
@@ -200,6 +200,8 @@
 }
 @media(max-width:900px){
  .config .folio-index{display:none}
+ .config .config-alert-shortcut{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin-bottom:12px;border:1px solid #e7c39e;border-radius:12px;background:#fcf0dc;color:#873c15;font-weight:600}
+ .config .config-alert-shortcut[aria-pressed=true]{background:#843b17;border-color:#843b17;color:#fff}
  .config-select{display:block;width:100%;min-height:48px}
  .config-content{padding:0}
  .edit-canvas{grid-template-columns:minmax(0,1fr)}
