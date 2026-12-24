@@ -573,7 +573,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
       </div>
 
       
-          {orders.length===0?<QuietState scene="orders" title={pl?'Brak zamówień':'No orders here'}>
+          {orders.length===0 && historyPage===1?<QuietState scene="orders" title={pl?'Brak zamówień':'No orders here'}>
             {filters.query||filters.date||filters.type!=='all'||filters.status!=='all'||filters.payment_status!=='all'?<button onClick={handleResetFilters}>{pl?'Wyczyść filtry':'Clear filters'}</button>:<>
               <p>{pl?'Nowe zamówienia online pojawią się tutaj.':'New online orders will appear here.'}</p>
               <Link href="/admin/orders/new">{pl?'Dodaj zamówienie telefoniczne':'Take a phone order'} ↗</Link>

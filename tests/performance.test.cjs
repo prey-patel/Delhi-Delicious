@@ -46,14 +46,16 @@ test('checkout skips walking without changing the fee, staff still get both rout
 })
 
 test('history paging keeps active tickets and reads one extra record to find the next page', async () => {
+  let reads = 0
   const db = {
     auth: { getUser: async () => ({ data: { user: { id: 'manager' } } }) },
-    from() {
+    from(table) {
+      if (table === "orders") reads++
       return {
         select() { return this }, eq() { return this }, in() { return this },
         gte() { return this }, lte() { return this }, order() { return this },
         single() { return { data: { role: 'manager', is_active: true } } },
-        not() { return { data: [{ id: 'live', status: 'pending' }] } },
+        not() { return { count: 1, data: [{ id: 'live', status: 'pending' }] } },
         range(start, end) {
           assert.deepEqual([start, end], [30, 60])
           return { data: Array.from({ length: 31 }, (_, id) => ({ id, status: 'completed' })) }
@@ -70,4 +72,6 @@ test('history paging keeps active tickets and reads one extra record to find the
   assert.equal(props.initialOrders.length, 31)
   assert.ok(props.initialOrders.some(row => row.id === 'live'))
   assert.equal(props.hasOlder, true)
+  assert.equal(props.metrics.pendingCount, 1)
+  assert.equal(reads, 3)
 })

@@ -51,7 +51,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
   const todayEnd = `${todayLocalDate} 23:59:59 Europe/Warsaw`;
 
   // 4. Gather global statistics
-  const counts = Promise.all([
+  const countActive = () => Promise.all([
     supabase
       .from('orders')
       .select('id', { count: 'exact', head: true })
@@ -64,13 +64,13 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
       .from('orders')
       .select('id', { count: 'exact', head: true })
       .in('status', ['ready_for_pickup', 'out_for_delivery']),
-    supabase
+  ]);
+  const completedToday = supabase
       .from('orders')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'completed')
       .gte('completed_at', todayStart)
-      .lte('completed_at', todayEnd)
-  ]);
+      .lte('completed_at', todayEnd);
 
   // 5. Build filtered orders query
   const resolvedSearchParams = await searchParams;
@@ -80,10 +80,11 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
   const query = resolvedSearchParams.query || '';
   const payment_status = resolvedSearchParams.payment_status || 'all';
 
-  function filteredOrders() {
+  const unfiltered = status === 'all' && type === 'all' && payment_status === 'all' && !query && !date;
+  function filteredOrders(countRows = false) {
     let queryBuilder = supabase
       .from('orders')
-      .select('id,customer_name,customer_email,customer_phone,order_type,status,delivery_address,delivery_postal_code,delivery_city,delivery_fee,items_subtotal,packaging_total,total_amount,payment_status,payment_method,token,estimated_time,rejection_reason,cancellation_reason,customer_notes,created_at,updated_at,delivery_geocoding_status,delivery_distance_car_meters,delivery_duration_car_seconds,delivery_distance_walk_meters,delivery_duration_walk_seconds,delivery_distance_error,suggested_delivery_fee_amount,dining_tables(table_number)')
+      .select('id,customer_name,customer_email,customer_phone,order_type,status,delivery_address,delivery_postal_code,delivery_city,delivery_fee,items_subtotal,packaging_total,total_amount,payment_status,payment_method,token,estimated_time,rejection_reason,cancellation_reason,customer_notes,created_at,updated_at,delivery_geocoding_status,delivery_distance_car_meters,delivery_duration_car_seconds,delivery_distance_walk_meters,delivery_duration_walk_seconds,delivery_distance_error,suggested_delivery_fee_amount,dining_tables(table_number)', countRows ? { count: 'exact' } : {})
       .order('created_at', { ascending: false }).order('id');
 
     if (status === 'in_progress') {
@@ -163,10 +164,11 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
   const size = 30;
   const start = (historyPage - 1) * size;
   const closed = ['completed', 'rejected', 'cancelled'];
-  const [[pendingRes, confirmedRes, readyRes, completedTodayRes], live, history] =
+  const [globalCounts, completedTodayRes, live, history] =
     await Promise.all([
-      counts,
-      filteredOrders().not('status', 'in', '(' + closed.join(',') + ')'),
+      unfiltered ? null : countActive(),
+      completedToday,
+      filteredOrders(unfiltered).not('status', 'in', '(' + closed.join(',') + ')'),
       filteredOrders().in('status', closed).range(start, start + size)
     ]);
   const ordersError = live.error || history.error;
@@ -175,6 +177,16 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
   const orders = Array.from(new Map(rows.map(row => [row.id, row] as const)).values())
     .sort((a,b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 
+  // Derive badges only from a complete, unfiltered response. Retain exact
+  // global counts on filtered views and if PostgREST caps the result.
+  const active = live.data ?? [];
+  const [pendingRes, confirmedRes, readyRes] = globalCounts ?? (
+    !live.error && live.count === active.length ? [
+      { count: active.filter(row => row.status === 'pending').length },
+      { count: active.filter(row => ['approved','preparing'].includes(row.status)).length },
+      { count: active.filter(row => ['ready_for_pickup','out_for_delivery'].includes(row.status)).length }
+    ] : await countActive()
+  );
   const metrics = {
     pendingCount: pendingRes.count || 0,
     confirmedCount: confirmedRes.count || 0,
