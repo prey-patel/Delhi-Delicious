@@ -1,0 +1,74 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const ts = require('typescript')
+
+function load(file, mocks) {
+  const api = {}
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true }
+  }).outputText
+  const env = { NEXT_PUBLIC_SUPABASE_URL: 'https://example.invalid', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'test' }
+  new Function('exports', 'require', 'process', code)(api, id => {
+    if (id in mocks) return mocks[id]
+    if (id.startsWith('@/')) return {}
+    return require(id)
+  }, { env })
+  return api.default
+}
+
+const pages = ['/admin', '/admin/orders', '/admin/kds', '/admin/delivery', '/admin/inquiries', '/admin/reservations']
+test('only exact board GETs defer identity verification to the page', async () => {
+  const calls = []
+  let session = {}
+  const middleware = load('middleware.ts', {
+    'next/server': { NextResponse: { next: () => 'next', redirect: url => url.pathname } },
+    'next-intl/middleware': () => () => 'public',
+    './i18n/routing': {},
+    '@supabase/ssr': { createServerClient: () => ({ auth: {
+      getSession: async () => { calls.push('renew'); return {data:{session}} },
+      getUser: async () => { calls.push('verify'); return {data:{user:null}} }
+    } }) }
+  })
+  const visit = (pathname, method='GET') => middleware({method,nextUrl:{pathname,clone:()=>({})}})
+  for (const path of pages) {
+    assert.equal(await visit(path), 'next')
+    assert.equal(calls.pop(), 'renew')
+    assert.equal(await visit(path,'POST'), '/admin/login')
+    assert.equal(calls.pop(), 'verify')
+  }
+  assert.equal(await visit('/admin/orders/new'), '/admin/login')
+  assert.equal(calls.pop(), 'verify')
+  session = null
+  assert.equal(await visit('/admin/delivery'), '/admin/login')
+  assert.equal(calls.pop(), 'renew')
+  assert.equal(calls.length, 0)
+})
+
+for (const path of pages) {
+  test(path + ' rejects invalid sessions, disabled profiles and unauthorized roles before data reads', async () => {
+    let profile
+    let verified = 0
+    const db = {
+      auth: { getUser: async () => {
+        verified++
+        return {data:{user:profile ? {id:'user'} : null}}
+      } },
+      from(table) {
+        assert.ok(profile)
+        assert.equal(table, 'profiles')
+        return { select(){return this}, eq(key,id){assert.equal(id,'user');return this}, single(){return {data:profile}} }
+      }
+    }
+    const page = load('app' + path + '/page.tsx', {
+      'next/navigation': { redirect() { throw Error('rejected') } },
+      '@/lib/supabase/server': { createClient: async () => db }
+    })
+    for (profile of [null, {role:'owner',is_active:false}, {role:'unknown',is_active:true}]) {
+      await assert.rejects(page({searchParams:Promise.resolve({})}), /^Error: rejected$/)
+    }
+    assert.equal(verified,3)
+  })
+}

@@ -191,7 +191,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     // 5. Today's orders
     adminClient
       .from('orders')
-      .select('*')
+      .select('status, payment_status, total_amount, order_type, preparing_at, ready_at')
       .gte('created_at', todayBounds.start)
       .lte('created_at', todayBounds.end),
 
@@ -217,7 +217,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
         menu_item_id,
         item_name_en,
         item_name_pl,
-        line_total,
+        menu_items(image_url),
         orders!inner (
           created_at,
           status,
@@ -352,7 +352,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
   });
 
   // Calculate most popular item
-  const popularItemMap = new Map<string, { namePl: string; nameEn: string; qty: number }>();
+  const popularItemMap = new Map<string, { namePl: string; nameEn: string; imageUrl: string | null; qty: number }>();
   todayOrderItemsData.forEach(item => {
     const orders = item.orders;
     if (orders && orders.status === 'completed' && orders.payment_status === 'paid') {
@@ -364,6 +364,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
         existing.qty += qty;
       } else {
         popularItemMap.set(itemId, {
+          imageUrl: item.menu_items?.image_url || null,
           namePl: item.item_name_pl || 'Nieznany produkt',
           nameEn: item.item_name_en || 'Unknown Item',
           qty
@@ -374,30 +375,16 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
 
   let mostPopularItem: DashboardData['mostPopularItem'] = null;
   let maxQty = 0;
-  let mostPopularItemId = '';
 
-  for (const [id, val] of popularItemMap.entries()) {
+  for (const val of popularItemMap.values()) {
     if (val.qty > maxQty) {
       maxQty = val.qty;
       mostPopularItem = {
         namePl: val.namePl,
         nameEn: val.nameEn,
-        imageUrl: null,
+        imageUrl: val.imageUrl,
         orderCount: val.qty
       };
-      mostPopularItemId = id;
-    }
-  }
-
-  // Fetch the image URL of the most popular item
-  if (mostPopularItemId) {
-    const { data: itemMeta } = await adminClient
-      .from('menu_items')
-      .select('image_url')
-      .eq('id', mostPopularItemId)
-      .single();
-    if (itemMeta && itemMeta.image_url && mostPopularItem) {
-      mostPopularItem.imageUrl = itemMeta.image_url;
     }
   }
 

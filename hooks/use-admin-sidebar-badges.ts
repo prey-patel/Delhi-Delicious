@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { useAdminAlerts } from '@/components/admin/alerts/admin-alerts-context';
 import { createClient } from '@/lib/supabase/client';
 
 export type UserRole = 'owner' | 'manager' | 'kitchen' | 'staff';
@@ -10,7 +11,7 @@ export function useAdminSidebarBadges() {
   const [isActive, setIsActive] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
 
-  const [ordersApprovalCount, setOrdersApprovalCount] = useState<number>(0);
+  const { pendingCount: ordersApprovalCount } = useAdminAlerts();
   const [kdsCount, setKdsCount] = useState<number>(0);
   const [reservationsCount, setReservationsCount] = useState<number>(0);
   const [deliveryCount, setDeliveryCount] = useState<number>(0);
@@ -76,22 +77,6 @@ export function useAdminSidebarBadges() {
   }, []);
 
   // 2. Count Fetching Functions
-  const fetchOrdersApprovalCount = useCallback(async () => {
-    try {
-      const { count, error } = await supabase
-        .from('orders')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'pending')
-        .in('order_type', ['delivery', 'takeaway', 'dine_in']);
-
-      if (!error && count !== null) {
-        setOrdersApprovalCount(count);
-      }
-    } catch (err) {
-      console.error('[Sidebar Badges] Error fetching pending orders count:', err);
-    }
-  }, [supabase]);
-
   const fetchKdsCount = useCallback(async () => {
     try {
       const { count, error } = await supabase
@@ -158,7 +143,6 @@ export function useAdminSidebarBadges() {
     if (ordersDebounceRef.current) clearTimeout(ordersDebounceRef.current);
     ordersDebounceRef.current = setTimeout(() => {
       if (role === 'owner' || role === 'manager') {
-        fetchOrdersApprovalCount();
         fetchKdsCount();
         fetchDeliveryCount();
       } else if (role === 'kitchen') {
@@ -167,7 +151,7 @@ export function useAdminSidebarBadges() {
         fetchDeliveryCount();
       }
     }, 300);
-  }, [role, fetchOrdersApprovalCount, fetchKdsCount, fetchDeliveryCount]);
+  }, [role, fetchKdsCount, fetchDeliveryCount]);
 
   const triggerReservationsRefetch = useCallback(() => {
     if (reservationsDebounceRef.current) clearTimeout(reservationsDebounceRef.current);
@@ -193,7 +177,6 @@ export function useAdminSidebarBadges() {
 
     // Run initial fetches
     if (role === 'owner' || role === 'manager') {
-      fetchOrdersApprovalCount();
       fetchKdsCount();
       fetchReservationsCount();
       fetchDeliveryCount();
@@ -206,7 +189,7 @@ export function useAdminSidebarBadges() {
 
     const channel = supabase.channel('admin-sidebar-badges-channel');
 
-    const canSeeOrders = ['owner', 'manager', 'kitchen'].includes(role);
+    const canSeeOrders = ['owner', 'manager', 'kitchen', 'staff'].includes(role);
     const canSeeReservations = ['owner', 'manager'].includes(role);
 
     if (canSeeOrders) {
@@ -253,7 +236,6 @@ export function useAdminSidebarBadges() {
       if (channelStatusRef.current !== 'SUBSCRIBED') {
         console.log(`[Sidebar Badges Polling Fallback] Realtime channel is ${channelStatusRef.current}. Polling database counts...`);
         if (role === 'owner' || role === 'manager') {
-          fetchOrdersApprovalCount();
           fetchKdsCount();
           fetchReservationsCount();
           fetchDeliveryCount();
@@ -277,7 +259,6 @@ export function useAdminSidebarBadges() {
     role,
     isActive,
     loading,
-    fetchOrdersApprovalCount,
     fetchKdsCount,
     fetchDeliveryCount,
     fetchReservationsCount,

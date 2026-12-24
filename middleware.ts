@@ -8,6 +8,13 @@ const handleIntl = createMiddleware({
   localeDetection: false
 });
 
+// Each exact GET page below calls getUser() and checks the active profile and
+// role before reading any staff data. Never use session contents for authorization.
+const verifiedInPage = new Set([
+  '/admin', '/admin/orders', '/admin/delivery', '/admin/kds',
+  '/admin/inquiries', '/admin/reservations',
+]);
+
 export default async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -43,9 +50,17 @@ export default async function middleware(request: NextRequest) {
           },
         });
 
-        const { data: { user }, error } = await supabase.auth.getUser();
-
-        if (error || !user) {
+        // Keep cookie renewal here, including refreshed cookies for Server Components.
+        // Mutations and all other routes retain the full middleware check.
+        const hasSession = async () => {
+          if (request.method === 'GET' && verifiedInPage.has(pathname)) {
+            const { data, error } = await supabase.auth.getSession();
+            return !error && !!data.session;
+          }
+          const { data, error } = await supabase.auth.getUser();
+          return !error && !!data.user;
+        };
+        if (!(await hasSession())) {
           const redirectUrl = request.nextUrl.clone();
           redirectUrl.pathname = '/admin/login';
           return NextResponse.redirect(redirectUrl);

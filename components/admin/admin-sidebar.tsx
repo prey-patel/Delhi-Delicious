@@ -1,16 +1,32 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
-import Link from 'next/link';
+import Link, {useLinkStatus} from 'next/link';
 import Image from 'next/image';
 import {usePathname} from 'next/navigation';
 import {useLocale} from 'next-intl';
 import AdminTopbar from "./admin-topbar";
-import {Grid2X2, LayoutDashboard, ShoppingBag, CalendarDays, ChefHat, BookOpen, Settings, Users, ChartNoAxesCombined, Activity, ClipboardList, Truck, Mail, Layers, Star, X, Search, ArrowUpRight} from 'lucide-react';
+import {LoaderCircle, Grid2X2, LayoutDashboard, ShoppingBag, CalendarDays, ChefHat, BookOpen, Settings, Users, ChartNoAxesCombined, Activity, ClipboardList, Truck, Mail, Layers, Star, X, Search, ArrowUpRight} from 'lucide-react';
 import {ROUTES} from '@/lib/routes/path';
 import {useAdminSidebarBadges} from '@/hooks/use-admin-sidebar-badges';
 
 const a = ROUTES.admin;
+// Warm only JS on navigation intent. Fetch live records on the actual visit.
+const boardModules: Record<string, () => Promise<unknown>> = {
+  [a.orders]: () => import('./orders/orders-dashboard'),
+  [a.delivery]: () => import('./delivery/delivery-dispatch-board'),
+  [a.kds]: () => import('./kds/kds-board'),
+};
+function warmBoard(href:string) {
+  if ((navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData) return;
+  void boardModules[href]?.().catch(() => undefined);
+}
+
+function NavIcon({icon:Icon}:{icon:typeof Truck}) {
+  const {pending}=useLinkStatus();
+  return pending ? <LoaderCircle size={19} className="motion-safe:animate-spin" aria-hidden/> : <Icon size={19}/>;
+}
+
 const groups = [
   {title:['Service','Obsługa'], items:[
     {href:a.dashboard,icon:LayoutDashboard,label:['Overview','Przegląd']},
@@ -73,8 +89,10 @@ export default function AdminSidebar({isOpen,onOpen,onClose}:{isOpen:boolean;onO
         <span>Delhi Delicious<small>Ząbki</small></span>
       </Link>
       <nav aria-label={i?'Obsługa':'Service'}>
-        {primary.map(({href,label,icon:Icon})=><Link key={href} href={href} aria-current={active(href)?'page':undefined}>
-          <Icon size={19}/><span>{label[i]}</span>{badge(href)}
+        {primary.map(({href,label,icon:Icon})=><Link key={href} href={href}
+          onPointerEnter={()=>warmBoard(href)} onFocus={()=>warmBoard(href)}
+          aria-current={active(href)?'page':undefined}>
+          <NavIcon icon={Icon}/><span>{label[i]}</span>{badge(href)}
         </Link>)}
         <button onClick={onOpen} aria-expanded={isOpen} aria-haspopup="dialog" title={more+' (Ctrl K)'}>
           <Grid2X2 size={18}/><span>{i?'Więcej':'More'}</span>
