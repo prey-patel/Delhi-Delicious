@@ -90,13 +90,36 @@ test('location lookup validates coordinates and returns only nearby Polish addre
   assert.equal((await send()).status,429)
   assert.equal(calls,0)
   limited=false
-  assert.deepEqual((await send()).body,{street:'Testowa 33',postal:'05-091',city:'Ząbki',number:true})
+  assert.deepEqual((await send()).body,{street:'Testowa 33',postal:'05-091',city:'Ząbki',number:true,metres:0})
+  location.lat=52.298
+  assert.equal((await send()).body.metres,891)
   delete parts.street_number
   assert.equal((await send()).body.number,false)
   location.lat=52.30
   assert.equal((await send()).status,422)
   location.lat=52.29
   parts.country='DE'
+  assert.equal((await send()).status,422)
+})
+test('pin search only uses Photon and ranks nearby Polish buildings by distance',async()=>{
+  const building=(lat,housenumber,countrycode='PL')=>({geometry:{coordinates:[21.11,lat]},
+    properties:{countrycode,housenumber,street:'Testowa',city:'Ząbki',postcode:'05-091'}})
+  let features=[building(52.29,'5','DE'),building(52.291,'1'),building(52.2902,'2'),building(52.29,undefined)]
+  const {POST}=load('app/api/address/route.ts',{
+    'next/server':{NextResponse:{json:(body,{status})=>({body,status})}},
+    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited:false})}
+  },async(url,options)=>{
+    assert.equal(new URL(url).origin,'https://photon.komoot.io')
+    assert.equal(new URL(url).searchParams.has('key'),false)
+    assert.equal(options.cache,'no-store')
+    return {ok:true,json:async()=>({features})}
+  })
+  const send=()=>POST({json:async()=>({locale:'en',latitude:52.29,longitude:21.11,pin:true}),
+    headers:new Map([['content-type','application/json']])})
+  assert.deepEqual((await send()).body,{street:'Testowa 2',postal:'05-091',city:'Ząbki',number:true,metres:22})
+  features=[building(52.31,'1')]
+  assert.equal((await send()).status,422)
+  features=[]
   assert.equal((await send()).status,422)
 })
 test('device location handles denial, imprecision, cancellation and successful lookup',async()=>{
@@ -114,9 +137,9 @@ test('device location handles denial, imprecision, cancellation and successful l
   const request=new AbortController()
   geolocation.getCurrentPosition=(_,fail)=>fail({code:1})
   assert.equal(await api.locateAddress(false,request.signal),'denied')
-  geolocation.getCurrentPosition=ok=>ok({coords:{accuracy:500}})
+  geolocation.getCurrentPosition=ok=>ok({coords:{accuracy:1001}})
   assert.equal(await api.locateAddress(false,request.signal),'imprecise')
-  geolocation.getCurrentPosition=ok=>ok({coords:{latitude:52,longitude:21,accuracy:10}})
+  geolocation.getCurrentPosition=ok=>ok({coords:{latitude:52,longitude:21,accuracy:1000}})
   request.abort()
   await api.locateAddress(false,request.signal)
   assert.equal(calls,0)

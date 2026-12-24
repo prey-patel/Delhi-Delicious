@@ -10,6 +10,7 @@ const requestSchema=z.union([z.object({
   place:z.string().regex(/^[A-Za-z0-9_-]{5,256}$/).optional()
 }).strict().refine(v=>!!v.place!==!!v.input),z.object({
   locale:z.enum(['pl','en']),
+  pin:z.literal(true).optional(),
   latitude:z.number().min(-90).max(90),
   longitude:z.number().min(-180).max(180)
 }).strict()])
@@ -17,6 +18,38 @@ const requestSchema=z.union([z.object({
 type GeoResult={
   address_components:{types:string[];long_name:string;short_name:string}[]
   geometry:{location:{lat:number;lng:number}}
+}
+
+type Candidate={lat:number;lng:number;street?:string;number?:string;city?:string;postal?:string}
+function nearest(latitude:number,longitude:number,places:Candidate[]){
+  const candidates=places.flatMap(p=>{
+    if(!p.street)return []
+    const metres=111320*Math.hypot(p.lat-latitude,(p.lng-longitude)*Math.cos(latitude*Math.PI/180))
+    if(!Number.isFinite(metres)||metres>1000)return []
+    return [{metres,street:[p.street,p.number].filter(Boolean).join(' '),number:!!p.number,
+      postal:p.postal||'',city:p.city||''}]
+  }).sort((a,b)=>a.metres-b.metres)
+  // Prefer a nearby numbered building over an unnumbered road.
+  const best=candidates.find(p=>p.number&&p.metres<=100)??candidates[0]
+  return best?reply({...best,metres:Math.round(best.metres)}):reply({},422)
+}
+
+type Feature={geometry:{coordinates:[number,number]};properties:{
+  countrycode:string;street?:string;name?:string;type?:string;housenumber?:string;postcode?:string;city?:string
+}}
+async function reversePin(latitude:number,longitude:number){
+  const params=new URLSearchParams({lat:latitude.toFixed(5),lon:longitude.toFixed(5),radius:'1',limit:'12',lang:'pl'})
+  const res=await fetch('https://photon.komoot.io/reverse?'+params,{
+    cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'User-Agent':'DelhiDelicious/1.0 (https://delhidelicious.pl)'}
+  })
+  if(!res.ok)return reply({},503)
+  const data=await res.json()
+  return nearest(latitude,longitude,(data.features as Feature[]).flatMap(({geometry,properties:p})=>{
+    if(p.countrycode?.toUpperCase()!=='PL')return []
+    const [lng,lat]=geometry.coordinates
+    return [{lat,lng,street:p.street||(p.type==='street'?p.name:undefined),number:p.housenumber,
+      postal:p.postcode,city:p.city}]
+  }))
 }
 
 async function reverse(latitude:number,longitude:number,locale:string,key:string){
@@ -28,20 +61,15 @@ async function reverse(latitude:number,longitude:number,locale:string,key:string
   const data=await res.json()
   if(data.status==='ZERO_RESULTS')return reply({},422)
   if(data.status!=='OK')return reply({},503)
-  for(const result of data.results as GeoResult[]){
+  return nearest(latitude,longitude,(data.results as GeoResult[]).flatMap(result=>{
     const part=(type:string)=>result.address_components.find(c=>c.types.includes(type))
     const street=part('route')?.long_name
-    if(part('country')?.short_name!=='PL'||!street)continue
+    if(part('country')?.short_name!=='PL'||!street)return []
     const {lat,lng}=result.geometry.location
-    // Avoid assigning a distant building when Google returns a nearby road or town.
-    const metres=111320*Math.hypot(lat-latitude,(lng-longitude)*Math.cos(latitude*Math.PI/180))
-    if(!Number.isFinite(metres)||metres>100)continue
     const number=part('street_number')?.long_name
-    return reply({street:[street,number].filter(Boolean).join(' '),number:!!number,
-      postal:part('postal_code')?.long_name||'',
-      city:part('locality')?.long_name||part('postal_town')?.long_name||''})
-  }
-  return reply({},422)
+    return [{lat,lng,street,number,postal:part('postal_code')?.long_name,
+      city:part('locality')?.long_name||part('postal_town')?.long_name}]
+  }))
 }
 function reply(value:unknown,status=200){
   return NextResponse.json(value,{status,headers:{'Cache-Control':'private, no-store'}})
@@ -62,6 +90,7 @@ export async function POST(req:NextRequest){
     const hash=createHmac('sha256',secret).update('address:'+ip).digest('hex')
     if((await isRateLimited(hash,'order_status_lookup',40,60)).limited)return reply({},429)
     if('latitude' in parsed.data){
+      if(parsed.data.pin)return await reversePin(parsed.data.latitude,parsed.data.longitude)
       if(!mapsKey)return unavailable('CONFIG')
       return await reverse(parsed.data.latitude,parsed.data.longitude,locale,mapsKey)
     }

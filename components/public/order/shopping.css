@@ -36,6 +36,19 @@
 
 .street-suggest{position:relative;min-width:0}
 .dd-shop .current-location{margin-block:14px}
+.dd-shop .current-location>button,.dd-suggestion button{margin:4px 8px 4px 0}
+.dd-suggestion{padding:12px 16px;margin-top:8px;border-left:3px solid #bb581e;background:#fff9f2}
+.dd-suggestion strong{display:block;margin:6px 0}
+.dd-map-dialog{position:fixed;inset:0;margin:auto;background:#fffdf9;color:#381c0d;border:0;border-radius:20px;width:min(94vw,560px);max-height:92dvh;overflow:auto;padding:20px;box-shadow:0 12px 48px #29140138}
+.dd-map-dialog::backdrop{background:#25100799}
+.dd-map-dialog h3{font-size:21px;font-weight:650}
+.dd-map-dialog p,.dd-map-dialog section{font-size:14px;margin:6px 0 12px;line-height:1.45}
+.dd-map-dialog footer{display:flex;justify-content:space-between;background:none;padding:0;gap:8px}
+.dd-map-dialog footer button{font-weight:600;min-height:44px;background:#fff0df;border-radius:12px;padding:8px 16px}
+.dd-map-dialog footer button:last-child{background:#933b0d;color:white}
+.dd-map-dialog footer button:disabled{opacity:.55}
+.dd-map-canvas{height:clamp(210px,43dvh,390px);border-radius:14px;background:#f3ece4;isolation:isolate}
+.dd-map-canvas .dd-pin:before{content:'';display:block;width:32px;height:32px;background:radial-gradient(circle,#fff 23%,#a63c09 25%);border:2px solid white;box-shadow:0 2px 6px #29140155;border-radius:50% 50% 0 50%;transform:translateY(-5px) rotate(45deg)}
 .dd-shop .current-location button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;border:1px solid #e7c7a6;border-radius:12px;padding:9px 16px;background:#fff5e8;color:#85360e;font-size:15px;font-weight:600}
 .dd-shop .current-location button:hover{background:#ffe9cc}
 .dd-shop .current-location button:focus-visible{outline:2px solid #913d13;outline-offset:3px}

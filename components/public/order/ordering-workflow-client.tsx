@@ -140,7 +140,7 @@ export default function OrderingWorkflowClient({
   const [postalCode, setPostalCode] = useState('');
   const [city, setCity] = useState(restaurant.city);
   const [needNumber,setNeedNumber]=useState(false);
-  const [detected,setDetected]=useState(false);
+  const [detected,setDetected]=useState<'google'|'osm'|false>(false);
   const streetProps={
     pl:locale==='pl',enabled:!preview&&routingConfigured,
     choose:(a:{street:string;city:string;postal:string;number?:boolean})=>{
@@ -229,11 +229,12 @@ export default function OrderingWorkflowClient({
   const [loading, setLoading] = useState(false);
   const locationLookup=useCurrentLocation(pl,
     JSON.stringify([streetAddress,postalCode,city,apartment,workflowStep,orderType,preview,routingConfigured]),
-    address=>{streetProps.choose(address);setDetected(true)})
+    (address,source)=>{streetProps.choose(address);setDetected(source)})
   const locationButton=streetProps.enabled&&!loading&&<>
     {locationLookup.button}
     {detected&&<p role="status" className="text-sm font-medium text-primary">
-      {pl?'Sprawdź adres z Google Maps, szczególnie numer budynku.':'Check the address from Google Maps, especially the building number.'}
+      {detected==='google'?'Google Maps':<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
+      {' · '}{pl?'Sprawdź adres, szczególnie numer budynku.':'Check the address, especially the building number.'}
     </p>}
   </>
   const [error, setError] = useState<string | null>(null);
