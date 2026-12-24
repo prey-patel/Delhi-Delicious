@@ -27,8 +27,7 @@ export default async function ContactPage({ params }: Props) {
   const tNav = await getTranslations('nav');
 
   // Load public settings and opening hours server-side
-  const settings = await getPublicSystemSettings();
-  const openingHoursData = await getPublicOpeningHours(locale);
+  const [settings, openingHoursData] = await Promise.all([getPublicSystemSettings(), getPublicOpeningHours(locale)]);
 
   const address = settings.restaurant_full_address || settings.restaurant_address || restaurant.address;
   const phone = settings.restaurant_phone || restaurant.phone;

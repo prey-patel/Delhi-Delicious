@@ -159,6 +159,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
   
   useEffect(() => {
     const supabase = createClient();
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const channel = supabase
       .channel('realtime-orders-dashboard')
       .on(
@@ -182,7 +183,11 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
             const deletedOrder = payload.old as { id: string };
             setOrders(prev => prev.filter(o => o.id !== deletedOrder.id));
           }
-          router.refresh();
+          // Apply row changes immediately, coalesce total/filter reconciliation.
+          if (!refreshTimer) refreshTimer = setTimeout(() => {
+            refreshTimer = undefined;
+            router.refresh();
+          }, 200);
         }
       )
       .subscribe((status) => {
@@ -199,6 +204,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
     }, 30000);
 
     return () => {
+      clearTimeout(refreshTimer);
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
     };
@@ -596,7 +602,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                       <td className="p-4 space-y-0.5">
                         <div className="font-semibold text-foreground text-sm flex items-center gap-1.5">
                           {order.customer_name}
-                          <Link href={`/admin/orders/${order.id}`} title="View order details">
+                          <Link prefetch={false} href={`/admin/orders/${order.id}`} title="View order details">
                             <Eye className="w-3.5 h-3.5 text-primary hover:opacity-80 cursor-pointer" />
                           </Link>
                         </div>
@@ -700,7 +706,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                       <td className="p-4 text-right">
                         <div className="flex justify-end gap-1.5 items-center flex-wrap">
                           {/* View details */}
-                          <Link href={`/admin/orders/${order.id}`}>
+                          <Link prefetch={false} href={`/admin/orders/${order.id}`}>
                             <Button
                               variant="outline"
                               className="border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 flex items-center gap-1.5 h-auto"
@@ -824,7 +830,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                     <div>
                       <div className="font-semibold text-foreground text-sm flex items-center gap-1.5">
                         {order.customer_name}
-                        <Link aria-label={pl?"Szczegóły":"View details"} href={`/admin/orders/${order.id}`}>
+                        <Link prefetch={false} aria-label={pl?"Szczegóły":"View details"} href={`/admin/orders/${order.id}`}>
                           <Eye className="w-3.5 h-3.5 text-primary hover:opacity-80" />
                         </Link>
                       </div>
@@ -910,7 +916,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
                   {/* Actions footer */}
                   <div className="flex flex-wrap gap-2 justify-end pt-1 border-t border-border">
                     {/* View Details */}
-                    <Link href={`/admin/orders/${order.id}`}>
+                    <Link prefetch={false} href={`/admin/orders/${order.id}`}>
                       <Button
                         variant="outline"
                         className="border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-wider px-2.5 py-1.5 h-auto flex items-center gap-1.5"

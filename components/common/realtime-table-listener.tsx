@@ -18,6 +18,8 @@ export default function RealtimeTableListener({
   pollingIntervalMs = 20000 // default 20 seconds polling fallback
 }: Props) {
   const router = useRouter();
+  // Layout renders create new arrays even when the subscribed tables are unchanged.
+  const tableKey = tables.join(',');
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const statusRef = useRef<string>('INITIAL');
 
@@ -33,13 +35,14 @@ export default function RealtimeTableListener({
   }, [router, debounceMs]);
 
   useEffect(() => {
-    if (tables.length === 0) return;
+    if (!tableKey) return;
+    statusRef.current = 'INITIAL';
     const supabase = createClient();
     
     // Set up Supabase Realtime channel
     const channel = supabase.channel(channelName);
     
-    tables.forEach(table => {
+    tableKey.split(',').forEach(table => {
       channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table },
@@ -70,7 +73,7 @@ export default function RealtimeTableListener({
       clearInterval(pollInterval);
       supabase.removeChannel(channel);
     };
-  }, [tables, channelName, pollingIntervalMs, triggerRefresh]);
+  }, [tableKey, channelName, pollingIntervalMs, triggerRefresh]);
 
   return null;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { loadDeliveryOrders } from '@/lib/admin/live-orders';
 import {menuName} from '@/lib/admin/menu-name';
 import React, { useState, useEffect, useRef, useCallback, useTransition, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -540,81 +541,13 @@ export default function DeliveryDispatchBoard({
   const isLight = theme === 'light';
 
   // ─── Data Fetching ──────────────────────────────────────────────────
+  const latestLoad = useRef(0);
   const fetchOrders = useCallback(async () => {
+    const request = ++latestLoad.current;
     try {
       const supabase = createClient();
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-
-      // Fetch active delivery orders
-      const { data: activeOrders, error: activeError } = await supabase
-        .from('orders')
-        .select(`
-          id, status, order_type,
-          customer_name, customer_email, customer_phone, customer_notes,
-          delivery_address, delivery_postal_code, delivery_city,
-          delivery_fee, items_subtotal, packaging_total, total_amount,
-          payment_method, payment_status, token,
-          estimated_time,
-          delivery_distance_car_meters, delivery_duration_car_seconds,
-          delivery_latitude, delivery_longitude,
-          created_at, updated_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at
-        `)
-        .in('status', ['ready_for_pickup', 'out_for_delivery'])
-        .eq('order_type', 'delivery')
-        .order('ready_at', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: true });
-
-      if (activeError) throw activeError;
-
-      // Fetch today's completed deliveries
-      const { data: completedOrders, error: completedError } = await supabase
-        .from('orders')
-        .select(`
-          id, status, order_type,
-          customer_name, customer_email, customer_phone, customer_notes,
-          delivery_address, delivery_postal_code, delivery_city,
-          delivery_fee, items_subtotal, packaging_total, total_amount,
-          payment_method, payment_status, token,
-          estimated_time,
-          delivery_distance_car_meters, delivery_duration_car_seconds,
-          delivery_latitude, delivery_longitude,
-          created_at, updated_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at
-        `)
-        .eq('status', 'completed')
-        .eq('order_type', 'delivery')
-        .gte('completed_at', todayStart.toISOString())
-        .order('completed_at', { ascending: false })
-        .limit(50);
-
-      if (completedError) throw completedError;
-
-      const allOrders = [...(activeOrders || []), ...(completedOrders || [])];
-
-      // Fetch items for all orders
-      const orderIds = allOrders.map(o => o.id);
-      let orderItemsMap: Record<string, any[]> = {};
-
-      if (orderIds.length > 0) {
-        const { data: items } = await supabase
-          .from('order_items')
-          .select(`
-            id, order_id, item_name_pl, item_name_en,
-            quantity, unit_price, customer_notes, kitchen_notes,
-            allergens_snapshot, spice_level_snapshot
-          `)
-          .in('order_id', orderIds);
-
-        (items || []).forEach(item => {
-          if (!orderItemsMap[item.order_id]) orderItemsMap[item.order_id] = [];
-          orderItemsMap[item.order_id].push(item);
-        });
-      }
-
-      const assembled = allOrders.map(order => ({
-        ...order,
-        items: orderItemsMap[order.id] || [],
-      }));
+      const assembled = await loadDeliveryOrders(supabase);
+      if (request !== latestLoad.current) return;
 
       // Detect newly arrived ready_for_pickup orders
       const currentReadyIds = new Set(
@@ -648,15 +581,15 @@ export default function DeliveryDispatchBoard({
   useEffect(() => {
     const supabase = createClient();
 
-    const channel = supabase
-      .channel('delivery-dispatch-orders')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        () => {
-          fetchOrders();
-        }
-      )
+    // An order and its line items can arrive as separate realtime events.
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (pending) return;
+      pending = setTimeout(() => { pending = undefined; void fetchOrders() }, 120);
+    };
+    const channel = supabase.channel('delivery-dispatch-orders')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, schedule)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, schedule)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setIsConnected(true);
@@ -672,6 +605,7 @@ export default function DeliveryDispatchBoard({
 
     return () => {
       clearInterval(interval);
+      clearTimeout(pending);
       supabase.removeChannel(channel);
     };
   }, [fetchOrders]);

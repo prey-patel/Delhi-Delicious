@@ -62,9 +62,7 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
           channelName="admin-kds-global-realtime"
           tables={[
             'system_settings',
-            'operational_status',
-            'orders',
-            'order_items'
+            'operational_status'
           ]}
         />
         <main className="p-4 sm:p-6">
@@ -94,8 +92,8 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
             'packaging_fee_rules',
             'site_content',
             'dining_tables',
-            'orders',
-            'order_items',
+            // The live boards already subscribe and refresh their own data.
+            ...(['/admin/delivery', '/admin/orders'].includes(pathname) ? [] : ['orders', 'order_items']),
             'reservations'
           ]}
         />

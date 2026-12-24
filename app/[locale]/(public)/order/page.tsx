@@ -26,13 +26,9 @@ export default async function PublicOrderPage({ params }: Props) {
 
 
 
-  // Load public menu categories and available items
-  const { categories, items, preview } = await getStoreMenu();
-  const availableItems = items.filter(item => item.is_available);
-
-  // Load operational status, settings, opening hours, and packaging rules concurrently
   const adminClient = createAdminClient();
-  const [opStatusRes, settings, openingHoursData, packagingRulesRes, menuItemPackagingRulesRes] = await Promise.all([
+  const [{ categories, items: availableItems, preview }, opStatusRes, settings, openingHoursData, packagingRulesRes, menuItemPackagingRulesRes] = await Promise.all([
+    getStoreMenu(),
     adminClient.from('operational_status').select('delivery_enabled, takeaway_enabled').single(),
     getPublicSystemSettings(),
     getPublicOpeningHours(locale),

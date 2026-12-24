@@ -59,11 +59,22 @@ export async function calculateOrderTotalServerSide(
 
   const itemIds = items.map(item => item.menu_item_id);
 
-  // 1. Fetch menu items from DB (only active, non-deleted, available items)
-  const { data: dbItems, error: itemsError } = await adminClient
-    .from('menu_items')
-    .select('id, name_pl, name_en, price, is_available, is_active, is_deleted, allergens, spiciness')
-    .in('id', itemIds);
+  const [{ data: dbItems, error: itemsError }, { data: packagingRules }, { data: itemPackagingMaps }] =
+    await Promise.all([
+      adminClient
+        .from('menu_items')
+        .select('id, name_pl, name_en, price, is_available, is_active, is_deleted, allergens, spiciness')
+        .in('id', itemIds),
+      adminClient
+        .from('packaging_fee_rules')
+        .select('*')
+        .eq('is_active', true),
+      adminClient
+        .from('menu_item_packaging_rules')
+        .select('*')
+        .in('menu_item_id', itemIds)
+        .eq('is_required', true),
+    ]);
 
   if (itemsError || !dbItems || dbItems.length !== itemIds.length) {
     throw new Error('Some selected items are not available or do not exist');
@@ -94,19 +105,6 @@ export async function calculateOrderTotalServerSide(
       spiciness: item.spiciness || 0,
     };
   });
-
-  // 2. Fetch active packaging fee rules
-  const { data: packagingRules } = await adminClient
-    .from('packaging_fee_rules')
-    .select('*')
-    .eq('is_active', true);
-
-  // Fetch packaging mappings for these menu items
-  const { data: itemPackagingMaps } = await adminClient
-    .from('menu_item_packaging_rules')
-    .select('*')
-    .in('menu_item_id', itemIds)
-    .eq('is_required', true);
 
   // 3. Compute items subtotal in grosz (cents)
   let subtotalGrosz = 0;

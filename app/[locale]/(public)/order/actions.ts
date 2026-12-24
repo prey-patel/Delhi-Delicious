@@ -1,5 +1,6 @@
 'use server';
 
+import { after } from 'next/server';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -13,7 +14,6 @@ import {
   sendOrderRequestReceivedCustomerEmail,
   sendOrderNewAdminEmail
 } from '@/lib/email/send-order-emails';
-
 
 export async function createOrderRequestAction(rawData: any) {
   try {
@@ -86,11 +86,31 @@ export async function createOrderRequestAction(rawData: any) {
 
     const adminClient = createAdminClient();
 
-    // 3. Operational Status Verification
-    const { data: opStatus } = await adminClient
-      .from('operational_status')
-      .select('delivery_enabled, takeaway_enabled')
-      .single();
+    const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
+    const year = nowInWarsaw.getFullYear();
+    const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
+    const day = String(nowInWarsaw.getDate()).padStart(2, '0');
+    const todayLocalDate = `${year}-${month}-${day}`;
+
+    const dayOfWeek = nowInWarsaw.getDay();
+    const [{ data: opStatus }, { data: holiday }, { data: serviceHour }] = await Promise.all([
+      adminClient
+        .from('operational_status')
+        .select('delivery_enabled, takeaway_enabled')
+        .single(),
+      adminClient
+        .from('holiday_closures')
+        .select('id, title_pl, title_en')
+        .eq('date', todayLocalDate)
+        .eq('is_closed', true)
+        .maybeSingle(),
+      adminClient
+        .from('service_hours')
+        .select('open_time, close_time, is_closed')
+        .eq('service_type', data.order_type)
+        .eq('day_of_week', dayOfWeek)
+        .maybeSingle(),
+    ]);
 
     if (opStatus) {
       if (data.order_type === 'delivery' && !opStatus.delivery_enabled) {
@@ -111,20 +131,7 @@ export async function createOrderRequestAction(rawData: any) {
       }
     }
 
-    // 4. Timezone & Opening status checks
-    const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-    const year = nowInWarsaw.getFullYear();
-    const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-    const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-    const todayLocalDate = `${year}-${month}-${day}`;
-
     // Holiday closures check
-    const { data: holiday } = await adminClient
-      .from('holiday_closures')
-      .select('id, title_pl, title_en')
-      .eq('date', todayLocalDate)
-      .eq('is_closed', true)
-      .maybeSingle();
 
     if (holiday) {
       const holidayName = data.source_language === 'pl' ? holiday.title_pl : holiday.title_en;
@@ -137,13 +144,6 @@ export async function createOrderRequestAction(rawData: any) {
     }
 
     // Daily service hours check
-    const dayOfWeek = nowInWarsaw.getDay(); // 0 = Sunday, 1 = Monday ...
-    const { data: serviceHour } = await adminClient
-      .from('service_hours')
-      .select('open_time, close_time, is_closed')
-      .eq('service_type', data.order_type)
-      .eq('day_of_week', dayOfWeek)
-      .maybeSingle();
 
     if (serviceHour) {
       if (serviceHour.is_closed) {
@@ -332,26 +332,19 @@ export async function createOrderRequestAction(rawData: any) {
       };
     }
 
-    // 7.5 Calculate delivery distance and route metrics (non-blocking)
-    if (data.order_type === 'delivery') {
-      try {
-        await calculateDeliveryDistance(newOrder.id);
-      } catch (distErr) {
-        console.error('Failed to calculate delivery distance:', distErr);
+    // Prices and items are committed. Let Next keep these independent tasks alive
+    // after returning the receipt instead of holding checkout open for providers.
+    after(async () => {
+      const results = await Promise.allSettled([
+        sendOrderRequestReceivedCustomerEmail(newOrder.id),
+        sendOrderNewAdminEmail(newOrder.id),
+        import('@/lib/push/dispatch-order-push').then(m => m.dispatchOrderPush(newOrder.id, 'pending-admin')),
+        data.order_type === 'delivery' ? calculateDeliveryDistance(newOrder.id) : Promise.resolve(),
+      ]);
+      for (const result of results) {
+        if (result.status === 'rejected') console.error('Order follow-up failed', result.reason);
       }
-    }
-
-    // Trigger transactional email notifications
-    await sendOrderRequestReceivedCustomerEmail(newOrder.id);
-    await sendOrderNewAdminEmail(newOrder.id);
-
-    // Trigger PWA push notifications (non-blocking, isolated)
-    try {
-      const { dispatchOrderPush } = await import('@/lib/push/dispatch-order-push');
-      await dispatchOrderPush(newOrder.id, 'pending-admin');
-    } catch (pushErr) {
-      console.error('Failed to dispatch order push alert:', pushErr);
-    }
+    });
 
     return {
       success: true,
@@ -364,7 +357,6 @@ export async function createOrderRequestAction(rawData: any) {
       orderType: data.order_type,
       deliveryZoneAction: pricingResult.deliveryZoneAction
     };
-
 
   } catch (err: any) {
     console.error('Server error in createOrderRequestAction:', err);

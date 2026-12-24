@@ -1,5 +1,7 @@
 'use server';
 
+import { after } from 'next/server';
+
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -73,15 +75,12 @@ export async function confirmOrderAction(id: string, etaMinutes: number) {
     }
 
     // Trigger customer email notification
-    await sendOrderApprovedCustomerEmail(id);
+    after(async () => { await sendOrderApprovedCustomerEmail(id); });
 
-    // Trigger PWA push notifications (non-blocking, isolated)
-    try {
+    after(async () => {
       const { dispatchOrderPush } = await import('@/lib/push/dispatch-order-push');
       await dispatchOrderPush(id, 'approved-kds');
-    } catch (pushErr) {
-      console.error('Failed to dispatch approved order push alert:', pushErr);
-    }
+    });
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
@@ -125,7 +124,7 @@ export async function rejectOrderAction(id: string, reason?: string | null) {
     }
 
     // Trigger customer email notification
-    await sendOrderRejectedCustomerEmail(id);
+    after(async () => { await sendOrderRejectedCustomerEmail(id); });
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
@@ -213,7 +212,7 @@ export async function markOrderReadyAction(id: string) {
     }
 
     if (order.order_type === 'takeaway') {
-      await sendOrderReadyForPickupCustomerEmail(id);
+      after(async () => { await sendOrderReadyForPickupCustomerEmail(id); });
     }
 
     revalidatePath('/[locale]/order/status', 'layout');
@@ -316,7 +315,7 @@ export async function completeOrderAction(id: string, paymentReceived: boolean) 
     }
 
     if (order.order_type === 'delivery') {
-      await sendOrderDeliveredCustomerEmail(id);
+      after(async () => { await sendOrderDeliveredCustomerEmail(id); });
     }
 
     revalidatePath('/[locale]/order/status', 'layout');

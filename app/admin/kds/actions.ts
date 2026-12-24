@@ -1,5 +1,7 @@
 'use server';
 
+import { after } from 'next/server';
+
 import { sendOrderReadyForPickupCustomerEmail } from '@/lib/email/send-order-emails';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
@@ -121,7 +123,7 @@ export async function kdsMarkReadyAction(orderId: string) {
     }
 
     if (order.order_type === 'takeaway') {
-      await sendOrderReadyForPickupCustomerEmail(orderId);
+      after(async () => { await sendOrderReadyForPickupCustomerEmail(orderId); });
     }
     revalidatePath('/admin/kds', 'layout');
     revalidatePath('/admin/orders', 'layout');

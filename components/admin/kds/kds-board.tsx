@@ -1,5 +1,6 @@
 'use client';
 
+import { loadKitchenOrders } from '@/lib/admin/live-orders';
 import React, { useState, useEffect, useCallback, useRef, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -31,7 +32,6 @@ type Props = {
   userRole: string;
 };
 
-const KITCHEN_STATUSES = ['approved', 'preparing'];
 const POLL_INTERVAL = 30000; // 30 seconds fallback
 
 export default function KdsBoard({ initialOrders, userRole }: Props) {
@@ -84,59 +84,13 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   }, []);
 
   // Fetch latest orders from server
+  const latestLoad = useRef(0);
   const fetchOrders = useCallback(async () => {
+    const request = ++latestLoad.current;
     try {
       const supabase = createClient();
-      const { data: freshOrders, error } = await supabase
-        .from('orders')
-        .select(`
-          id, status, order_type, customer_name, customer_notes,
-          estimated_time, payment_method, created_at, approved_at,
-          preparing_at, ready_at, dispatched_at, updated_at,
-          table_id,
-          dining_tables (
-            table_number
-          )
-        `)
-        .in('status', KITCHEN_STATUSES)
-        .order('approved_at', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: true });
-
-      if (error) {
-        console.error('KDS fetch error:', error);
-        return;
-      }
-
-      if (!freshOrders) return;
-
-      // Load items for these orders
-      const orderIds = freshOrders.map(o => o.id);
-      let itemsMap: Record<string, any[]> = {};
-
-      if (orderIds.length > 0) {
-        const { data: items } = await supabase
-          .from('order_items')
-          .select(`
-            id, order_id, item_name_pl, item_name_en, quantity,
-            customer_notes, kitchen_notes, allergens_snapshot, spice_level_snapshot
-          `)
-          .in('order_id', orderIds);
-
-        (items || []).forEach(item => {
-          if (!itemsMap[item.order_id]) itemsMap[item.order_id] = [];
-          itemsMap[item.order_id].push(item);
-        });
-      }
-
-      const assembled: KdsOrder[] = freshOrders.map(o => {
-        const diningTable = (o as any).dining_tables;
-        return {
-          ...o,
-          customer_first_name: o.customer_name ? o.customer_name.split(' ')[0] : '',
-          items: itemsMap[o.id] || [],
-          table_number: diningTable ? diningTable.table_number : null,
-        };
-      });
+      const assembled = await loadKitchenOrders(supabase);
+      if (request !== latestLoad.current) return;
 
       // Detect new approved orders for sound alert & visual highlight
       const newIds: string[] = [];
@@ -173,16 +127,15 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     const supabase = createClient();
 
     // Subscribe to Realtime changes on orders table
-    const channel = supabase
-      .channel('kds-orders')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        () => {
-          // Any change to orders table → refetch
-          fetchOrders();
-        }
-      )
+    // An order and its line items can arrive as separate realtime events.
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (pending) return;
+      pending = setTimeout(() => { pending = undefined; void fetchOrders() }, 120);
+    };
+    const channel = supabase.channel('kds-orders')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, schedule)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, schedule)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setIsConnected(true);
@@ -197,6 +150,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     }, POLL_INTERVAL);
 
     return () => {
+      clearTimeout(pending);
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
     };

@@ -1,5 +1,6 @@
 'use server';
 
+import { after } from 'next/server';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -72,11 +73,36 @@ export async function createDineInOrderAction(rawData: any) {
 
     const adminClient = createAdminClient();
 
-    // 3. Operational Status Verification
-    const { data: opStatus } = await adminClient
-      .from('operational_status')
-      .select('dine_in_ordering_enabled')
-      .single();
+    const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
+    const year = nowInWarsaw.getFullYear();
+    const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
+    const day = String(nowInWarsaw.getDate()).padStart(2, '0');
+    const todayLocalDate = `${year}-${month}-${day}`;
+
+    const dayOfWeek = nowInWarsaw.getDay();
+    const [{ data: opStatus }, { data: table, error: tableError }, { data: holiday }, { data: serviceHour }] = await Promise.all([
+      adminClient
+        .from('operational_status')
+        .select('dine_in_ordering_enabled')
+        .single(),
+      adminClient
+        .from('dining_tables')
+        .select('id, table_number, is_active')
+        .eq('qr_token', data.table_qr_token)
+        .maybeSingle(),
+      adminClient
+        .from('holiday_closures')
+        .select('id, title_pl, title_en')
+        .eq('date', todayLocalDate)
+        .eq('is_closed', true)
+        .maybeSingle(),
+      adminClient
+        .from('service_hours')
+        .select('open_time, close_time, is_closed')
+        .eq('service_type', 'dine_in')
+        .eq('day_of_week', dayOfWeek)
+        .maybeSingle(),
+    ]);
 
     if (opStatus && !opStatus.dine_in_ordering_enabled) {
       return {
@@ -88,11 +114,6 @@ export async function createDineInOrderAction(rawData: any) {
     }
 
     // 4. Resolve table QR token
-    const { data: table, error: tableError } = await adminClient
-      .from('dining_tables')
-      .select('id, table_number, is_active')
-      .eq('qr_token', data.table_qr_token)
-      .maybeSingle();
 
     if (tableError || !table) {
       return {
@@ -112,20 +133,7 @@ export async function createDineInOrderAction(rawData: any) {
       };
     }
 
-    // 5. Timezone & Opening status checks
-    const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-    const year = nowInWarsaw.getFullYear();
-    const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-    const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-    const todayLocalDate = `${year}-${month}-${day}`;
-
     // Holiday closures check
-    const { data: holiday } = await adminClient
-      .from('holiday_closures')
-      .select('id, title_pl, title_en')
-      .eq('date', todayLocalDate)
-      .eq('is_closed', true)
-      .maybeSingle();
 
     if (holiday) {
       const holidayName = data.source_language === 'pl' ? holiday.title_pl : holiday.title_en;
@@ -138,13 +146,6 @@ export async function createDineInOrderAction(rawData: any) {
     }
 
     // Daily service hours check
-    const dayOfWeek = nowInWarsaw.getDay();
-    const { data: serviceHour } = await adminClient
-      .from('service_hours')
-      .select('open_time, close_time, is_closed')
-      .eq('service_type', 'dine_in')
-      .eq('day_of_week', dayOfWeek)
-      .maybeSingle();
 
     if (serviceHour) {
       if (serviceHour.is_closed) {
@@ -332,21 +333,17 @@ export async function createDineInOrderAction(rawData: any) {
       };
     }
 
-    // 10. Notifications
-    try {
-      // Trigger new order email notification to admin
-      await sendOrderNewAdminEmail(newOrder.id);
-    } catch (emailErr) {
-      console.error('Failed to send admin notification email:', emailErr);
-    }
-
-    try {
-      // Dispatch push notifications to KDS (directly to approved-kds state)
-      const { dispatchOrderPush } = await import('@/lib/push/dispatch-order-push');
-      await dispatchOrderPush(newOrder.id, 'approved-kds');
-    } catch (pushErr) {
-      console.error('Failed to dispatch order push alert:', pushErr);
-    }
+    // Prices and items are committed. Let Next keep these independent tasks alive
+    // after returning the receipt instead of holding checkout open for providers.
+    after(async () => {
+      const results = await Promise.allSettled([
+        sendOrderNewAdminEmail(newOrder.id),
+        import('@/lib/push/dispatch-order-push').then(m => m.dispatchOrderPush(newOrder.id, 'approved-kds')),
+      ]);
+      for (const result of results) {
+        if (result.status === 'rejected') console.error('Order follow-up failed', result.reason);
+      }
+    });
 
     return {
       success: true,

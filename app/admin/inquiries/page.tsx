@@ -37,12 +37,7 @@ export default async function AdminInquiriesPage({ searchParams }: Props) {
   }
 
   // 3. Gather statistics
-  const [
-    newInq,
-    repliedInq,
-    archivedInq,
-    allInq
-  ] = await Promise.all([
+  const counts = Promise.all([
     supabase
       .from('contact_inquiries')
       .select('id', { count: 'exact', head: true })
@@ -59,13 +54,6 @@ export default async function AdminInquiriesPage({ searchParams }: Props) {
       .from('contact_inquiries')
       .select('id', { count: 'exact', head: true })
   ]);
-
-  const metrics = {
-    newCount: newInq.count || 0,
-    repliedCount: repliedInq.count || 0,
-    archivedCount: archivedInq.count || 0,
-    totalCount: allInq.count || 0,
-  };
 
   // 4. Build the query
   const resolvedSearchParams = await searchParams;
@@ -88,7 +76,15 @@ export default async function AdminInquiriesPage({ searchParams }: Props) {
     queryBuilder = queryBuilder.or(`name.ilike.%${query}%,email.ilike.%${query}%,subject.ilike.%${query}%,message.ilike.%${query}%`);
   }
 
-  const { data: inquiries, error: dbError } = await queryBuilder;
+  const [[newInq, repliedInq, archivedInq, allInq], { data: inquiries, error: dbError }] =
+    await Promise.all([counts, queryBuilder]);
+
+  const metrics = {
+    newCount: newInq.count || 0,
+    repliedCount: repliedInq.count || 0,
+    archivedCount: archivedInq.count || 0,
+    totalCount: allInq.count || 0,
+  };
 
   if (dbError) {
     console.error('Error fetching inquiries list:', dbError);

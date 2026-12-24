@@ -50,12 +50,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
   const todayEnd = `${todayLocalDate} 23:59:59 Europe/Warsaw`;
 
   // 4. Gather global statistics
-  const [
-    pendingRes,
-    confirmedRes,
-    readyRes,
-    completedTodayRes
-  ] = await Promise.all([
+  const counts = Promise.all([
     supabase
       .from('orders')
       .select('id', { count: 'exact', head: true })
@@ -75,13 +70,6 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
       .gte('completed_at', todayStart)
       .lte('completed_at', todayEnd)
   ]);
-
-  const metrics = {
-    pendingCount: pendingRes.count || 0,
-    confirmedCount: confirmedRes.count || 0,
-    readyCount: readyRes.count || 0,
-    completedCount: completedTodayRes.count || 0,
-  };
 
   // 5. Build filtered orders query
   const resolvedSearchParams = await searchParams;
@@ -167,7 +155,15 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
     queryBuilder = queryBuilder.or(`customer_name.ilike.%${query}%,customer_email.ilike.%${query}%,customer_phone.ilike.%${query}%,delivery_address.ilike.%${query}%,delivery_postal_code.ilike.%${query}%,id_text.ilike.%${query}%`);
   }
 
-  const { data: orders, error: ordersError } = await queryBuilder;
+  const [[pendingRes, confirmedRes, readyRes, completedTodayRes], { data: orders, error: ordersError }] =
+    await Promise.all([counts, queryBuilder]);
+
+  const metrics = {
+    pendingCount: pendingRes.count || 0,
+    confirmedCount: confirmedRes.count || 0,
+    readyCount: readyRes.count || 0,
+    completedCount: completedTodayRes.count || 0,
+  };
 
   if (ordersError) {
     console.error('Error fetching orders list in admin dashboard:', ordersError);

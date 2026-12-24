@@ -38,7 +38,7 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
   }
 
   // 3. Load active dining tables for manual allocation
-  const { data: tables } = await supabase
+  const tableQuery = supabase
     .from('dining_tables')
     .select('*')
     .eq('is_active', true)
@@ -56,12 +56,7 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
   const nowString = nowInWarsaw.toISOString(); // UTC equivalent baseline
 
   // 5. Gather global statistics
-  const [
-    pendingRes,
-    confirmedTodayRes,
-    upcomingRes,
-    cancelledRejectedRes
-  ] = await Promise.all([
+  const counts = Promise.all([
     supabase
       .from('reservations')
       .select('id', { count: 'exact', head: true })
@@ -82,13 +77,6 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
       .select('id', { count: 'exact', head: true })
       .in('status', ['cancelled', 'rejected'])
   ]);
-
-  const metrics = {
-    pendingCount: pendingRes.count || 0,
-    confirmedToday: confirmedTodayRes.count || 0,
-    upcomingCount: upcomingRes.count || 0,
-    cancelledCount: cancelledRejectedRes.count || 0,
-  };
 
   // 6. Build the filtered list query
   const resolvedSearchParams = await searchParams;
@@ -136,7 +124,15 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
     }
   }
 
-  const { data: reservations, error: resError } = await queryBuilder;
+  const [[pendingRes, confirmedTodayRes, upcomingRes, cancelledRejectedRes], { data: reservations, error: resError }, { data: tables }] =
+    await Promise.all([counts, queryBuilder, tableQuery]);
+
+  const metrics = {
+    pendingCount: pendingRes.count || 0,
+    confirmedToday: confirmedTodayRes.count || 0,
+    upcomingCount: upcomingRes.count || 0,
+    cancelledCount: cancelledRejectedRes.count || 0,
+  };
 
   if (resError) {
     console.error('Error fetching reservations list in admin grid:', resError);

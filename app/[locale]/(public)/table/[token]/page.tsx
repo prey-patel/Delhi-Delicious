@@ -44,12 +44,6 @@ export default async function TableOrderingPage({ params }: Props) {
     return notFound();
   }
 
-  // 2. Fetch dine-in operational status
-  const { data: opStatus } = await adminClient
-    .from('operational_status')
-    .select('dine_in_ordering_enabled')
-    .single();
-
   // 3. Check service hours
   const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
   const dayOfWeek = nowInWarsaw.getDay();
@@ -57,12 +51,25 @@ export default async function TableOrderingPage({ params }: Props) {
   const currentMinute = String(nowInWarsaw.getMinutes()).padStart(2, '0');
   const currentTimeStr = `${currentHour}:${currentMinute}:00`;
 
-  const { data: serviceHour } = await adminClient
+  const [{ data: opStatus }, { data: serviceHour }, { data: activeSession }, { categories, items }] = await Promise.all([
+    adminClient
+    .from('operational_status')
+    .select('dine_in_ordering_enabled')
+    .single(),
+    adminClient
     .from('service_hours')
     .select('open_time, close_time, is_closed')
     .eq('service_type', 'dine_in')
     .eq('day_of_week', dayOfWeek)
-    .maybeSingle();
+    .maybeSingle(),
+    adminClient
+    .from('table_sessions')
+    .select('id, customer_name, status')
+    .eq('table_id', table.id)
+    .eq('status', 'active')
+    .maybeSingle(),
+    getPublicMenuData(),
+  ]);
 
   const isClosedToday = serviceHour?.is_closed ?? false;
   const isOutsideHours = serviceHour 
@@ -73,17 +80,9 @@ export default async function TableOrderingPage({ params }: Props) {
     ? `${serviceHour.open_time.substring(0, 5)} - ${serviceHour.close_time.substring(0, 5)}`
     : null;
 
-  // 4. Fetch menu data
-  const { categories, items } = await getPublicMenuData();
   const availableItems = items.filter(item => item.is_available);
 
-  // 5. Fetch active session and existing orders
-  const { data: activeSession } = await adminClient
-    .from('table_sessions')
-    .select('id, customer_name, status')
-    .eq('table_id', table.id)
-    .eq('status', 'active')
-    .maybeSingle();
+  // Fetch existing orders only for this table session.
 
   let existingOrders: any[] = [];
   if (activeSession) {
