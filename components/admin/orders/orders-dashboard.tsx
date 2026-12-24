@@ -72,6 +72,8 @@ type Metrics = {
 
 type Props = {
   initialOrders: Order[];
+  historyPage: number;
+  hasOlder: boolean;
   metrics: Metrics;
   filters: {
     status: string;
@@ -125,7 +127,7 @@ function OrderAgeTimer({ createdAt }: { createdAt: string }) {
   );
 }
 
-export default function OrdersDashboard({ initialOrders, metrics, filters }: Props) {
+export default function OrdersDashboard({ initialOrders, metrics, filters, historyPage, hasOlder }: Props) {
   const router = useRouter();
   
   const [mounted, setMounted] = useState(false);
@@ -217,6 +219,21 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
 
   // Filter local states
   const [listMode,setListMode]=useState(false);
+  const [wide,setWide]=useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1200px)');
+    const update = () => setWide(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const showTable = wide && listMode;
+  function goToHistory(page: number) {
+    const params = new URLSearchParams(window.location.search);
+    if (page > 1) params.set('historyPage', String(page));
+    else params.delete('historyPage');
+    router.push('/admin/orders?' + params.toString());
+  }
   const [expanded,setExpanded]=useState(false);
   const [search, setSearch] = useState(filters.query);
   const [statusFilter, setStatusFilter] = useState(filters.status);
@@ -380,7 +397,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
   };
 
   return (
-    <div className="order-desk space-y-4 font-sans relative" data-list={listMode}>
+    <div className="order-desk space-y-4 font-sans relative" data-list={showTable}>
       
       <header className="folio-title">
         <h1>{pl?'Zamówienia':'Orders'}</h1>
@@ -564,7 +581,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
           </QuietState>:(
       <div className="ticket-surface">
         {/* Desktop Table */}
-        <div className="order-list overflow-x-auto">
+        {showTable && <div className="order-list overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-muted-foreground uppercase tracking-widest text-[9px] font-bold">
@@ -803,10 +820,10 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
               )}
             </tbody>
           </table>
-        </div>
+        </div>}
 
         {/* Touch-friendly order cards */}
-        <div className="dd-tickets">
+        {!showTable && <div className="dd-tickets">
           {orders.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground/60 italic">
               {t('noOrders')}
@@ -1007,8 +1024,12 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
               );
             })
           )}
-        </div>
-
+        </div>}
+        {(historyPage > 1 || hasOlder) && <nav className="flex flex-wrap justify-center gap-4 p-4 text-sm" aria-label={pl?'Historia zamówień':'Order history'}>
+          {historyPage > 1 && <button onClick={()=>goToHistory(historyPage-1)}>← {pl?'Nowsze':'Newer'}</button>}
+          <span>{pl?'Historia':'History'} · {historyPage}</span>
+          {hasOlder && <button onClick={()=>goToHistory(historyPage+1)}>{pl?'Starsze':'Older'} →</button>}
+        </nav>}
       </div>
 
           )}

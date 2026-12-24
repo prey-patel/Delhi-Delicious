@@ -125,38 +125,24 @@ export async function POST(req: NextRequest): Promise<NextResponse<DeliveryFeeRe
       );
     }
 
-    // 6. Calculate driving and walking routes
-    let route;
-    try {
-      route = await calculateRouteGoogle(origin, customerGeo, 'driving');
-    } catch (err: any) {
+    // Customer checkout only displays driving estimates. Keep walking for staff tools.
+    const includeWalking = (body as Record<string, unknown>).includeWalking !== false;
+    const [route, walkRoute, { data: rules, error: rulesError }] = await Promise.all([
+      calculateRouteGoogle(origin, customerGeo, 'driving').catch(() => null),
+      includeWalking ? calculateRouteGoogle(origin, customerGeo, 'walking').catch(() => null) : null,
+      createAdminClient().from('delivery_fee_rules')
+        .select('name, min_distance_km, max_distance_km, fee_amount, rule_action')
+        .eq('is_active', true)
+        .order('min_distance_km', { ascending: true })
+    ]);
+    if (!route) {
       return NextResponse.json(
-        {
-          success: false,
-          error: 'Could not calculate route to your address.',
-          code: 'ROUTING_FAILED',
-        },
+        { success: false, error: 'Could not calculate route to your address.', code: 'ROUTING_FAILED' },
         { status: 422 }
       );
     }
-
     const distanceKm = route.distanceMeters / 1000;
     const durationMinutes = Math.ceil(route.durationSeconds / 60);
-
-    let walkRoute = null;
-    try {
-      walkRoute = await calculateRouteGoogle(origin, customerGeo, 'walking');
-    } catch (err: any) {
-      console.warn('[/api/delivery-fee] Walking route calculation failed:', err.message);
-    }
-
-    // 7. Look up matching delivery zone from admin-configured rules
-    const adminClient = createAdminClient();
-    const { data: rules, error: rulesError } = await adminClient
-      .from('delivery_fee_rules')
-      .select('name, min_distance_km, max_distance_km, fee_amount, rule_action')
-      .eq('is_active', true)
-      .order('min_distance_km', { ascending: true });
 
     if (rulesError || !rules || rules.length === 0) {
       // No zones configured — fall back to a sensible "contact" response

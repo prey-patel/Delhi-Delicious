@@ -1,5 +1,1 @@
-{
-  "regions": [
-    "fra1"
-  ]
-}
+{"regions":["fra1"],"buildCommand":"node --test tests/*.test.cjs && npm run build"}

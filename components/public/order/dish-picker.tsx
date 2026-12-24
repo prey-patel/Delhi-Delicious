@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {memo,useMemo,useEffect,useRef,useState} from 'react';
 import {Heart,Minus,Plus,X,Leaf,ShoppingBag,ArrowRight} from 'lucide-react';
 import Image from 'next/image';
 import type {MenuItem,BasketItem,Category} from './ordering-workflow-client';
@@ -11,7 +11,7 @@ type Props={
  save:(item:MenuItem,qty:number,note:string)=>void;
  review:()=>void;total:number;phone:string;
 };
-export function DishPicker({pl,items,categories,basket,query,selected,filter,add,remove,save,review,total,phone}:Props){
+export const DishPicker = memo(function DishPicker({pl,items,categories,basket,query,selected,filter,add,remove,save,review,total,phone}:Props){
  const [favorites,setFavorites]=useState<string[]>([]);
  const [active,setActive]=useState('');
  const [qty,setQty]=useState(1);
@@ -25,13 +25,14 @@ export function DishPicker({pl,items,categories,basket,query,selected,filter,add
  const dish=items.find(i=>i.id===active);
  const amount=(n:number)=>n.toFixed(2).replace('.',pl?',':'.')+' zł';
  const name=(i:MenuItem|Category)=>pl?i.name_pl:i.name_en;
- const line=(i:MenuItem)=>basket.find(b=>b.menuItem.id===i.id);
+ const byId=useMemo(()=>new Map(basket.map(b=>[b.menuItem.id,b] as const)),[basket]);
+ const line=(i:MenuItem)=>byId.get(i.id);
  function open(i:MenuItem){
    setActive(i.id);setQty(line(i)?.quantity||1);setNote(line(i)?.customerNotes||'');
    dialog.current?.showModal()
  }
  const term=query.trim().toLowerCase();
- const found=items.filter(i=>[i.name_en,i.name_pl,i.description_en,i.description_pl,i.name_en==='Chicken Makhani'?'butter chicken':''].join(' ').toLowerCase().includes(term));
+ const found=useMemo(()=>!term?items:items.filter(i=>[i.name_en,i.name_pl,i.description_en,i.description_pl,i.name_en==='Chicken Makhani'?'butter chicken':''].join(' ').toLowerCase().includes(term)),[term,items]);
  const special=found.filter(i=>i.is_chef_special||i.is_popular);
  const saved=found.filter(i=>favorites.includes(i.id));
  const veg=found.filter(i=>i.is_vegetarian||i.is_vegan);
@@ -81,7 +82,7 @@ export function DishPicker({pl,items,categories,basket,query,selected,filter,add
  </div>
  <dialog ref={dialog} onClose={()=>setActive('')} onClick={e=>{if(e.target===dialog.current)dialog.current.close()}} aria-label={dish?name(dish):'Menu'} className="dish-sheet">
  {dish&&<div><button className="dismiss" aria-label={pl?'Zamknij':'Close'} onClick={()=>dialog.current?.close()}><X/></button>
- {dish.signed_image_url&&<Image src={dish.signed_image_url} width={600} height={320} alt={name(dish)} unoptimized/>}
+ {dish.signed_image_url&&<Image src={dish.signed_image_url} width={600} height={320} alt={name(dish)} unoptimized={dish.signed_image_url.startsWith('http')||dish.signed_image_url.endsWith('.avif')}/>}
  <div className="sheet-content"><h2>{name(dish)}</h2><p>{pl?dish.description_pl:dish.description_en}</p>
  <p>{dish.allergens?.length>0&&(pl?'Alergeny · ':'Allergens · ')}{dish.allergens?.join(', ')}</p>
  <p>{pl?'W sprawie alergii zadzwoń przed zamówieniem.':'For allergies, call before ordering.'} <a href={'tel:'+phone}>{phone}</a></p>
@@ -90,4 +91,4 @@ export function DishPicker({pl,items,categories,basket,query,selected,filter,add
  <button className="dd-btn" onClick={()=>{save(dish,qty,note);dialog.current?.close()}}>{line(dish)?(pl?'Zapisz':'Update'):(pl?'Dodaj':'Add')} · {amount(qty*dish.price)}</button></div>
  </div>}</dialog>
  </>
-}
+});

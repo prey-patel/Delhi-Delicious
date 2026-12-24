@@ -270,7 +270,7 @@ export default function OrderingWorkflowClient({
       const res = await fetch('/api/delivery-fee', {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ street, postalCode: postal, city }),
+        body: JSON.stringify({ street, postalCode: postal, city, includeWalking: false }),
       });
 
       const data = await res.json();
@@ -326,7 +326,7 @@ export default function OrderingWorkflowClient({
 
 
   // Add to basket helper
-  const handleAddToBasket = (menuItem: MenuItem) => {
+  const handleAddToBasket = useCallback((menuItem: MenuItem) => {
     setBasket(prev => {
       const existing = prev.find(i => i.menuItem.id === menuItem.id);
       if (existing) {
@@ -334,10 +334,10 @@ export default function OrderingWorkflowClient({
       }
       return [...prev, { menuItem, quantity: 1, customerNotes: '' }];
     });
-  };
+  }, []);
 
   // Decrease quantity helper
-  const handleDecreaseQuantity = (itemId: string) => {
+  const handleDecreaseQuantity = useCallback((itemId: string) => {
     setBasket(prev => {
       const existing = prev.find(i => i.menuItem.id === itemId);
       if (existing && existing.quantity > 1) {
@@ -345,8 +345,17 @@ export default function OrderingWorkflowClient({
       }
       return prev.filter(i => i.menuItem.id !== itemId);
     });
-  };
+  }, []);
 
+
+  const filterDishes = useCallback((id: string | null) => {
+    setQuery('');
+    setSelectedCategoryId(id);
+  }, []);
+  const saveDish = useCallback((menuItem: MenuItem, quantity: number, customerNotes: string) => {
+    setBasket(prev => [...prev.filter(i => i.menuItem.id !== menuItem.id), { menuItem, quantity, customerNotes }]);
+  }, []);
+  const reviewBasket = useCallback(() => setCartDrawerOpen(true), []);
   // Update item notes helper
   const handleUpdateItemNotes = (itemId: string, noteText: string) => {
     setBasket(prev => prev.map(i => i.menuItem.id === itemId ? { ...i, customerNotes: noteText } : i));
@@ -749,7 +758,7 @@ export default function OrderingWorkflowClient({
  <p role="status">{deliveryFeeInfo?.loading?(pl?'Sprawdzamy adres…':'Checking address…'):deliveryFeeInfo?.error||deliveryFeeInfo?.action==='block'?(pl?'Nie możemy potwierdzić dostawy. Sprawdź adres lub wybierz odbiór.':'Delivery unavailable. Check your address or choose pickup.'):deliveryFeeInfo?.action==='contact'?(pl?'Zadzwoń, aby potwierdzić dostawę.':'Call to confirm delivery.'):!deliveryFeeInfo?(pl?'Wpisz ulicę z numerem, kod pocztowy i miejscowość.':'Enter street and number, postal code and town.'):null}</p></details>}
  <div className="catalog-start" id="catalog-start">
  <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null);if(document.activeElement===e.target)document.getElementById('catalog-start')?.scrollIntoView()}}/></label>
- <DishPicker items={items} categories={categories} basket={basket} pl={pl} query={query} selected={selectedCategoryId} filter={id=>{setQuery('');setSelectedCategoryId(id)}} add={handleAddToBasket} remove={handleDecreaseQuantity} save={(menuItem,quantity,customerNotes)=>setBasket(prev=>[...prev.filter(i=>i.menuItem.id!==menuItem.id),{menuItem,quantity,customerNotes}])} review={()=>setCartDrawerOpen(true)} total={estimatedTotal} phone={restaurantInfo.phone}/>
+ <DishPicker items={items} categories={categories} basket={basket} pl={pl} query={query} selected={selectedCategoryId} filter={filterDishes} add={handleAddToBasket} remove={handleDecreaseQuantity} save={saveDish} review={reviewBasket} total={estimatedTotal} phone={restaurantInfo.phone}/>
  </div></div>
       ) : (
         // ================= CHECKOUT STEP =================

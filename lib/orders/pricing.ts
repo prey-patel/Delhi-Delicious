@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from '@/lib/supabase/admin';
-import { geocodeRestaurantAddress } from '@/lib/delivery/distance';
+import { geocodeRestaurantAddress, type PricedRoute } from '@/lib/delivery/distance';
 import { geocodeAddressGoogle, calculateRouteGoogle } from '@/lib/delivery/google-maps';
 
 /** Normalise DB rule_action enum to client-facing action string */
@@ -17,6 +17,7 @@ export interface PriceCalculationItem {
 }
 
 export interface PriceCalculationResult {
+  pricedRoute?: PricedRoute;
   itemsSubtotal: number; // decimal (PLN)
   packagingTotal: number; // decimal (PLN)
   deliveryFee: number; // decimal (PLN)
@@ -145,6 +146,7 @@ export async function calculateOrderTotalServerSide(
   }
 
   // 5. Delivery fee calculation
+  let pricedRoute: PricedRoute | undefined;
   let deliveryFeeGrosz = 0;
   let isDeliveryFeeCalculated = false;
   let deliveryDistanceKm: number | null = null;
@@ -162,17 +164,16 @@ export async function calculateOrderTotalServerSide(
         const customerAddressStr = [street,locality,'Poland'].filter(Boolean).join(', ');
 
         const customerGeo = await geocodeAddressGoogle(customerAddressStr);
-        const route = await calculateRouteGoogle(origin, customerGeo, 'driving');
-
+        const [route, { data: rules }] = await Promise.all([
+          calculateRouteGoogle(origin, customerGeo, 'driving'),
+          adminClient.from('delivery_fee_rules')
+            .select('fee_amount, rule_action, min_distance_km, max_distance_km')
+            .eq('is_active', true)
+            .order('min_distance_km', { ascending: true })
+        ]);
+        pricedRoute = { ...deliveryAddress, origin, geo: customerGeo, drive: route };
         deliveryDistanceKm = parseFloat((route.distanceMeters / 1000).toFixed(2));
         deliveryDurationMinutes = Math.ceil(route.durationSeconds / 60);
-
-        // Fetch and match the delivery zone rule
-        const { data: rules } = await adminClient
-          .from('delivery_fee_rules')
-          .select('fee_amount, rule_action, min_distance_km, max_distance_km')
-          .eq('is_active', true)
-          .order('min_distance_km', { ascending: true });
 
         if (rules && rules.length > 0) {
           const distanceKm = route.distanceMeters / 1000;
@@ -205,6 +206,7 @@ export async function calculateOrderTotalServerSide(
   const totalGrosz = subtotalGrosz + packagingGrosz + deliveryFeeGrosz;
 
   return {
+    pricedRoute,
     itemsSubtotal: subtotalGrosz / 100,
     packagingTotal: packagingGrosz / 100,
     deliveryFee: deliveryFeeGrosz / 100,
