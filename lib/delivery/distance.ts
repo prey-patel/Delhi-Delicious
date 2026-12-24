@@ -175,7 +175,16 @@ export async function calculateSuggestedDeliveryFee(
  * Geocodes customer delivery address, calculates car/walk distance/time,
  * and updates order with delivery intelligence data.
  */
-export async function calculateDeliveryDistance(orderId: string): Promise<boolean> {
+export type PricedRoute = {
+  street: string;
+  postalCode?: string | null;
+  city?: string | null;
+  origin: RestaurantCoordinates;
+  geo: Awaited<ReturnType<typeof geocodeAddressGoogle>>;
+  drive: Awaited<ReturnType<typeof calculateRouteGoogle>>;
+};
+
+export async function calculateDeliveryDistance(orderId: string, priced?: PricedRoute): Promise<boolean> {
   const adminClient = createAdminClient();
 
   // 1. Fetch order
@@ -195,7 +204,11 @@ export async function calculateDeliveryDistance(orderId: string): Promise<boolea
   }
 
   // 2. Get restaurant origin coordinates
-  const origin = await geocodeRestaurantAddress();
+  // Only reuse this checkout's server calculation for the unchanged address.
+  const reuse = priced && priced.street === order.delivery_address
+    && (priced.postalCode ?? null) === order.delivery_postal_code
+    && !!priced.city && priced.city === order.delivery_city ? priced : undefined;
+  const origin = reuse?.origin ?? await geocodeRestaurantAddress();
   if (!origin) {
     console.error("[Delivery Distance] Restaurant coordinates unavailable.");
     await adminClient
@@ -232,7 +245,7 @@ export async function calculateDeliveryDistance(orderId: string): Promise<boolea
 
   try {
     // 4. Geocode customer address
-    const geo = await geocodeAddressGoogle(customerAddress);
+    const geo = reuse?.geo ?? await geocodeAddressGoogle(customerAddress);
 
     // 5. Calculate routes
     let carRoute = null;
@@ -240,7 +253,7 @@ export async function calculateDeliveryDistance(orderId: string): Promise<boolea
     let routingError: string | null = null;
 
     try {
-      carRoute = await calculateRouteGoogle(origin, geo, "driving");
+      carRoute = reuse?.drive ?? await calculateRouteGoogle(origin, geo, "driving");
     } catch (err: any) {
       console.error(`[Delivery Distance] Driving route failed:`, err.message);
       routingError = `Car routing failed: ${err.message}`;

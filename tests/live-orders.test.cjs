@@ -35,6 +35,8 @@ test('delivery starts both queues before either responds and embeds items', asyn
   for (const call of db.calls) {
     assert.equal(call.filters.order_type, 'delivery')
     assert.match(call.columns, /items:order_items/)
+    assert.doesNotMatch(call.columns, /customer_email|token|allergens_snapshot|kitchen_notes/)
+    assert.match(call.columns, /item_name_pl, item_name_en, quantity/)
   }
   assert.deepEqual(active.filters.status,['ready_for_pickup','out_for_delivery'])
   assert.deepEqual(active.sort, ['ready_at','created_at'])

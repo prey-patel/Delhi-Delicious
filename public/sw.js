@@ -63,6 +63,11 @@ self.addEventListener('fetch', (event) => {
   // Stale-while-revalidate for static files (css, js, images, fonts)
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
+      if (cachedResponse && url.pathname.startsWith('/_next/static/') &&
+          /[a-f0-9]{12,}/i.test(url.pathname) &&
+          cachedResponse.headers.get('cache-control')?.includes('immutable')) {
+        return cachedResponse;
+      }
       const fetchPromise = fetch(request).then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const responseCopy = networkResponse.clone();

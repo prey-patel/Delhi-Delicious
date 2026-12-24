@@ -178,11 +178,16 @@ export async function createOrderRequestAction(rawData: any) {
         }
       : null;
 
-    const pricingResult = await calculateOrderTotalServerSide(
-      data.items.map(i => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
-      data.order_type,
-      deliveryAddressInput
-    );
+    const [pricingResult, { data: minOrderSetting }] = await Promise.all([
+      calculateOrderTotalServerSide(
+        data.items.map(i => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
+        data.order_type,
+        deliveryAddressInput
+      ),
+      data.order_type === 'delivery'
+        ? adminClient.from('system_settings').select('value').eq('key', 'delivery_minimum_order_value').maybeSingle()
+        : { data: null }
+    ]);
 
     if (data.order_type === 'delivery' && !pricingResult.isDeliveryFeeCalculated) {
       return {success:false,error:data.source_language==='pl'
@@ -202,12 +207,6 @@ export async function createOrderRequestAction(rawData: any) {
 
     // 5.6 Minimum Order Value for Delivery Validation
     if (data.order_type === 'delivery') {
-      const { data: minOrderSetting } = await adminClient
-        .from('system_settings')
-        .select('value')
-        .eq('key', 'delivery_minimum_order_value')
-        .maybeSingle();
-
       const minOrderValue = minOrderSetting?.value !== undefined && minOrderSetting?.value !== null
         ? Number(minOrderSetting.value)
         : 0;
@@ -339,7 +338,7 @@ export async function createOrderRequestAction(rawData: any) {
         sendOrderRequestReceivedCustomerEmail(newOrder.id),
         sendOrderNewAdminEmail(newOrder.id),
         import('@/lib/push/dispatch-order-push').then(m => m.dispatchOrderPush(newOrder.id, 'pending-admin')),
-        data.order_type === 'delivery' ? calculateDeliveryDistance(newOrder.id) : Promise.resolve(),
+        data.order_type === 'delivery' ? calculateDeliveryDistance(newOrder.id, pricingResult.pricedRoute) : Promise.resolve(),
       ]);
       for (const result of results) {
         if (result.status === 'rejected') console.error('Order follow-up failed', result.reason);

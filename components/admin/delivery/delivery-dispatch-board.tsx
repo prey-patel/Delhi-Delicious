@@ -24,44 +24,28 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────
 type DeliveryOrderItem = {
   id: string;
-  order_id: string;
   item_name_pl: string;
   item_name_en: string;
   quantity: number;
-  unit_price: number;
-  customer_notes: string | null;
-  kitchen_notes: string | null;
-  allergens_snapshot: string[];
-  spice_level_snapshot: number;
 };
 
 type DeliveryOrder = {
   id: string;
   status: string;
-  order_type: string;
   customer_name: string;
-  customer_email: string;
   customer_phone: string;
   customer_notes: string | null;
   delivery_address: string | null;
   delivery_postal_code: string | null;
   delivery_city: string | null;
-  delivery_fee: number;
-  items_subtotal: number;
-  packaging_total: number;
   total_amount: number;
   payment_method: string;
   payment_status: string;
-  token: string;
-  estimated_time: string | null;
   delivery_distance_car_meters: number | null;
   delivery_duration_car_seconds: number | null;
   delivery_latitude: number | null;
   delivery_longitude: number | null;
   created_at: string;
-  updated_at: string;
-  approved_at: string | null;
-  preparing_at: string | null;
   ready_at: string | null;
   dispatched_at: string | null;
   completed_at: string | null;
@@ -588,7 +572,12 @@ export default function DeliveryDispatchBoard({
       pending = setTimeout(() => { pending = undefined; void fetchOrders() }, 120);
     };
     const channel = supabase.channel('delivery-dispatch-orders')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, schedule)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
+        // Deletes can be key-only. Keep changes to any order already on the board.
+        if (payload.eventType !== 'DELETE' && payload.new.order_type &&
+            payload.new.order_type !== 'delivery' && !knownOrderIdsRef.current.has(payload.new.id)) return;
+        schedule();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, schedule)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {

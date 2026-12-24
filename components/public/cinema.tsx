@@ -24,9 +24,16 @@ export default function Cinema({city,title,accent,sub}:{city:string;title?:strin
  const playing=!paused&&!hidden&&!reduce;
  useEffect(()=>{const update=()=>setHidden(document.hidden);document.addEventListener('visibilitychange',update);return()=>document.removeEventListener('visibilitychange',update)},[]);
  useEffect(()=>{if(!playing)return;const id=setTimeout(()=>show(i=>(i+1)%scenes.length),8500);return()=>clearTimeout(id)},[index,playing]);
+ const [firstReady,setFirstReady]=useState(false);
+ const [warm,setWarm]=useState(false);
+ useEffect(()=>{
+   if(!playing||!firstReady||warm)return;
+   const timer=setTimeout(()=>setWarm(true),1200);
+   return ()=>clearTimeout(timer);
+ },[firstReady,playing,warm]);
  const scene=scenes[index];
  return <section className="film" aria-label="Delhi Delicious" onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const d=start.current-e.changedTouches[0].clientX;if(Math.abs(d)>70)show(i=>(i+Math.sign(d)+scenes.length)%scenes.length)}}>
- {scenes.map(([file,name],i)=><div key={file} className="still" data-show={index===i} aria-hidden={i!==index}><Image src={'/images/'+file} alt={name} fill sizes="100vw" priority={i===0} unoptimized={file.endsWith('avif')}/></div>)}
+ {scenes.map(([file,name],i)=><div key={file} className="still" data-show={index===i} aria-hidden={i!==index}>{(i===0||index===i||warm)&&<Image onLoad={i===0?()=>setFirstReady(true):undefined} fetchPriority={i===index?'high':'low'} src={'/images/'+file} alt={name} fill sizes="100vw" priority={i===0} unoptimized={file.endsWith('avif')}/>}</div>)}
  <div className="dd-wrap">
  <div className="film-text">
  <div className="label"><MapPin size={16}/> {city} &nbsp; / &nbsp; {pl?'Kuchnia indyjska':'Indian kitchen'}</div>

@@ -61,14 +61,16 @@ export function useAdminSidebarBadges() {
       }
     };
 
-    fetchProfile();
-
+    // INITIAL_SESSION supplies the first refresh. Defer I/O until the auth callback exits.
+    let timer: ReturnType<typeof setTimeout>;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
-      fetchProfile();
+      clearTimeout(timer);
+      timer = setTimeout(fetchProfile, 0);
     });
 
     return () => {
       active = false;
+      clearTimeout(timer);
       subscription.unsubscribe();
     };
   }, []);
