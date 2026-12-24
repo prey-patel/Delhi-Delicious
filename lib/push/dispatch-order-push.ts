@@ -44,6 +44,21 @@ export async function deliver(sub:PushSubscriptionDb, kind:Kind, id:string, slot
   return true
 }
 
+type KitchenItem = { quantity:number; item_name_en:string|null; item_name_pl:string|null }
+
+function dishSummary(items:KitchenItem[]) {
+  const lines:string[]=[]
+  for (const item of items) {
+    const name=(item.item_name_en?.trim() || item.item_name_pl?.trim() || 'Dish').replace(/\s+/g,' ')
+    const chars=Array.from(name)
+    const dish=item.quantity+' × '+(chars.length>70 ? chars.slice(0,69).join('')+'…' : name)
+    if ([...lines,dish].join(' · ').length>220) break
+    lines.push(dish)
+  }
+  const remaining=items.length-lines.length
+  return lines.join(' · ')+(remaining?' · +'+remaining+' more':'')
+}
+
 export async function dispatchEvent(id:string,kind:Kind,slot=0,ownerSec=90) {
   const db=createAdminClient()
   const kitchen=kind==='approved-kds'
@@ -60,18 +75,36 @@ export async function dispatchEvent(id:string,kind:Kind,slot=0,ownerSec=90) {
   // Read the current state after resolving recipients, including for retries.
   const {data:row,error}=reservation
     ? await db.from('reservations').select('id,status').eq('id',id).maybeSingle()
-    : await db.from('orders').select('id,status,order_type,total_amount').eq('id',id).maybeSingle()
+    : kitchen
+      ? await db.from('orders')
+          .select('id,status,order_type,total_amount,dining_tables(table_number),order_items(quantity,item_name_en,item_name_pl)')
+          .eq('id',id).maybeSingle()
+      : await db.from('orders').select('id,status,order_type,total_amount').eq('id',id).maybeSingle()
   if(error) throw error
   if(!row || row.status!==(kitchen?'approved':cancelled?'cancelled':'pending')) return {done:true,count:0,failed:false}
   const order='order_type' in row && 'total_amount' in row?row:{order_type:'',total_amount:0}
   const ref='#'+id.slice(0,8).toUpperCase()
+  let tableAlert:Message | undefined
+  if(kitchen && order.order_type==='dine_in'){
+    // The scheduler can see the order before the separate item insert commits.
+    // Retry without claiming a device's send slot for an incomplete ticket.
+    if(!('order_items' in row) || !Array.isArray(row.order_items) || !row.order_items.length)
+      return {done:true,count:0,failed:true}
+    const dining='dining_tables' in row ? row.dining_tables : null
+    const table=dining && typeof dining==='object' && 'table_number' in dining ? dining.table_number : null
+    tableAlert={
+      title:(table==null?'Dine-in':'Table '+table)+' · Kitchen order '+ref,
+      body:dishSummary(row.order_items),
+      clickPath:'/admin/kds'
+    }
+  }
   const clickPath=reservation?'/admin/reservations':kitchen?'/admin/kds':'/admin/orders/'+id
   const body=reservation?'Open reservations for details':kitchen?'Ready for preparation':
     [order.order_type==='delivery'?'Delivery':order.order_type==='takeaway'?'Takeaway':'Dine-in',Number(order.total_amount).toFixed(2)+' PLN',cancelled?'Cancelled':'Awaiting confirmation'].join(' · ')
   const results=await Promise.allSettled(subs.filter(s=>eligible(normalize(s.preferences||{}),kind,slot)).map(s=>{
     const label=cancelled?(reservation?'Reservation cancelled':'Order cancelled'):reservation?'New reservation':
       kitchen?'Kitchen order':slot>=ownerSec && s.role==='owner'?'Owner attention needed':slot>=60?'Urgent order':slot?'Order reminder':'New order'
-    return deliver(s,kind,id,slot,{title:'Delhi Delicious · '+label+' '+ref,body,clickPath})
+    return deliver(s,kind,id,slot,tableAlert ?? {title:'Delhi Delicious · '+label+' '+ref,body,clickPath})
   }))
   return {done:kind!=='pending-admin',count:results.filter(r=>r.status==='fulfilled'&&r.value).length,failed:results.some(r=>r.status==='rejected')}
 }

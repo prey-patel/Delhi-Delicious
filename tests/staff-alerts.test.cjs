@@ -35,6 +35,7 @@ test('two phones for one manager, backup, escalation, privacy, retries and stop 
     endpoint:id,preferences:policy.normalize({backup:i===2})}))
   const sent=[],logs=new Map()
   let status='pending',fail=false
+  const order={order_type:'delivery',total_amount:55,customer_name:'PRIVATE'}
   const db={from(table){
     let insert,update,key
     return {
@@ -52,7 +53,7 @@ test('two phones for one manager, backup, escalation, privacy, retries and stop 
         return {data:{id:insert.event_key}}
       },
       maybeSingle(){
-        if(table==='orders') return {data:{status,order_type:'delivery',total_amount:55,customer_name:'PRIVATE'}}
+        if(table==='orders') return {data:{status,...order}}
         if(logs.get(key)?.status==='failed'){Object.assign(logs.get(key),update);return {data:{id:key}}}
         return {data:null}
       }
@@ -82,6 +83,24 @@ test('two phones for one manager, backup, escalation, privacy, retries and stop 
   for(status of ['approved','rejected','cancelled','completed']) assert.equal((await run(120)).count,0)
   assert.equal((await dispatchEvent('b','test',100)).count,1)
   assert.equal(sent.at(-1).device,'b')
+  status='approved'
+  Object.assign(order,{order_type:'dine_in',dining_tables:{table_number:7},order_items:[]})
+  const qr=()=>dispatchEvent('3802f1f7-1234','approved-kds')
+  assert.equal((await qr()).failed,true)
+  order.order_items.push(
+    {quantity:2,item_name_en:'Fish Makhani',customer_notes:'PRIVATE'},
+    {quantity:1,item_name_en:null,item_name_pl:'Naan'}
+  )
+  assert.equal((await qr()).count,3)
+  assert.equal(sent.at(-1).title,'Table 7 · Kitchen order #3802F1F7')
+  assert.equal(sent.at(-1).body,'2 × Fish Makhani · 1 × Naan')
+  assert.equal(sent.at(-1).data.clickPath,'/admin/kds')
+  assert.equal((await qr()).count,0)
+  order.order_items=Array(50).fill({quantity:1,item_name_en:'Garlic Naan'})
+  await dispatchEvent('large','approved-kds')
+  assert.match(sent.at(-1).body,/\+\d+ more$/)
+  assert.ok(sent.at(-1).body.length<240)
+  assert.ok(!JSON.stringify(sent).includes('PRIVATE'))
 })
 test('service worker replaces reminders and opens order details',async()=>{
   const handlers={}
