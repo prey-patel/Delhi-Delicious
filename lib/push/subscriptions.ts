@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export type PushSubscriptionDb = {
+  preferences: import('./policy').Preferences;
   id: string;
   user_id: string;
   role: string;
@@ -23,15 +24,17 @@ export async function savePushSubscription(
   role: string,
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
   userAgent?: string | null,
-  deviceLabel?: string | null
-): Promise<{ success: boolean; error?: string }> {
+  deviceLabel?: string | null,
+  preferences = {version:1}
+): Promise<{ success: boolean; error?: string; id?:string }> {
   const adminClient = createAdminClient();
   const { endpoint, keys } = subscription;
 
   try {
-    const { error } = await adminClient
+    const { data,error } = await adminClient
       .from('push_subscriptions')
       .upsert({
+        preferences,
         user_id: userId,
         role,
         endpoint,
@@ -40,17 +43,18 @@ export async function savePushSubscription(
         user_agent: userAgent || null,
         device_label: deviceLabel || null,
         is_active: true,
+        disabled_reason: null,
         updated_at: new Date().toISOString()
       }, {
         onConflict: 'endpoint'
-      });
+      }).select('id').single();
 
     if (error) {
       console.error('Failed to save push subscription to DB:', error);
       return { success: false, error: 'Database update failed.' };
     }
 
-    return { success: true };
+    return { success: true, id:data.id };
   } catch (err: any) {
     console.error('savePushSubscription error:', err);
     return { success: false, error: err.message };
@@ -63,7 +67,7 @@ export async function savePushSubscription(
 export async function removePushSubscription(
   endpoint: string,
   userId: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; id?:string }> {
   const adminClient = createAdminClient();
 
   try {
@@ -71,6 +75,7 @@ export async function removePushSubscription(
       .from('push_subscriptions')
       .update({
         is_active: false,
+        disabled_reason: 'revoked',
         updated_at: new Date().toISOString()
       })
       .eq('endpoint', endpoint)
@@ -109,7 +114,7 @@ export async function getActiveSubscriptionsForRoles(allowedRoles: string[]): Pr
 
     if (error) {
       console.error('Failed to fetch subscriptions for roles:', error);
-      return [];
+      throw error;
     }
 
     const mapped = (data || []).map((row: any) => ({
@@ -120,7 +125,7 @@ export async function getActiveSubscriptionsForRoles(allowedRoles: string[]): Pr
     return mapped as PushSubscriptionDb[];
   } catch (err) {
     console.error('getActiveSubscriptionsForRoles error:', err);
-    return [];
+    throw err;
   }
 }
 

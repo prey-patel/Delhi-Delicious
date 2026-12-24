@@ -1,201 +1,63 @@
-'use client';
+'use client'
 
-import React, { useState, useEffect } from 'react';
-import { Volume2, VolumeX, Bell, BellOff, AlertTriangle, ShieldCheck } from 'lucide-react';
-import { subscribeToPushAction, unsubscribeFromPushAction } from '@/app/admin/notifications/actions';
+import Link from 'next/link'
+import {useLocale} from 'next-intl'
+import {useState} from 'react'
+import {Bell,Volume2} from 'lucide-react'
+import {useDeviceStatus,syncPush,disablePush} from '@/hooks/use-admin-push-register'
+import {testDevice} from '@/app/admin/notifications/actions'
 
 interface Props {
-  soundEnabled: boolean;
-  onToggleSound: () => void;
-  onUnlockAudio: () => void;
-  alertType: 'admin' | 'kds';
+  soundEnabled:boolean
+  onToggleSound:()=>void
+  onUnlockAudio:()=>void
+  alertType:'admin'|'kds'
 }
 
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
+export function PushWarning(){
+  const state=useDeviceStatus()
+  const pl=useLocale()==='pl'
+  if(state==='checking'||state==='ready') return null
+  return <Link className="block rounded-lg bg-amber-100 p-3 text-sm text-amber-950" href="/admin/settings#notifications">
+    {pl?'Powiadomienia w tle nieaktywne. Sprawdź ustawienia →':'Background alerts unavailable. Check settings →'}
+  </Link>
+}
+
+export default function NotificationPermissionCard({soundEnabled,onToggleSound,onUnlockAudio}:Props){
+  const pl=useLocale()==='pl'
+  const state=useDeviceStatus()
+  const [test,setTest]=useState('')
+  const notes={
+    checking:pl?'Sprawdzanie…':'Checking…',
+    ready:pl?'Urządzenie zarejestrowane':'Registered on this device',
+    off:pl?'Powiadomienia w tle wyłączone':'Background alerts are off',
+    unsupported:pl?'Użyj HTTPS. Na iPhonie dodaj stronę do ekranu początkowego i uruchom ją z ikony.':'Use HTTPS. On iPhone, add to Home Screen and reopen from the icon.',
+    blocked:pl?'Zezwól na powiadomienia w ustawieniach urządzenia i przeglądarki.':'Allow notifications in browser and device settings.',
+    configuration:pl?'Brak kluczy VAPID na serwerze.':'Server VAPID keys are missing.',
+    offline:pl?'Brak połączenia z internetem':'Offline. Check your internet connection.',
+    error:pl?'Nie udało się potwierdzić rejestracji. Spróbuj ponownie.':'Could not verify registration. Try again.'
   }
-  return outputArray;
-}
-
-export default function NotificationPermissionCard({
-  soundEnabled,
-  onToggleSound,
-  onUnlockAudio,
-  alertType
-}: Props) {
-  const [pushSupported, setPushSupported] = useState(false);
-  const [pushEnabled, setPushEnabled] = useState(false);
-  const [permissionState, setPermissionState] = useState<NotificationPermission>('default');
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // 1. Detect push notification support and current subscription status on mount
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const isSupported = 'serviceWorker' in navigator && 'PushManager' in window;
-    setPushSupported(isSupported);
-
-    if (isSupported) {
-      setPermissionState(Notification.permission);
-      
-      navigator.serviceWorker.ready.then((registration) => {
-        registration.pushManager.getSubscription().then((subscription) => {
-          setPushEnabled(!!subscription);
-        });
-      });
-    }
-  }, []);
-
-  const handleTogglePush = async () => {
-    if (!pushSupported || isLoading) return;
-    setIsLoading(true);
-    setErrorMessage(null);
-
-    try {
-      const registration = await navigator.serviceWorker.ready;
-
-      if (pushEnabled) {
-        // Unsubscribe
-        const subscription = await registration.pushManager.getSubscription();
-        if (subscription) {
-          await subscription.unsubscribe();
-          await unsubscribeFromPushAction(subscription.endpoint);
-        }
-        setPushEnabled(false);
-      } else {
-        // Request Permission
-        const permission = await Notification.requestPermission();
-        setPermissionState(permission);
-
-        if (permission !== 'granted') {
-          throw new Error('Notification permission denied by browser.');
-        }
-
-        // Subscribe
-        const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-        if (!vapidPublicKey) {
-          throw new Error('VAPID configuration error: Public key missing.');
-        }
-
-        const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: convertedVapidKey
-        });
-
-        // Save subscription on server
-        const res = await subscribeToPushAction(subscription.toJSON() as any, `Device (${alertType})`);
-        if (!res.success) {
-          throw new Error(res.error || 'Failed to save subscription on server.');
-        }
-
-        setPushEnabled(true);
-      }
-    } catch (err: any) {
-      console.error('Failed to toggle push notifications:', err);
-      setErrorMessage(err.message || 'Push registration failed.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleAudioEnableClick = () => {
-    onUnlockAudio();
-    onToggleSound();
-  };
-
-  return (
-    <div className="bg-card border border-border p-3 sm:p-4 rounded-lg shadow-sm max-w-lg font-sans">
-      <div className="flex items-center space-x-2 mb-2.5">
-        <ShieldCheck className="w-4 h-4 text-primary" />
-        <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
-          {alertType === 'admin' ? 'Order Alerts Center' : 'Kitchen Alerts Center'}
-        </h2>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {/* In-app Audio Controls */}
-        <button
-          onClick={handleAudioEnableClick}
-          className={`flex items-center justify-between p-2.5 rounded border transition-all duration-300 ${
-            soundEnabled
-              ? 'bg-primary/10 border-primary text-primary'
-              : 'bg-muted/30 border-border text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-          }`}
-        >
-          <div className="flex flex-col items-start text-left">
-            <span className="text-[10px] font-bold uppercase tracking-wide">
-              {alertType === 'admin' ? 'Looping Sound' : 'One-time Sound'}
-            </span>
-            <span className="text-[9px] opacity-75 mt-0.5">
-              {soundEnabled ? 'Enabled on this tab' : 'Disabled / Blocked'}
-            </span>
-          </div>
-          {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-        </button>
-
-        {/* Web Push Controls */}
-        <button
-          onClick={handleTogglePush}
-          disabled={!pushSupported || isLoading}
-          className={`flex items-center justify-between p-2.5 rounded border transition-all duration-300 ${
-            !pushSupported
-              ? 'bg-muted/10 border-dashed border-border opacity-50 cursor-not-allowed text-muted-foreground'
-              : pushEnabled
-              ? 'bg-primary/10 border-primary text-primary'
-              : 'bg-muted/30 border-border text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-          }`}
-        >
-          <div className="flex flex-col items-start text-left">
-            <span className="text-[10px] font-bold uppercase tracking-wide">Web Push Alerts</span>
-            <span className="text-[9px] opacity-75 mt-0.5">
-              {!pushSupported
-                ? 'Unsupported on device'
-                : pushEnabled
-                ? 'Device registered'
-                : 'Offline / Background alerts'}
-            </span>
-          </div>
-          {pushEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
-        </button>
-      </div>
-
-      {/* Permissions / Warning Banners */}
-      {permissionState === 'denied' && (
-        <div className="mt-4 flex items-start gap-2.5 p-3.5 bg-red-500/10 border border-red-500/20 text-red-500 rounded text-xs leading-relaxed">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-bold">Notifications Blocked by Browser</p>
-            <p className="mt-1">
-              Please click the site settings icon in your browser URL bar and allow &quot;Notifications&quot; to receive background/lock-screen alerts.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {!pushSupported && (
-        <div className="mt-4 flex items-start gap-2.5 p-3.5 bg-yellow-500/10 border border-yellow-500/20 text-yellow-600 [.admin-theme_&]:text-yellow-800 dark:text-yellow-400 rounded text-xs leading-relaxed">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-bold">Device Support Limitation</p>
-            <p className="mt-1 font-light">
-              iOS devices require this web app to be added to your Home Screen (using the Share button) before Web Push notifications can be authorized.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 text-red-500 rounded text-xs font-mono">
-          Error: {errorMessage}
-        </div>
-      )}
+  async function send(){
+    setTest(pl?'Zablokuj ekran teraz…':'Lock your screen now…')
+    try{
+      await testDevice(localStorage.getItem('dd-push-id')||'')
+      setTest(pl?'Test w kolejce. Zablokuj ekran na 15 s.':'Test queued. Lock your screen for 15 seconds.')
+    }catch{setTest(pl?'Test nieudany. Spróbuj za 10 s.':'Test failed. Retry in 10 seconds.');void syncPush()}
+  }
+  const button='inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold'
+  return <div className="space-y-3 py-3 text-sm">
+    <button type="button" className={button} aria-pressed={soundEnabled} onClick={()=>{if(!soundEnabled) onUnlockAudio();onToggleSound()}}>
+      <Volume2 size={16}/>{pl?'Alarm w panelu':'Dashboard alarm'} · {soundEnabled?'ON':'OFF'}
+    </button>
+    <p role="status" className={state==='ready'?'':'rounded-lg bg-amber-100 p-3 text-amber-950'}>{notes[state]}</p>
+    <div className="flex flex-wrap gap-2">
+      {state==='ready'?<>
+        <button type="button" className={button} onClick={send}>{pl?'Test za 6–15 s':'Send test in 6–15s'}</button>
+        <button type="button" className={button} onClick={()=>void disablePush()}>{pl?'Wyłącz powiadomienia':'Disable push'}</button>
+      </>:<button type="button" className={button} disabled={['checking','unsupported','offline','configuration'].includes(state)} onClick={()=>void syncPush(true)}>
+        <Bell size={16}/>{pl?'Włącz powiadomienia':'Enable background alerts'}
+      </button>}
     </div>
-  );
+    <p role="status">{test}</p>
+  </div>
 }

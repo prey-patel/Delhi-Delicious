@@ -28,7 +28,7 @@ import {
 import {QuietState} from '../service-art';
 import { Plus, SlidersHorizontal, LayoutGrid, Search, RefreshCw, Eye, Calendar, Clock, ShoppingBag, ArrowRight, X, MapPin, Wifi, WifiOff } from 'lucide-react';
 import { useAdminAlerts } from '@/components/admin/alerts/admin-alerts-context';
-import NotificationPermissionCard from '@/components/admin/alerts/notification-permission-card';
+import NotificationPermissionCard, {PushWarning} from '@/components/admin/alerts/notification-permission-card';
 import OrderAlertBanner from '@/components/admin/alerts/order-alert-banner';
 
 type Order = {
@@ -413,7 +413,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters }: Pro
         }}><span>{label}</span><strong>{count}</strong></button>)}
       </section>
 
-        <details className="dd-sound"><summary>{pl?"Dźwięk i powiadomienia":"Sound and notifications"}</summary>
+        <PushWarning/><details className="dd-sound"><summary>{pl?"Dźwięk i powiadomienia":"Sound and notifications"}</summary>
         <NotificationPermissionCard
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}

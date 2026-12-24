@@ -66,7 +66,8 @@ export async function resolveAlertSoundUrl(
 export function playSynthesizedAlert(
   ctx: AudioContext,
   soundSetting: SynthAlertSound,
-  stage: 1 | 2 | 3 = 2
+  stage: 1 | 2 | 3 = 2,
+  scale=1
 ): void {
   const now = ctx.currentTime;
 
@@ -82,7 +83,7 @@ export function playSynthesizedAlert(
       gain.connect(ctx.destination);
       osc.type = 'square';
       osc.frequency.setValueAtTime(987.77, beepTime);
-      gain.gain.setValueAtTime(volume, beepTime);
+      gain.gain.setValueAtTime(volume*scale, beepTime);
       gain.gain.exponentialRampToValueAtTime(0.0001, beepTime + 0.12);
       osc.start(beepTime);
       osc.stop(beepTime + 0.15);
@@ -104,7 +105,7 @@ export function playSynthesizedAlert(
       gain.connect(ctx.destination);
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note.freq, now + note.offset);
-      gain.gain.setValueAtTime(volume, now + note.offset);
+      gain.gain.setValueAtTime(volume*scale, now + note.offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + note.offset + note.dur);
       osc.start(now + note.offset);
       osc.stop(now + note.offset + note.dur);
@@ -121,7 +122,7 @@ export function playSynthesizedAlert(
   osc.frequency.setValueAtTime(440, now);
   osc.frequency.exponentialRampToValueAtTime(880, now + 0.35);
   osc.frequency.exponentialRampToValueAtTime(440, now + 0.7);
-  gain.gain.setValueAtTime(volume, now);
+  gain.gain.setValueAtTime(volume*scale, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
   osc.start(now);
   osc.stop(now + 0.7);

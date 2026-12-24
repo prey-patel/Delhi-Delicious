@@ -12,9 +12,9 @@ import { useAdminPushRegister } from '@/hooks/use-admin-push-register';
 
 export default function AdminLayoutClient({ children }: { children: ReactNode }) {
   useScreenWakeLock();
-  useAdminPushRegister();
   const pathname = usePathname();
   const isLoginPage = pathname === '/admin/login';
+  useAdminPushRegister(!isLoginPage);
   const isKdsPage = pathname === '/admin/kds';
   const [kdsTheme, setKdsTheme] = useState<'dark' | 'light'>('light');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);

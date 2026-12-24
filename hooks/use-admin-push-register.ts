@@ -1,90 +1,88 @@
-'use client';
+'use client'
 
-import { useEffect } from 'react';
-import { subscribeToPushAction } from '@/app/admin/notifications/actions';
+import {useEffect,useSyncExternalStore} from 'react'
+import {deviceState,subscribeToPushAction,unsubscribeFromPushAction} from '@/app/admin/notifications/actions'
 
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
+const key='dd-push-id'
+type State='checking'|'off'|'blocked'|'unsupported'|'ready'|'configuration'|'error'|'offline'
+let state:State='checking'
+let busy=false
+const listeners=new Set<()=>void>()
+function watch(fn:()=>void){listeners.add(fn);return ()=>{listeners.delete(fn)}}
+function publish(value:State){state=value;listeners.forEach(fn=>fn())}
+export function useDeviceStatus(){return useSyncExternalStore(watch,()=>state,()=>'checking' as State)}
+
+const supported=()=> 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+async function pushManager(){
+  await navigator.serviceWorker.register('/sw.js')
+  const reg=await Promise.race([navigator.serviceWorker.ready,new Promise<never>((_,reject)=>setTimeout(reject,10000))])
+  return reg.pushManager
 }
-
-export function useAdminPushRegister() {
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const isSupported = 'serviceWorker' in navigator && 'PushManager' in window;
-    if (!isSupported) return;
-
-    const autoRegister = async () => {
-      try {
-        // If permission is already granted, verify we have a subscription
-        // If permission is default, auto-prompt the user
-        const currentPermission = Notification.permission;
-        
-        if (currentPermission === 'denied') {
-          return; // Blocked by user
-        }
-
-        const registration = await navigator.serviceWorker.ready;
-        const existingSubscription = await registration.pushManager.getSubscription();
-
-        if (existingSubscription) {
-          // Already subscribed, everything is set up
-          return;
-        }
-
-        // If permission is default, or if we have permission but somehow lost the subscription:
-        // We will prompt/register unless the user has actively opted out in this browser session.
-        if (currentPermission === 'default') {
-          const prompted = localStorage.getItem('admin_push_auto_prompted');
-          if (prompted === 'true') {
-            // Don't auto-prompt more than once to avoid annoying the user if they dismissed it
-            return;
-          }
-          localStorage.setItem('admin_push_auto_prompted', 'true');
-        }
-
-        const permission = await Notification.requestPermission();
-        if (permission !== 'granted') {
-          console.log('[Push Auto-Register] Permission denied or dismissed.');
-          return;
-        }
-
-        const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-        if (!vapidPublicKey) {
-          console.warn('[Push Auto-Register] Public VAPID key is missing.');
-          return;
-        }
-
-        const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: convertedVapidKey
-        });
-
-        const res = await subscribeToPushAction(
-          subscription.toJSON() as any,
-          'Auto-Registered Admin Device'
-        );
-
-        if (res.success) {
-          console.log('[Push Auto-Register] Device registered successfully.');
-        } else {
-          console.error('[Push Auto-Register] Server registration failed:', res.error);
-        }
-      } catch (err) {
-        console.error('[Push Auto-Register] Registration error:', err);
-      }
-    };
-
-    // Delay slightly to let the page settle before requesting permissions
-    const timer = setTimeout(autoRegister, 2000);
-    return () => clearTimeout(timer);
-  }, []);
+export async function syncPush(explicit=false){
+  if(busy) return
+  if(!navigator.onLine) return publish('offline')
+  if(!supported()) return publish('unsupported')
+  if(Notification.permission==='denied') return publish('blocked')
+  const vapid=process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+  if(!vapid) return publish('configuration')
+  busy=true
+  try{
+    if(explicit){
+      publish('checking')
+      if(await Notification.requestPermission()!=='granted') return publish('blocked')
+    }
+    if(Notification.permission!=='granted') return publish('off')
+    const manager=await pushManager()
+    let sub=await manager.getSubscription()
+    const previous=localStorage.getItem(key)
+    const result=await deviceState(sub?.endpoint||'',previous)
+    if(result==='configuration') return publish(result)
+    if(!explicit && result==='off') return publish('off')
+    const bytes=Uint8Array.from(atob(vapid.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
+    const existing=sub?.options.applicationServerKey
+    const rotated=existing && new Uint8Array(existing).join()!==bytes.join()
+    if(sub && (result==='repair' || rotated)){
+      await sub.unsubscribe()
+      sub=null
+    }
+    if(!sub) sub=await manager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})
+    if(result!=='ready'||!previous||rotated){
+      const {endpoint,keys}=sub.toJSON()
+      if(!endpoint||!keys) throw Error()
+      const id=await subscribeToPushAction({endpoint,keys:{auth:keys.auth,p256dh:keys.p256dh}},previous,!explicit && !!previous)
+      localStorage.setItem(key,id)
+    }
+    publish('ready')
+  }catch{publish('error')}finally{busy=false}
+}
+export async function disablePush(){
+  if(!supported()) return
+  try{
+    const reg=await navigator.serviceWorker.getRegistration()
+    const sub=await reg?.pushManager.getSubscription()
+    if(sub){
+      try{if(!(await unsubscribeFromPushAction(sub.endpoint)).success) throw Error()}
+      finally{await sub.unsubscribe()}
+    }
+    localStorage.removeItem(key)
+    publish('off')
+  }catch{publish('error')}
+}
+export function useAdminPushRegister(enabled=true){
+  useEffect(()=>{
+    if(!enabled) return
+    const check=()=>{if(!document.hidden) void syncPush()}
+    const offline=()=>publish('offline')
+    check()
+    window.addEventListener('online',check)
+    window.addEventListener('offline',offline)
+    document.addEventListener('visibilitychange',check)
+    const timer=setInterval(check,120000)
+    return ()=>{
+      clearInterval(timer)
+      window.removeEventListener('online',check)
+      window.removeEventListener('offline',offline)
+      document.removeEventListener('visibilitychange',check)
+    }
+  },[enabled])
 }

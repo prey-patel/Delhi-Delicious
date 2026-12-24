@@ -1,5 +1,7 @@
 'use client';
 
+import AlertPanel from '@/components/admin/alerts/alert-panel'
+import {Bell} from 'lucide-react'
 import { galleryBatchSize, prepareGalleryPhoto } from './gallery-upload';
 import {menuName} from '@/lib/admin/menu-name';
 import { restaurant } from "@/config/restaurant";
@@ -51,7 +53,7 @@ import {
   getAlertSoundSignedUrlAction
 } from './actions';
 
-type TabType = 'profile' | 'hours' | 'status' | 'reservations' | 'delivery' | 'fees' | 'holidays' | 'region' | 'security' | 'gallery';
+type TabType = 'profile' | 'hours' | 'status' | 'reservations' | 'delivery' | 'fees' | 'holidays' | 'region' | 'security' | 'notifications' | 'gallery';
 
 type SettingsClientProps = {
   profile: { role: string; is_active: boolean };
@@ -84,6 +86,7 @@ export default function SettingsClient({
   galleryImages
 }: SettingsClientProps) {
   const [activeTab, setActiveTab] = useState<TabType>('profile');
+  useEffect(()=>{if(location.hash==='#notifications') setActiveTab('notifications')},[]);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -549,7 +552,7 @@ export default function SettingsClient({
   };
 
   const pl=useLocale()==='pl';
-  const names:Record<TabType,string>={profile:'Restauracja',hours:'Godziny otwarcia',status:'Status usług',reservations:'Rezerwacje',delivery:'Dostawa i odbiór',fees:'Opłaty',holidays:'Dni wolne',region:'Język i region',gallery:'Galeria',security:'Dostęp'};
+  const names:Record<TabType,string>={profile:'Restauracja',hours:'Godziny otwarcia',status:'Status usług',reservations:'Rezerwacje',delivery:'Dostawa i odbiór',fees:'Opłaty',holidays:'Dni wolne',region:'Język i region',notifications:'Powiadomienia',gallery:'Galeria',security:'Dostęp'};
   // Tab Details helper
   const sidebarTabs = [
     { type: 'profile' as TabType, label: 'Restaurant Profile', icon: Store },
@@ -561,6 +564,7 @@ export default function SettingsClient({
     { type: 'holidays' as TabType, label: 'Holiday Closures', icon: CalendarOff },
     { type: 'region' as TabType, label: 'Language & Region', icon: Globe },
     { type: 'gallery' as TabType, label: 'Photo Gallery', icon: ImageIcon },
+    { type: 'notifications' as TabType, label:'Notifications', icon:Bell },
     { type: 'security' as TabType, label: 'Security & Access', icon: Lock }
   ];
 
@@ -610,6 +614,7 @@ export default function SettingsClient({
           </nav>
         </aside>
         <div className="config-content">
+          {activeTab === 'notifications' && <AlertPanel/>}
           {activeTab === 'profile' && (
             <div className="space-y-12">
               <form onSubmit={handleSaveProfile} className="space-y-6">
