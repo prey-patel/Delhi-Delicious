@@ -16,8 +16,8 @@ type Component={types:string[];longText:string;shortText?:string}
 export async function POST(req:NextRequest){
   const key=process.env.GOOGLE_PLACES_API_KEY||process.env.GOOGLE_MAPS_API_KEY||process.env.ROUTING_PROVIDER_API_KEY
   const secret=process.env.ORDER_IP_HASH_SECRET
-  const unavailable=()=>reply({unavailable:true},503)
-  if(!key||!secret)return unavailable()
+  const unavailable=(code='NETWORK')=>reply({unavailable:true,code},503)
+  if(!key||!secret)return unavailable('CONFIG')
   if(!req.headers.get('content-type')?.startsWith('application/json')||req.headers.get('sec-fetch-site')==='cross-site')return reply({},403)
   const parsed=requestSchema.safeParse(await req.json().catch(()=>null))
   if(!parsed.success)return reply({},400)
@@ -28,15 +28,24 @@ export async function POST(req:NextRequest){
     if((await isRateLimited(hash,'order_status_lookup',40,60)).limited)return reply({},429)
     const base='https://places.googleapis.com/v1/places'
     const params=new URLSearchParams({languageCode:locale,sessionToken:session,regionCode:'PL'})
-    const response=await fetch(place?base+'/'+place+'?'+params:base+':autocomplete',{
+    const request=(restricted:boolean)=>fetch(place?base+'/'+place+'?'+params:base+':autocomplete',{
       method:place?'GET':'POST',cache:'no-store',signal:AbortSignal.timeout(4500),
       headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,
         'X-Goog-FieldMask':place?'addressComponents':'suggestions.placePrediction.placeId,suggestions.placePrediction.text.text'},
       body:place?undefined:JSON.stringify({input,sessionToken:session,languageCode:locale,includedRegionCodes:['pl'],
         locationBias:{circle:{center:{latitude:52.29,longitude:21.11},radius:20000}},
-        includedPrimaryTypes:['street_address','route','premise','subpremise']})
+        includedPrimaryTypes:restricted?['street_address','route','premise','subpremise']:undefined})
     })
-    if(!response.ok)return unavailable()
+    let response=await request(true)
+    if(!place&&response.status===400)response=await request(false)
+    if(!response.ok){
+      // Only allow known support codes. Raw provider messages can contain project details.
+      const body=await response.json().catch(()=>null)
+      const reason=body?.error?.details?.find((d:{reason?:string})=>d.reason)?.reason
+      const safe=['SERVICE_DISABLED','API_KEY_SERVICE_BLOCKED','API_KEY_INVALID',
+        'API_KEY_HTTP_REFERRER_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','BILLING_DISABLED']
+      return unavailable(safe.includes(reason)?reason:'PLACES_'+response.status)
+    }
     const result=await response.json()
     if(!place){
       const suggestions=(result.suggestions||[]).flatMap(({placePrediction:p}:{placePrediction?:{placeId:string;text:{text:string}}})=>

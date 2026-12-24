@@ -23,7 +23,11 @@ export function StreetInput({value,pl,enabled,choose,onChange,...props}:Props){
     if(!session.current)session.current=crypto.randomUUID()
     const res=await fetch('/api/address',{method:'POST',headers:{'Content-Type':'application/json'},
       signal,body:JSON.stringify({...query,session:session.current,locale:pl?'pl':'en'})})
-    if(!res.ok)throw Error('Address lookup failed')
+    if(!res.ok){
+      const failure=await res.json().catch(()=>null)
+      console.warn('Address suggestions unavailable',failure?.code||res.status)
+      throw Error('Address lookup failed')
+    }
     return res.json()
   }
   useEffect(()=>{
