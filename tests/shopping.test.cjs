@@ -110,6 +110,7 @@ test('pin search only uses Photon and ranks nearby Polish buildings by distance'
     '@/lib/security/rate-limit':{isRateLimited:async()=>({limited:false})}
   },async(url,options)=>{
     assert.equal(new URL(url).origin,'https://photon.komoot.io')
+    assert.equal(new URL(url).searchParams.has('lang'),false)
     assert.equal(new URL(url).searchParams.has('key'),false)
     assert.equal(options.cache,'no-store')
     return {ok:true,json:async()=>({features})}

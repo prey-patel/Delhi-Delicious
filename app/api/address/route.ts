@@ -38,7 +38,8 @@ type Feature={geometry:{coordinates:[number,number]};properties:{
   countrycode:string;street?:string;name?:string;type?:string;housenumber?:string;postcode?:string;city?:string
 }}
 async function reversePin(latitude:number,longitude:number){
-  const params=new URLSearchParams({lat:latitude.toFixed(5),lon:longitude.toFixed(5),radius:'1',limit:'12',lang:'pl'})
+  // Use native OSM names. Photon rejects unsupported explicit language codes.
+  const params=new URLSearchParams({lat:latitude.toFixed(5),lon:longitude.toFixed(5),radius:'1',limit:'12'})
   const res=await fetch('https://photon.komoot.io/reverse?'+params,{
     cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'User-Agent':'DelhiDelicious/1.0 (https://delhidelicious.pl)'}
   })

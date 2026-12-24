@@ -89,11 +89,15 @@ export function LocationMap({pl,start,close,select}:{
       const response=await fetch('/api/address',{method:'POST',signal:controller.signal,
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({latitude:point.lat,longitude:point.lng,pin:true,locale:pl?'pl':'en'})})
+      if(response.status===422){
+        if(!controller.signal.aborted)setError(pl?'Przesuń pinezkę bliżej budynku lub wpisz adres ręcznie.':'Move the pin closer to the building or enter your address manually.')
+        return
+      }
       if(!response.ok)throw Error()
       const result=await response.json()
       if(!controller.signal.aborted)setAddress(result)
     }catch{
-      if(!controller.signal.aborted)setError(pl?'Przesuń pinezkę bliżej budynku lub wpisz adres ręcznie.':'Move the pin closer to the building or enter your address manually.')
+      if(!controller.signal.aborted)setError(pl?'Wyszukiwanie adresu jest chwilowo niedostępne. Spróbuj ponownie lub wpisz adres ręcznie.':'Address lookup is temporarily unavailable. Try again or enter your address manually.')
     }finally{if(!controller.signal.aborted)setLoading(false)}
   }
   return createPortal(<dialog ref={dialog} className="dd-map-dialog" onCancel={close} aria-labelledby="dd-pin-title">
