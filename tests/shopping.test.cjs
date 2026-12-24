@@ -68,6 +68,60 @@ test('Google predictions and details use the same session, reject malformed inpu
   fail=true
   assert.equal((await send({input:'Test'})).status,503)
 })
+test('location lookup validates coordinates and returns only nearby Polish address fields',async()=>{
+  let calls=0,limited=false
+  const parts={country:'PL',route:'Testowa',street_number:'33',postal_code:'05-091',locality:'Ząbki'}
+  const location={lat:52.29,lng:21.11}
+  const {POST}=load('app/api/address/route.ts',{
+    'next/server':{NextResponse:{json:(body,{status})=>({body,status})}},
+    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited})}
+  },async(url,options)=>{
+    calls++
+    assert.equal(options.cache,'no-store')
+    assert.equal(new URL(url).searchParams.get('latlng'),'52.29000,21.11000')
+    return {ok:true,json:async()=>({status:'OK',results:[{geometry:{location},
+      address_components:Object.entries(parts).map(([type,value])=>({types:[type],long_name:value,short_name:value}))}]})}
+  })
+  const send=(extra={})=>POST({json:async()=>({locale:'pl',latitude:52.29,longitude:21.11,...extra}),
+    headers:new Map([['content-type','application/json']])})
+  assert.equal((await send({latitude:92})).status,400)
+  assert.equal((await send({longitude:'12'})).status,400)
+  limited=true
+  assert.equal((await send()).status,429)
+  assert.equal(calls,0)
+  limited=false
+  assert.deepEqual((await send()).body,{street:'Testowa 33',postal:'05-091',city:'Ząbki',number:true})
+  delete parts.street_number
+  assert.equal((await send()).body.number,false)
+  location.lat=52.30
+  assert.equal((await send()).status,422)
+  location.lat=52.29
+  parts.country='DE'
+  assert.equal((await send()).status,422)
+})
+test('device location handles denial, imprecision, cancellation and successful lookup',async()=>{
+  const js=ts.transpileModule(fs.readFileSync('components/public/order/current-location.tsx','utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}
+  }).outputText
+  let calls=0
+  const api={},geolocation={}
+  new Function('exports','require','navigator','fetch',js)(api,()=>({}),{geolocation},async(url,opts)=>{
+    calls++
+    assert.equal(url,'/api/address')
+    assert.deepEqual(JSON.parse(opts.body),{latitude:52,longitude:21,locale:'en'})
+    return {ok:true,json:async()=>({street:'Testowa 1'})}
+  })
+  const request=new AbortController()
+  geolocation.getCurrentPosition=(_,fail)=>fail({code:1})
+  assert.equal(await api.locateAddress(false,request.signal),'denied')
+  geolocation.getCurrentPosition=ok=>ok({coords:{accuracy:500}})
+  assert.equal(await api.locateAddress(false,request.signal),'imprecise')
+  geolocation.getCurrentPosition=ok=>ok({coords:{latitude:52,longitude:21,accuracy:10}})
+  request.abort()
+  await api.locateAddress(false,request.signal)
+  assert.equal(calls,0)
+  assert.deepEqual(await api.locateAddress(false,new AbortController().signal),{street:'Testowa 1'})
+})
 test('health dashboard rejects non-managers before any privileged query',async()=>{
   let profile
   const db={auth:{getUser:async()=>({data:{user:{id:'staff'}}})},from:()=>({

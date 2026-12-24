@@ -3,6 +3,7 @@
 import { restaurant } from "@/config/restaurant";
 import './shopping.css';
 import {StreetInput} from './street-input';
+import {useCurrentLocation} from './current-location';
 import {SavedAddress} from './saved-address';
 import {FoodFilters, RepeatOrders, readHistory, historyKey} from './shopping-tools';
 import {snapshot,empty,matches,mergeBasket,pairings} from '@/lib/orders/shopping';
@@ -139,9 +140,11 @@ export default function OrderingWorkflowClient({
   const [postalCode, setPostalCode] = useState('');
   const [city, setCity] = useState(restaurant.city);
   const [needNumber,setNeedNumber]=useState(false);
+  const [detected,setDetected]=useState(false);
   const streetProps={
     pl:locale==='pl',enabled:!preview&&routingConfigured,
     choose:(a:{street:string;city:string;postal:string;number?:boolean})=>{
+      setDetected(false)
       setStreetAddress(a.street);setPostalCode(a.postal);setCity(a.city);setApartment('');setNeedNumber(a.number===false)
     }
   };
@@ -224,6 +227,15 @@ export default function OrderingWorkflowClient({
 
   // Submission & Message States
   const [loading, setLoading] = useState(false);
+  const locationLookup=useCurrentLocation(pl,
+    JSON.stringify([streetAddress,postalCode,city,apartment,workflowStep,orderType,preview,routingConfigured]),
+    address=>{streetProps.choose(address);setDetected(true)})
+  const locationButton=streetProps.enabled&&!loading&&<>
+    {locationLookup.button}
+    {detected&&<p role="status" className="text-sm font-medium text-primary">
+      {pl?'Sprawdź adres z Google Maps, szczególnie numer budynku.':'Check the address from Google Maps, especially the building number.'}
+    </p>}
+  </>
   const [error, setError] = useState<string | null>(null);
   const [idempotencyKey] = useState(() => {
     if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
@@ -429,7 +441,7 @@ export default function OrderingWorkflowClient({
   })();
 
   const estimatedTotal = itemsSubtotal + packagingTotal + liveDeliveryFee;
-  const isDeliveryBlocked = orderType==='delivery' && (needNumber || !routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action==='block');
+  const isDeliveryBlocked = orderType==='delivery' && (locationLookup.busy || needNumber || !routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action==='block');
 
   // Submit Handler
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -786,6 +798,7 @@ export default function OrderingWorkflowClient({
  {deliveryMinimumOrderValue>0&&<small>Min. {deliveryMinimumOrderValue} zł</small>}</div>:<div><b>{restaurantInfo.address}</b></div>}
  <a href={'tel:'+restaurantInfo.phone}><Phone size={16}/> {restaurantInfo.phone}</a></div>
  {orderType==='delivery' && routingConfigured && !preview && <details className="early-address"><summary><MapPin size={18}/>{pl?'Sprawdź koszt dostawy':'Check delivery cost'} {deliveryFeeInfo?.action==='allow'&&!deliveryFeeInfo.error&&!deliveryFeeInfo.loading&&' · '+deliveryFeeInfo.fee.toFixed(2)+' zł'}</summary>
+ {locationButton}
  <div><StreetInput {...streetProps} aria-label={t('streetLabel')} placeholder={t('streetLabel')} autoComplete="address-line1" value={streetAddress} onChange={e=>{setStreetAddress(e.target.value);if(/\d/.test(e.target.value))setNeedNumber(false)}}/>
  <input aria-label={t('postalCodeLabel')} placeholder="00-000" autoComplete="postal-code" value={postalCode} onChange={e=>setPostalCode(e.target.value)}/>
  <input aria-label={t('cityLabel')} placeholder={t('cityLabel')} autoComplete="address-level2" value={city} onChange={e=>setCity(e.target.value)}/></div>
@@ -920,6 +933,7 @@ export default function OrderingWorkflowClient({
                       <h3 className="text-sm font-bold uppercase tracking-wider text-primary">
                         {t('addressHeader')}
                       </h3>
+                      {locationButton}
                       
                       <div className="grid grid-cols-3 gap-4">
                         <div className="col-span-2 space-y-1.5">
@@ -985,6 +999,10 @@ export default function OrderingWorkflowClient({
                         </div>
                       </div>
                       {needNumber&&<p role="status">{pl?'Dodaj numer budynku.':'Add the house number.'}</p>}{addresses}
+                      {detected&&<label className="flex items-center gap-2 text-sm" key={JSON.stringify([streetAddress,postalCode,city,apartment])}>
+                        <input type="checkbox" required className="accent-primary"/>
+                        {pl?'Potwierdzam adres dostawy':'I confirm the delivery address'}
+                      </label>}
                     </div>
                   )}
 

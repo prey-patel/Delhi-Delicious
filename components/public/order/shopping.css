@@ -35,6 +35,12 @@
 .dd-shop :is(.shop-tools,.remember-address,.pair-with) :focus-visible{outline:2px solid #913d13;outline-offset:2px}
 
 .street-suggest{position:relative;min-width:0}
+.dd-shop .current-location{margin-block:14px}
+.dd-shop .current-location button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;border:1px solid #e7c7a6;border-radius:12px;padding:9px 16px;background:#fff5e8;color:#85360e;font-size:15px;font-weight:600}
+.dd-shop .current-location button:hover{background:#ffe9cc}
+.dd-shop .current-location button:focus-visible{outline:2px solid #913d13;outline-offset:3px}
+.dd-shop .current-location small{display:block;color:#695044;margin-top:6px;font-size:13px;line-height:1.45}
+@media(max-width:600px){.dd-shop .current-location button{width:100%}}
 .street-suggest>section{position:absolute;inset:calc(100% + 4px) 0 auto;z-index:40;background:white;border-radius:14px;border:1px solid #e8d8ca;box-shadow:0 12px 25px #39150118;padding:6px;max-height:42vh;overflow:auto}
 .dd-shop .street-suggest button{display:block;width:100%;padding:10px;text-align:left;color:#351508;font-size:15px;line-height:1.35}
 .street-suggest button:hover,.street-suggest button:focus-visible{background:#fff1df}
