@@ -86,7 +86,26 @@ export default function SettingsClient({
   galleryImages
 }: SettingsClientProps) {
   const [activeTab, setActiveTab] = useState<TabType>('profile');
-  useEffect(()=>{if(location.hash==='#notifications') setActiveTab('notifications')},[]);
+  useEffect(() => {
+    const openFromLink = () => {
+      if (location.hash === '#notifications') {
+        setActiveTab('notifications');
+        setMessage(null);
+      }
+    };
+    openFromLink();
+    window.addEventListener('hashchange', openFromLink);
+    return () => window.removeEventListener('hashchange', openFromLink);
+  }, []);
+
+  function chooseSection(section: TabType) {
+    setActiveTab(section);
+    setMessage(null);
+    if (section === 'notifications' || location.hash === '#notifications') {
+      const hash = section === 'notifications' ? '#notifications' : '';
+      window.history.replaceState(window.history.state, '', location.pathname + location.search + hash);
+    }
+  }
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -603,17 +622,22 @@ export default function SettingsClient({
       {/* Settings layout columns */}
       <div className="folio config">
         <aside>
-          <select aria-label={pl?'Sekcja ustawień':'Settings section'} className="config-select" value={activeTab} onChange={e=>{setActiveTab(e.target.value as TabType);setMessage(null)}}>
+          <button type="button" className="config-alert-shortcut" aria-pressed={activeTab === 'notifications'}
+            aria-controls="settings-panel" onClick={() => chooseSection('notifications')}>
+            <Bell size={20} aria-hidden="true" />
+            {pl ? 'Powiadomienia' : 'Notifications'}
+          </button>
+          <select aria-label={pl?'Sekcja ustawień':'Settings section'} className="config-select" value={activeTab} onChange={e=>chooseSection(e.target.value as TabType)}>
             {sidebarTabs.map(tab=><option key={tab.type} value={tab.type}>{pl?names[tab.type]:tab.label}</option>)}
           </select>
           <nav className="folio-index">
             {sidebarTabs.map(({type,icon:Icon,label})=><button type="button" key={type} aria-pressed={type===activeTab}
-              onClick={()=>{setActiveTab(type);setMessage(null)}}>
+              onClick={()=>chooseSection(type)}>
               <Icon size={18}/>{pl?names[type]:label}
             </button>)}
           </nav>
         </aside>
-        <div className="config-content">
+        <div className="config-content" id="settings-panel">
           {activeTab === 'notifications' && <AlertPanel/>}
           {activeTab === 'profile' && (
             <div className="space-y-12">
