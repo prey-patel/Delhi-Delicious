@@ -225,7 +225,7 @@ export async function sendReservationRequestReceivedCustomerEmail(reservationId:
       }),
       guestsCount: res.guests_count,
       specialRequests: res.customer_notes,
-      referenceCode: res.token,
+      referenceCode: res.reference_code,
       viewUrl: `${baseUrl}/${lang}/reservations/status?id=${res.id}&token=${res.token}`,
       logoUrl: `${baseUrl}/images/logo.png`,
       lang,
@@ -291,6 +291,7 @@ export async function sendReservationNewAdminEmail(reservationId: string) {
 
     const restaurantContact = await getRestaurantContactDetails(adminClient);
     const { subject, html } = getReservationNewAdminTemplate({
+      referenceCode: res.reference_code,
       customerName: res.customer_name,
       customerPhone: res.customer_phone,
       customerEmail: res.customer_email || "N/A",
@@ -367,7 +368,7 @@ export async function sendReservationConfirmedCustomerEmail(reservationId: strin
       }),
       guestsCount: res.guests_count,
       tableNumber: tableNum,
-      referenceCode: res.token,
+      referenceCode: res.reference_code,
       viewUrl: `${baseUrl}/${lang}/reservations/status?id=${res.id}&token=${res.token}`,
       logoUrl: `${baseUrl}/images/logo.png`,
       lang,
@@ -431,7 +432,7 @@ export async function sendReservationRejectedCustomerEmail(reservationId: string
       }),
       guestsCount: res.guests_count,
       rejectionReason: res.rejection_reason,
-      referenceCode: res.token,
+      referenceCode: res.reference_code,
       viewUrl: `${baseUrl}/${lang}/reservations/status?id=${res.id}&token=${res.token}`,
       logoUrl: `${baseUrl}/images/logo.png`,
       lang,
@@ -495,7 +496,7 @@ export async function sendReservationCancelledCustomerEmail(reservationId: strin
       }),
       guestsCount: res.guests_count,
       cancellationReason: res.cancellation_reason,
-      referenceCode: res.token,
+      referenceCode: res.reference_code,
       viewUrl: `${baseUrl}/${lang}/reservations/status?id=${res.id}&token=${res.token}`,
       logoUrl: `${baseUrl}/images/logo.png`,
       lang,

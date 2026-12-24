@@ -1,5 +1,6 @@
 'use client';
 
+import TrackingCode from '@/components/public/tracking-code';
 import { restaurant } from "@/config/restaurant";
 import './shopping.css';
 import {StreetInput} from './street-input';
@@ -249,7 +250,7 @@ export default function OrderingWorkflowClient({
   });
   const [successData, setSuccessData] = useState<{
     id: string;
-    token: string;
+    referenceCode?: string; token: string;
     itemsSubtotal?: number;
     packagingTotal?: number;
     deliveryFee?: number;
@@ -533,7 +534,7 @@ export default function OrderingWorkflowClient({
         } catch {}
         setSuccessData({
           id: res.id,
-          token: res.token,
+          referenceCode: res.referenceCode, token: res.token,
           itemsSubtotal: res.itemsSubtotal,
           packagingTotal: res.packagingTotal,
           deliveryFee: res.deliveryFee,
@@ -758,9 +759,7 @@ export default function OrderingWorkflowClient({
             <span className="text-[10px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
               {t('trackingRef')}
             </span>
-            <code className="text-xs text-amber-400 font-mono select-all block break-all py-1.5 px-3 bg-amber-500/5 border border-amber-500/10 rounded-lg">
-              {successData.token}
-            </code>
+            <TrackingCode code={successData.referenceCode||''} pl={locale==='pl'}/>
             <p className="text-[10px] text-muted-foreground/60 leading-relaxed font-light">
               {t('trackingText')}
             </p>

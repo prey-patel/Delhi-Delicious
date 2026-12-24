@@ -30,6 +30,7 @@ type DeliveryOrderItem = {
 };
 
 type DeliveryOrder = {
+  reference_code: string;
   id: string;
   status: string;
   customer_name: string;
@@ -156,9 +157,7 @@ function formatCurrency(amount: number) {
   }).format(amount);
 }
 
-function getOrderRef(id: string) {
-  return `#${id.slice(-6).toUpperCase()}`;
-}
+
 
 function getFullAddress(order: DeliveryOrder) {
   const parts = [order.delivery_address, order.delivery_postal_code, order.delivery_city].filter(Boolean);
@@ -262,7 +261,7 @@ function DeliveryCard({
               {stopNumber}
             </span>
           )}
-          <span className={`text-sm font-mono font-bold ${isLight ? 'text-slate-850' : 'text-white/90'}`}>{getOrderRef(order.id)}</span>
+          <span className={`text-sm font-mono font-bold ${isLight ? 'text-slate-850' : 'text-white/90'}`}>#{order.reference_code}</span>
           {column === 'transit' && <DeliveryTimer dispatchedAt={order.dispatched_at} theme={theme} />}
         </div>
         <span className={`text-[11px] font-medium tabular-nums ${isLight ? 'text-slate-400' : 'text-white/40'}`}>

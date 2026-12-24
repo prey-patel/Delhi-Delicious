@@ -41,7 +41,7 @@ export default async function AdminReviewsPage() {
       order_id,
       orders (
         id,
-        token,
+        reference_code,
         customer_name,
         customer_email,
         customer_phone,

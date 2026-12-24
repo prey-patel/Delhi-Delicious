@@ -1,3 +1,4 @@
+import TrackingCode from '@/components/public/tracking-code';
 import React from 'react';
 import Link from 'next/link';
 import { Metadata } from 'next';
@@ -115,13 +116,13 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
 
   if (isValid) {
     const adminClient = createAdminClient();
-    const { data, error } = await adminClient.rpc('get_public_order_details_by_token', {
+    const [{ data, error },ref] = await Promise.all([adminClient.rpc('get_public_order_details_by_token', {
       ord_id: id,
       sec_token: token,
-    });
+    }),adminClient.from('orders').select('reference_code').eq('id',id).eq('token',token).maybeSingle()]);
 
     if (!error && data && data.length > 0) {
-      order = data[0];
+      order = {...data[0],reference_code:ref.data?.reference_code};
 
       // Fetch review if it exists
       const { data: reviewData } = await adminClient
@@ -217,7 +218,7 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
             {locale === 'pl' ? 'Twoje Zamówienie' : 'Your Order'}
           </h1>
           <p className="text-xs text-muted-foreground/60 font-mono select-all">
-            {locale === 'pl' ? 'Kod referencyjny' : 'Reference Code'}: #{id?.substring(0, 8).toUpperCase()}
+            {locale === 'pl' ? 'Kod referencyjny' : 'Reference Code'}: <TrackingCode code={order.reference_code} pl={locale==='pl'}/>
           </p>
         </div>
       </section>

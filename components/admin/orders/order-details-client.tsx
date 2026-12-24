@@ -52,6 +52,7 @@ import {
 } from 'lucide-react';
 
 type Order = {
+  reference_code: string;
   id: string;
   customer_name: string;
   customer_email: string | null;
@@ -70,7 +71,6 @@ type Order = {
   discount_total?: number;
   payment_status: string;
   payment_method: string;
-  token: string;
   estimated_time: string | null;
   rejection_reason: string | null;
   cancellation_reason: string | null;
@@ -128,6 +128,7 @@ type Props = {
     aov: number;
   };
   pastOrders?: {
+    reference_code: string;
     id: string;
     created_at: string;
     order_type: 'delivery' | 'takeaway' | 'dine_in';
@@ -309,7 +310,7 @@ export default function OrderDetailsClient({
     ];
 
     const rows = pastOrders.map(o => {
-      const orderIdShort = o.id.substring(0, 8).toUpperCase();
+      const orderIdShort = o.reference_code;
       const dateFormatted = formatDateTime(o.created_at);
       const orderType = o.order_type === 'delivery' ? 'Delivery' : 'Takeaway';
       const totalAmount = Number(o.total_amount).toFixed(2);
@@ -723,7 +724,7 @@ export default function OrderDetailsClient({
               {t('details')}
             </h1>
             <p className="text-[10px] text-muted-foreground/60 font-mono mt-0.5 select-all">
-              ID: {order.id}
+              Ref: {order.reference_code}
             </p>
           </div>
         </div>
@@ -1375,8 +1376,8 @@ export default function OrderDetailsClient({
             </h3>
             <div className="text-[10px] text-muted-foreground/60 font-mono space-y-1">
               <p>
-                <span className="text-muted-foreground/40">Token:</span>{' '}
-                <span className="select-all">{order.token}</span>
+                <span className="text-muted-foreground/40">Ref:</span>{' '}
+                <span className="select-all">{order.reference_code}</span>
               </p>
               <p>
                 <span className="text-muted-foreground/40">ID:</span>{' '}
@@ -1424,7 +1425,7 @@ export default function OrderDetailsClient({
               </thead>
               <tbody className="divide-y divide-border">
                 {pastOrders.map((o) => {
-                  const orderIdShort = o.id.substring(0, 8).toUpperCase();
+                  const orderIdShort = o.reference_code;
                   const dateFormatted = formatDateTime(o.created_at);
                   const totalFormatted = `${Number(o.total_amount).toFixed(2)} PLN`;
                   const paymentMethod = o.payment_method ? o.payment_method.replace(/_/g, ' ') : 'N/A';
@@ -1503,7 +1504,7 @@ export default function OrderDetailsClient({
                     Past Order Details
                   </h3>
                   <p className="text-[10px] text-muted-foreground/60 font-mono mt-0.5 select-all">
-                    Order ID: #{activePastOrderId.substring(0, 8).toUpperCase()}
+                    Order ID: #{pastOrders?.find(o=>o.id===activePastOrderId)?.reference_code}
                   </p>
                 </div>
                 <Button

@@ -1,5 +1,6 @@
 'use server';
 
+import {rememberTracking} from '@/lib/recent-tracking';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -191,21 +192,23 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
         admin_notes: `Language: ${data.source_language}. Browser: ${userAgent.substring(0, 100)}`,
         idempotency_key: data.idempotency_key || null
       })
-      .select('id, token')
+      .select('id, reference_code, token')
       .single();
 
     if (insertError || !newReservation) {
       if (insertError?.code === '23505' && data.idempotency_key) {
         const { data: existingRes } = await adminClient
           .from('reservations')
-          .select('id, token')
+          .select('id, reference_code, token')
           .eq('idempotency_key', data.idempotency_key)
           .maybeSingle();
 
         if (existingRes) {
+          await rememberTracking(existingRes);
           return {
             success: true,
             id: existingRes.id,
+            referenceCode: existingRes.reference_code,
             token: existingRes.token
           };
         }
@@ -224,9 +227,11 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
     await sendReservationRequestReceivedCustomerEmail(newReservation.id);
     await sendReservationNewAdminEmail(newReservation.id);
 
+    await rememberTracking(newReservation);
     return {
       success: true,
       id: newReservation.id,
+      referenceCode: newReservation.reference_code,
       token: newReservation.token
     };
 

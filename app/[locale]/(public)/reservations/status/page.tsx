@@ -1,3 +1,4 @@
+import TrackingCode from '@/components/public/tracking-code';
 import GuestScene from '@/components/public/guest-scene';
 import Link from 'next/link';
 import { Metadata } from 'next';
@@ -103,13 +104,13 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
 
   if (isValid) {
     const adminClient = createAdminClient();
-    const { data, error } = await adminClient.rpc('get_public_reservation_status_by_token', {
+    const [{ data, error },ref] = await Promise.all([adminClient.rpc('get_public_reservation_status_by_token', {
       res_id: id,
       sec_token: token,
-    });
+    }),adminClient.from('reservations').select('reference_code').eq('id',id).eq('token',token).maybeSingle()]);
 
     if (!error && data && data.length > 0) {
-      reservation = data[0];
+      reservation = {...data[0],reference_code:ref.data?.reference_code};
     }
   }
 
@@ -168,7 +169,7 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
             <p className={styles.eyebrow}>{t('trackTitle')}</p>
             <h1>{locale === 'pl' ? 'Twoja rezerwacja' : 'Your reservation'}</h1>
           </div>
-          <p className="select-all">{locale === 'pl' ? 'Kod rezerwacji' : 'Reservation code'} <strong>#{token?.substring(0, 8).toUpperCase()}</strong></p>
+          <p className="select-all">{locale === 'pl' ? 'Kod rezerwacji' : 'Reservation code'} <strong><TrackingCode code={reservation.reference_code} pl={locale==='pl'}/></strong></p>
         </div>
         <div className={styles.record}>
           <section className={styles.ticket}>

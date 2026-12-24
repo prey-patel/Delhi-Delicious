@@ -38,6 +38,7 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Order = {
+  reference_code: string;
   id: string;
   customer_name: string;
   customer_email: string;
@@ -75,6 +76,7 @@ type CrmStats = {
 };
 
 type PastOrder = {
+  reference_code: string;
   id: string;
   created_at: string;
   order_type: 'delivery' | 'takeaway';
@@ -368,7 +370,7 @@ export default function OrderSummaryDashboard({
       'Status',
     ];
     const rows = pastOrders.map((o) => [
-      `#${o.id.substring(0, 8).toUpperCase()}`,
+      `#${o.reference_code}`,
       formatDateTime(o.created_at),
       o.order_type === 'delivery' ? 'Delivery' : 'Takeaway',
       Number(o.total_amount).toFixed(2),
@@ -462,7 +464,7 @@ export default function OrderSummaryDashboard({
         const reason = o.rejection_reason || o.cancellation_reason || '';
 
         return [
-          `#${o.id.substring(0, 8).toUpperCase()}`,
+          `#${o.reference_code}`,
           o.id,
           formatDateTime(o.created_at),
           o.customer_name || '',
@@ -923,7 +925,7 @@ export default function OrderSummaryDashboard({
                       >
                         <td data-label="Order ID" className="p-3">
                           <span className="font-mono font-bold text-foreground/90 text-[11px]">
-                            #{order.id.substring(0, 8).toUpperCase()}
+                            #{order.reference_code}
                           </span>
                         </td>
                         <td data-label="Customer" className="p-3">
@@ -1131,7 +1133,7 @@ export default function OrderSummaryDashboard({
                             className="hover:bg-muted/30 cursor-pointer transition-colors"
                           >
                             <td data-label="ID" className="p-2.5 font-mono font-bold text-foreground/80">
-                              #{o.id.substring(0, 8).toUpperCase()}
+                              #{o.reference_code}
                             </td>
                             <td data-label="Date" className="p-2.5 text-muted-foreground whitespace-nowrap">
                               {formatDate(o.created_at)}
@@ -1192,7 +1194,7 @@ export default function OrderSummaryDashboard({
                 <div>
                   <h3 className="text-lg font-serif font-bold text-primary">Order Details</h3>
                   <p className="text-[10px] text-muted-foreground/60 font-mono mt-0.5 select-all">
-                    #{activePastOrderId.substring(0, 8).toUpperCase()}
+                    #{pastOrders?.find(o=>o.id===activePastOrderId)?.reference_code}
                   </p>
                 </div>
                 <button

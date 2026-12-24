@@ -1,5 +1,6 @@
 'use client';
 
+import TrackingCode from '@/components/public/tracking-code';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays } from 'lucide-react';
@@ -33,7 +34,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
   // Status State
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successData, setSuccessData] = useState<{ id: string; token: string } | null>(null);
+  const [successData, setSuccessData] = useState<{ id: string; referenceCode?: string; token: string } | null>(null);
   const [idempotencyKey] = useState(() => {
     if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
       return window.crypto.randomUUID();
@@ -78,7 +79,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
     try {
       const res = await createReservationRequestAction(payload);
       if (res.success && res.id && res.token) {
-        setSuccessData({ id: res.id, token: res.token });
+        setSuccessData({ id: res.id, referenceCode: res.referenceCode, token: res.token });
       } else {
         setError(res.error || 'Failed to submit reservation request.');
       }
@@ -119,9 +120,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
           <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 block">
             {t('trackingRef')}
           </span>
-          <code className="text-sm text-primary font-mono select-all block break-all p-1 bg-primary/5 rounded">
-            {successData.token}
-          </code>
+          <TrackingCode code={successData.referenceCode||''} pl={locale==='pl'}/>
           <p className="text-[10px] text-muted-foreground/50 leading-relaxed font-light">
             {t('trackingText')}
           </p>

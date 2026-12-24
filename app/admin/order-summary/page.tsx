@@ -1,3 +1,4 @@
+import {normalizeReference} from '@/lib/tracking';
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -124,15 +125,18 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
   }
 
   // Full-text / multi-field search
-  if (query) {
-    qb = qb.or(
+  const reference=normalizeReference(query);
+    if(reference){
+      qb=qb.eq('reference_code',reference);
+    } else if (query) {
+      qb = qb.or(
       [
         `customer_name.ilike.%${query}%`,
         `customer_email.ilike.%${query}%`,
         `customer_phone.ilike.%${query}%`,
         `delivery_address.ilike.%${query}%`,
         `delivery_postal_code.ilike.%${query}%`,
-        `id_text.ilike.%${query}%`,
+        `reference_code.ilike.%${query}%`,
       ].join(',')
     );
   }
@@ -249,7 +253,7 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
       // Full order history (all statuses)
       supabase
         .from('orders')
-        .select('id, created_at, order_type, total_amount, status, delivery_fee, payment_method, payment_status')
+        .select('id, reference_code, created_at, order_type, total_amount, status, delivery_fee, payment_method, payment_status')
         .eq('customer_email', selected_email)
         .order('created_at', { ascending: false }),
 

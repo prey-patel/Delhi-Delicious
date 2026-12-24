@@ -230,7 +230,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     // 9. Upcoming reservations
     adminClient
       .from('reservations')
-      .select('id, reservation_start_at, customer_name, guests_count, customer_phone, table_id, dining_tables (table_number)')
+      .select('id, reference_code, reservation_start_at, customer_name, guests_count, customer_phone, table_id, dining_tables (table_number)')
       .gte('reservation_start_at', todayBounds.start)
       .lte('reservation_start_at', todayBounds.end)
       .in('status', ['pending', 'confirmed'])
@@ -245,7 +245,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
         created_at,
         new_status,
         orders (
-          customer_name
+          customer_name, reference_code
         )
       `)
       .order('created_at', { ascending: false })
@@ -259,7 +259,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
         created_at,
         new_status,
         reservations (
-          customer_name
+          customer_name, reference_code
         )
       `)
       .order('created_at', { ascending: false })
@@ -483,7 +483,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
       type: 'order_status',
       newStatus: evt.new_status,
       timestamp: evt.created_at,
-      customerName: (evt.orders as any)?.customer_name || 'Klient'
+      customerName: [(evt.orders as any)?.reference_code,(evt.orders as any)?.customer_name || 'Klient'].filter(Boolean).join(' · ')
     });
   });
 
@@ -494,7 +494,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
       type: 'reservation_status',
       newStatus: evt.new_status,
       timestamp: evt.created_at,
-      customerName: (evt.reservations as any)?.customer_name || 'Klient'
+      customerName: [(evt.reservations as any)?.reference_code,(evt.reservations as any)?.customer_name || 'Klient'].filter(Boolean).join(' · ')
     });
   });
 
@@ -551,7 +551,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     return {
       id: res.id,
       time: timeParts,
-      customerName: res.customer_name,
+      customerName: res.reference_code+' · '+res.customer_name,
       guestsCount: res.guests_count || 0,
       customerPhone: res.customer_phone,
       tableNumber: res.dining_tables?.table_number ?? null

@@ -37,6 +37,7 @@ type SessionRecord = {
 };
 
 type OrderSummaryRecord = {
+  reference_code: string;
   id: string;
   table_id: string;
   total_amount: number;
@@ -469,7 +470,7 @@ export default function TablesManagement({
                     <div className="flex gap-1.5 flex-wrap pt-1">
                       {tableOrders.map(o => (
                         <span key={o.id} className="px-1.5 py-0.5 rounded bg-primary/10 text-[9px] font-mono font-semibold uppercase text-primary">
-                          {o.status}
+                          {o.reference_code} · {o.status}
                         </span>
                       ))}
                     </div>

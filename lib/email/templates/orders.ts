@@ -8,7 +8,7 @@ export interface OrderItemEmailData {
 }
 
 export interface OrderEmailData {
-  orderId: string;
+  referenceCode: string;
   customerName: string;
   customerPhone: string;
   customerEmail: string;
@@ -319,10 +319,10 @@ function renderPricingSummary(data: OrderEmailData, lang: "pl" | "en"): string {
 }
 
 function getOrderTrackingSectionHtml(data: OrderEmailData): string {
-  if (!data.orderId || !data.viewUrl) return "";
+  if (!data.referenceCode || !data.viewUrl) return "";
 
   const isPl = data.lang === "pl";
-  const shortId = data.orderId.substring(0, 8).toUpperCase();
+  const shortId = data.referenceCode;
   return `
     <div style="background-color: #FAF9F5; border: 1px solid #EAE3D2; border-radius: 8px; padding: 20px; margin: 25px 0; text-align: center;">
       <p style="margin: 0 0 10px 0; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.1em; color: #D4AF37;">
@@ -344,7 +344,7 @@ function getOrderTrackingSectionHtml(data: OrderEmailData): string {
  */
 export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.orderId.substring(0, 8).toUpperCase();
+  const shortId = data.referenceCode;
   const subject = isPl 
     ? `Otrzymaliśmy Twoje zamówienie #${shortId} — Delhi Delicious` 
     : `We received your order #${shortId} — Delhi Delicious`;
@@ -388,7 +388,7 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
  */
 export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.orderId.substring(0, 8).toUpperCase();
+  const shortId = data.referenceCode;
   const subject = isPl 
     ? `Twoje zamówienie #${shortId} zostało zaakceptowane! — Delhi Delicious` 
     : `Your order #${shortId} has been approved! — Delhi Delicious`;
@@ -432,7 +432,7 @@ export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subjec
  */
 export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.orderId.substring(0, 8).toUpperCase();
+  const shortId = data.referenceCode;
   const subject = isPl 
     ? `Zamówienie #${shortId} nie zostało zaakceptowane — Delhi Delicious` 
     : `Order #${shortId} could not be accepted — Delhi Delicious`;
@@ -469,7 +469,7 @@ export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subjec
  */
 export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.orderId.substring(0, 8).toUpperCase();
+  const shortId = data.referenceCode;
   const subject = isPl 
     ? `Twoje zamówienie #${shortId} jest gotowe do odbioru! — Delhi Delicious` 
     : `Your order #${shortId} is ready for pickup! — Delhi Delicious`;
@@ -507,7 +507,7 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
  */
 export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.orderId.substring(0, 8).toUpperCase();
+  const shortId = data.referenceCode;
   const subject = isPl 
     ? `Dziękujemy za zamówienie #${shortId}! — Delhi Delicious` 
     : `Thank you for order #${shortId}! — Delhi Delicious`;
@@ -543,7 +543,7 @@ export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subje
  * Admin email: New order request needs action.
  */
 export function getOrderNewAdminTemplate(data: OrderEmailData): { subject: string; html: string } {
-  const shortId = data.orderId.substring(0, 8).toUpperCase();
+  const shortId = data.referenceCode;
   const typeLabel = data.orderType.toUpperCase();
   const subject = `[New Order] #${shortId} - ${typeLabel} @ ${data.totalAmount.toFixed(2)} PLN`;
 

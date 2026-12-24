@@ -74,16 +74,16 @@ export async function dispatchEvent(id:string,kind:Kind,slot=0,ownerSec=90) {
   }
   // Read the current state after resolving recipients, including for retries.
   const {data:row,error}=reservation
-    ? await db.from('reservations').select('id,status').eq('id',id).maybeSingle()
+    ? await db.from('reservations').select('id,reference_code,status').eq('id',id).maybeSingle()
     : kitchen
       ? await db.from('orders')
-          .select('id,status,order_type,total_amount,dining_tables(table_number),order_items(quantity,item_name_en,item_name_pl)')
+          .select('id,reference_code,status,order_type,total_amount,dining_tables(table_number),order_items(quantity,item_name_en,item_name_pl)')
           .eq('id',id).maybeSingle()
-      : await db.from('orders').select('id,status,order_type,total_amount').eq('id',id).maybeSingle()
+      : await db.from('orders').select('id,reference_code,status,order_type,total_amount').eq('id',id).maybeSingle()
   if(error) throw error
   if(!row || row.status!==(kitchen?'approved':cancelled?'cancelled':'pending')) return {done:true,count:0,failed:false}
   const order='order_type' in row && 'total_amount' in row?row:{order_type:'',total_amount:0}
-  const ref='#'+id.slice(0,8).toUpperCase()
+  const ref='#'+row.reference_code
   let tableAlert:Message | undefined
   if(kitchen && order.order_type==='dine_in'){
     // The scheduler can see the order before the separate item insert commits.

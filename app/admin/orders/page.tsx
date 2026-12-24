@@ -1,3 +1,4 @@
+import {normalizeReference} from '@/lib/tracking';
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -84,7 +85,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
   function filteredOrders(countRows = false) {
     let queryBuilder = supabase
       .from('orders')
-      .select('id,customer_name,customer_email,customer_phone,order_type,status,delivery_address,delivery_postal_code,delivery_city,delivery_fee,items_subtotal,packaging_total,total_amount,payment_status,payment_method,token,estimated_time,rejection_reason,cancellation_reason,customer_notes,created_at,updated_at,delivery_geocoding_status,delivery_distance_car_meters,delivery_duration_car_seconds,delivery_distance_walk_meters,delivery_duration_walk_seconds,delivery_distance_error,suggested_delivery_fee_amount,dining_tables(table_number)', countRows ? { count: 'exact' } : {})
+      .select('id,customer_name,customer_email,customer_phone,order_type,status,delivery_address,delivery_postal_code,delivery_city,delivery_fee,items_subtotal,packaging_total,total_amount,payment_status,payment_method,reference_code,estimated_time,rejection_reason,cancellation_reason,customer_notes,created_at,updated_at,delivery_geocoding_status,delivery_distance_car_meters,delivery_duration_car_seconds,delivery_distance_walk_meters,delivery_duration_walk_seconds,delivery_distance_error,suggested_delivery_fee_amount,dining_tables(table_number)', countRows ? { count: 'exact' } : {})
       .order('created_at', { ascending: false }).order('id');
 
     if (status === 'in_progress') {
@@ -154,8 +155,11 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
       }
     }
 
-    if (query) {
-      queryBuilder = queryBuilder.or(`customer_name.ilike.%${query}%,customer_email.ilike.%${query}%,customer_phone.ilike.%${query}%,delivery_address.ilike.%${query}%,delivery_postal_code.ilike.%${query}%,id_text.ilike.%${query}%`);
+    const reference=normalizeReference(query);
+    if(reference){
+      queryBuilder=queryBuilder.eq('reference_code',reference);
+    } else if (query) {
+      queryBuilder = queryBuilder.or(`customer_name.ilike.%${query}%,customer_email.ilike.%${query}%,customer_phone.ilike.%${query}%,delivery_address.ilike.%${query}%,delivery_postal_code.ilike.%${query}%,reference_code.ilike.%${query}%`);
     }
     return queryBuilder;
   }

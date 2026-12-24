@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 // Use the caller's authenticated client for both server rendering and live updates.
 const deliveryFields = `
-      id, status, customer_name, customer_phone, customer_notes,
+      id, reference_code, status, customer_name, customer_phone, customer_notes,
       delivery_address, delivery_postal_code, delivery_city,
       total_amount, payment_method, payment_status,
       delivery_distance_car_meters, delivery_duration_car_seconds,
@@ -29,7 +29,7 @@ export async function loadDeliveryOrders(db: SupabaseClient) {
 export async function loadKitchenOrders(db: SupabaseClient) {
   const { data, error } = await db.from('orders')
     .select(`
-      id, status, order_type, customer_name, customer_notes, estimated_time, payment_method,
+      id, reference_code, status, order_type, customer_name, customer_notes, estimated_time, payment_method,
       created_at, approved_at, preparing_at, ready_at, dispatched_at, updated_at, table_id,
       dining_tables(table_number),
       items:order_items(

@@ -94,7 +94,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
 
     const { data: pastOrdersData } = await supabase
       .from('orders')
-      .select('id, created_at, order_type, total_amount, status, delivery_fee, payment_method, payment_status')
+      .select('id, reference_code, created_at, order_type, total_amount, status, delivery_fee, payment_method, payment_status')
       .eq('customer_email', order.customer_email)
       .neq('id', id)
       .order('created_at', { ascending: false });

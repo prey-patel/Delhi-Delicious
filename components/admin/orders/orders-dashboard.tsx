@@ -32,6 +32,7 @@ import NotificationPermissionCard, {PushWarning} from '@/components/admin/alerts
 import OrderAlertBanner from '@/components/admin/alerts/order-alert-banner';
 
 type Order = {
+  reference_code: string;
   id: string;
   customer_name: string;
   customer_email: string | null;
@@ -47,7 +48,6 @@ type Order = {
   total_amount: number;
   payment_status: 'pending' | 'paid' | 'failed';
   payment_method: string;
-  token: string;
   estimated_time: string | null;
   rejection_reason: string | null;
   cancellation_reason: string | null;
@@ -624,7 +624,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
                           </Link>
                         </div>
                         <div className="text-muted-foreground/60 font-mono text-[10px]">
-                          Ref: {order.token.substring(0, 8)}...
+                          Ref: {order.reference_code}
                         </div>
                         <div className="text-muted-foreground/60">{order.customer_phone}</div>
                         {order.status === 'pending' && (
@@ -852,7 +852,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
                         </Link>
                       </div>
                       <span className="text-[10px] font-mono text-muted-foreground/60">
-                        Ref: {order.token.substring(0, 8)}...
+                        Ref: {order.reference_code}
                       </span>
                       {order.status === 'pending' && (
                         <div className="mt-1 flex items-center">

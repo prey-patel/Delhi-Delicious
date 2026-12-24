@@ -7,10 +7,11 @@ import { Search, ShoppingBag, Calendar, AlertCircle, ArrowRight } from 'lucide-r
 import { lookupStatusAction } from './actions';
 
 type Props = {
+  recent: string[];
   locale: 'pl' | 'en';
 };
 
-export default function StatusLookupClient({ locale }: Props) {
+export default function StatusLookupClient({ locale,recent }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [tokenInput, setTokenInput] = useState('');
@@ -49,8 +50,13 @@ export default function StatusLookupClient({ locale }: Props) {
       return;
     }
 
+    lookup(code,requiresVerification ? verificationInput : undefined);
+  };
+
+  function lookup(code:string,contact?:string){
+    setErrorMsg(null);
     startTransition(async () => {
-      const res = await lookupStatusAction(code, locale, requiresVerification ? verificationInput : undefined);
+      const res = await lookupStatusAction(code, locale, contact);
       if (res.success && res.id && res.token) {
         if (res.type === 'order') {
           router.push(`/${locale}/order/status?id=${res.id}&token=${res.token}`);
@@ -68,6 +74,12 @@ export default function StatusLookupClient({ locale }: Props) {
   return (
     <div className="w-full max-w-lg mx-auto space-y-8 animate-fade-in">
 
+      {recent.length>0&&<section>
+        <h3 className="text-sm font-semibold mb-2">{locale==='pl'?'Ostatnie na tym urządzeniu':'Recent on this device'}</h3>
+        <div className="flex flex-wrap gap-2">{recent.map(code=>
+          <button type="button" className="border rounded-xl px-3 py-2 font-mono" disabled={isPending} key={code}
+            onClick={()=>{handleTokenChange(code);lookup(code)}}>{code} →</button>)}</div>
+      </section>}
       <form onSubmit={handleSubmit} className="space-y-5">
         <div key="label-container" className="space-y-1.5">
           <label htmlFor="reference-code" className="text-[10px] uppercase tracking-widest text-amber-500/80 font-bold block">
@@ -88,7 +100,7 @@ export default function StatusLookupClient({ locale }: Props) {
             required
             value={tokenInput}
             onChange={(e) => handleTokenChange(e.target.value)}
-            placeholder={locale === 'pl' ? 'np. 4c216547-6345-4b76-8fe7-...' : 'e.g. 4c216547-6345-4b76-8fe7-...'}
+            placeholder={locale === 'pl' ? 'np. D-7K4M92' : 'e.g. D-7K4M92'}
             disabled={isPending}
             autoComplete="off"
             spellCheck={false}

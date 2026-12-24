@@ -131,6 +131,7 @@ export default async function ReservationEmailActionPage({ params, searchParams 
               ? "Potwierdź Odrzucenie"
               : "Confirm Rejection"}
           </h1>
+          <p className="font-mono font-bold">#{res.reference_code}</p>
         </div>
 
         <div className="bg-[#FAF9F5] border border-[#EAE3D2] rounded-lg p-5 space-y-3 text-sm">

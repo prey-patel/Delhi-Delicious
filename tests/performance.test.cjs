@@ -64,6 +64,7 @@ test('history paging keeps active tickets and reads one extra record to find the
     }
   }
   const page = load('app/admin/orders/page.tsx', {
+    '@/lib/tracking': load('lib/tracking.ts', {}),
     'next/navigation': { redirect() { throw Error('unexpected redirect') } },
     '@/lib/supabase/server': { createClient: async () => db },
     '@/components/admin/orders/orders-dashboard': () => null

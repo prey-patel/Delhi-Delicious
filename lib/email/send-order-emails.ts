@@ -214,7 +214,7 @@ export async function sendOrderRequestReceivedCustomerEmail(orderId: string) {
       .map((i:any)=>({id:i.menu_item_id,qty:i.quantity,price:Number(i.unit_price)}));
     const { subject, html } = getOrderRequestReceivedCustomerTemplate({
       repeatUrl: repeat.length ? baseUrl+'/'+lang+'/order#repeat='+encodeURIComponent(JSON.stringify(repeat)) : undefined,
-      orderId: order.id,
+      referenceCode: order.reference_code,
       customerName: order.customer_name,
       customerPhone: order.customer_phone,
       customerEmail: order.customer_email,
@@ -296,7 +296,7 @@ export async function sendOrderNewAdminEmail(orderId: string) {
 
     const restaurantContact = await getRestaurantContactDetails(adminClient);
     const { subject, html } = getOrderNewAdminTemplate({
-      orderId: order.id,
+      referenceCode: order.reference_code,
       customerName: order.customer_name,
       customerPhone: order.customer_phone,
       customerEmail: order.customer_email,
@@ -377,7 +377,7 @@ export async function sendOrderApprovedCustomerEmail(orderId: string) {
     const lang = order.customer_language === "en" ? "en" : "pl";
     const viewUrl = `${baseUrl}/${lang}/order/status?id=${order.id}&token=${order.token}`;
     const { subject, html } = getOrderApprovedCustomerTemplate({
-      orderId: order.id,
+      referenceCode: order.reference_code,
       customerName: order.customer_name,
       customerPhone: order.customer_phone,
       customerEmail: order.customer_email,
@@ -448,7 +448,7 @@ export async function sendOrderRejectedCustomerEmail(orderId: string) {
     const lang = order.customer_language === "en" ? "en" : "pl";
     const viewUrl = `${baseUrl}/${lang}/order/status?id=${order.id}&token=${order.token}`;
     const { subject, html } = getOrderRejectedCustomerTemplate({
-      orderId: order.id,
+      referenceCode: order.reference_code,
       customerName: order.customer_name,
       customerPhone: order.customer_phone,
       customerEmail: order.customer_email,
@@ -521,7 +521,7 @@ export async function sendOrderReadyForPickupCustomerEmail(orderId: string) {
     const lang = order.customer_language === "en" ? "en" : "pl";
     const viewUrl = `${baseUrl}/${lang}/order/status?id=${order.id}&token=${order.token}`;
     const { subject, html } = getOrderReadyForPickupCustomerTemplate({
-      orderId: order.id,
+      referenceCode: order.reference_code,
       customerName: order.customer_name,
       customerPhone: order.customer_phone,
       customerEmail: order.customer_email,
@@ -592,7 +592,7 @@ export async function sendOrderDeliveredCustomerEmail(orderId: string) {
     const lang = order.customer_language === "en" ? "en" : "pl";
     const viewUrl = `${baseUrl}/${lang}/order/status?id=${order.id}&token=${order.token}`;
     const { subject, html } = getOrderDeliveredCustomerTemplate({
-      orderId: order.id,
+      referenceCode: order.reference_code,
       customerName: order.customer_name,
       customerPhone: order.customer_phone,
       customerEmail: order.customer_email,

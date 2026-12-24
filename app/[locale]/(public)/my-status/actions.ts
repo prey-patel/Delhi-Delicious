@@ -1,5 +1,7 @@
 'use server';
 
+import {normalizeReference} from '@/lib/tracking';
+import {recentTracking} from '@/lib/recent-tracking';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isRateLimited } from '@/lib/security/rate-limit';
 import { headers } from 'next/headers';
@@ -19,9 +21,9 @@ function verifyContactInfo(
   }
 
   const inputDigits = cleanInput.replace(/\D/g, '');
-  if (inputDigits.length >= 6 && recordPhone) {
+  if (/^[+0-9() .-]+$/.test(cleanInput) && inputDigits.length >= 6 && recordPhone) {
     const recordDigits = recordPhone.replace(/\D/g, '');
-    if (recordDigits.endsWith(inputDigits)) {
+    if (recordDigits === inputDigits || (recordDigits.length===11 && recordDigits==='48'+inputDigits) || (inputDigits.length===11 && inputDigits==='48'+recordDigits)) {
       return true;
     }
   }
@@ -35,16 +37,17 @@ export async function lookupStatusAction(
   emailOrPhone?: string
 ) {
   try {
-    const token = rawToken.replace(/^#/, '').trim();
+    const token = rawToken.trim().replace(/^#/, '').trim();
     const isUuid = uuidRegex.test(token);
     const isShortCode = /^[0-9a-f]{8}$/i.test(token);
 
-    if (!isUuid && !isShortCode) {
+    const reference=normalizeReference(token);
+    if (!isUuid && !isShortCode && !reference) {
       return {
         success: false,
         error: locale === 'pl' 
-          ? 'Wprowadź poprawny numer referencyjny (np. #1A1050FE lub pełny identyfikator).' 
-          : 'Please enter a valid reference number (e.g. #1A1050FE or full UUID).'
+          ? 'Wprowadź poprawny numer referencyjny (np. D-7K4M92).' 
+          : 'Please enter a valid reference number (e.g. D-7K4M92).'
       };
     }
 
@@ -63,8 +66,7 @@ export async function lookupStatusAction(
     }
     const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
 
-    try {
-      const rateCheck = await isRateLimited(ipHash, 'order_status_lookup', 10, 60);
+    const rateCheck = await isRateLimited(ipHash, 'order_status_lookup', 10, 60);
       if (rateCheck.limited) {
         return {
           success: false,
@@ -73,107 +75,36 @@ export async function lookupStatusAction(
             : 'Too many lookup attempts. Please try again later.'
         };
       }
-    } catch (rateErr) {
-      console.error('[my-status] Rate limit error:', rateErr);
-    }
+
 
     const adminClient = createAdminClient();
-
-    // 2. Search in orders table (id or token)
-    let orderQuery = adminClient
-      .from('orders')
-      .select('id, token, customer_email, customer_phone');
-
-    if (isUuid) {
-      orderQuery = orderQuery.or(`id.eq.${token},token.eq.${token}`);
-    } else {
-      const cleanToken = token.toLowerCase();
-      const startUuid = `${cleanToken}-0000-0000-0000-000000000000`;
-      const endUuid = `${cleanToken}-ffff-ffff-ffff-ffffffffffff`;
-      orderQuery = orderQuery.or(`and(id.gte.${startUuid},id.lte.${endUuid}),and(token.gte.${startUuid},token.lte.${endUuid})`);
+    const device = reference ? (await recentTracking()).find(e=>e.code===reference) : undefined;
+    if(!isUuid && !device && !emailOrPhone?.trim()){
+      return {success:false,requiresVerification:true};
     }
-
-    const { data: order, error: orderErr } = await orderQuery.maybeSingle();
-
-    if (!orderErr && order) {
-      if (!isUuid) {
-        if (!emailOrPhone) {
-          return {
-            success: false,
-            requiresVerification: true,
-            type: 'order'
-          };
-        }
-        const verified = verifyContactInfo(emailOrPhone, order.customer_email, order.customer_phone);
-        if (!verified) {
-          return {
-            success: false,
-            error: locale === 'pl'
-              ? 'Wprowadzony e-mail lub numer telefonu jest niepoprawny dla tego zamówienia.'
-              : 'The entered email or phone number is incorrect for this order.'
-          };
-        }
+    const tables:('orders'|'reservations')[]=reference
+      ? [reference.startsWith('R-')?'reservations':'orders'] : ['orders','reservations'];
+    for(const table of tables){
+      const query=adminClient.from(table).select('id, token, customer_email, customer_phone');
+      if(reference)query.eq('reference_code',reference);
+      else if(isUuid)query.or(`id.eq.${token},token.eq.${token}`);
+      else {
+        const start=token.toLowerCase()+'-0000-0000-0000-000000000000';
+        const end=token.toLowerCase()+'-ffff-ffff-ffff-ffffffffffff';
+        query.or(`and(id.gte.${start},id.lte.${end}),and(token.gte.${start},token.lte.${end})`);
       }
-
-      return {
-        success: true,
-        type: 'order',
-        id: order.id,
-        token: order.token
-      };
-    }
-
-    // 3. Search in reservations table (id or token)
-    let resQuery = adminClient
-      .from('reservations')
-      .select('id, token, customer_email, customer_phone');
-
-    if (isUuid) {
-      resQuery = resQuery.or(`id.eq.${token},token.eq.${token}`);
-    } else {
-      const cleanToken = token.toLowerCase();
-      const startUuid = `${cleanToken}-0000-0000-0000-000000000000`;
-      const endUuid = `${cleanToken}-ffff-ffff-ffff-ffffffffffff`;
-      resQuery = resQuery.or(`and(id.gte.${startUuid},id.lte.${endUuid}),and(token.gte.${startUuid},token.lte.${endUuid})`);
-    }
-
-    const { data: reservation, error: resErr } = await resQuery.maybeSingle();
-
-    if (!resErr && reservation) {
-      if (!isUuid) {
-        if (!emailOrPhone) {
-          return {
-            success: false,
-            requiresVerification: true,
-            type: 'reservation'
-          };
-        }
-        const verified = verifyContactInfo(emailOrPhone, reservation.customer_email, reservation.customer_phone);
-        if (!verified) {
-          return {
-            success: false,
-            error: locale === 'pl'
-              ? 'Wprowadzony e-mail lub numer telefonu jest niepoprawny dla tej rezerwacji.'
-              : 'The entered email or phone number is incorrect for this reservation.'
-          };
-        }
+      const {data:record,error}=await query.maybeSingle();
+      if(error||!record)continue;
+      const privateToken=isUuid&&token.toLowerCase()===record.token;
+      if(!privateToken && device?.token!==record.token){
+        if(!emailOrPhone?.trim())return {success:false,requiresVerification:true};
+        if(!verifyContactInfo(emailOrPhone,record.customer_email,record.customer_phone))continue;
       }
-
-      return {
-        success: true,
-        type: 'reservation',
-        id: reservation.id,
-        token: reservation.token
-      };
+      return {success:true,type:table==='orders'?'order':'reservation',id:record.id,token:record.token};
     }
-
-    return {
-      success: false,
-      error: locale === 'pl'
-        ? 'Nie znaleziono zamówienia ani rezerwacji o podanym kodzie.'
-        : 'No order or reservation found matching this reference code.'
-    };
-
+    return {success:false,error:locale==='pl'
+      ?'Sprawdź kod i dane kontaktowe. Zamówienia bez danych kontaktowych sprawdzisz na urządzeniu użytym do zamówienia.'
+      :'Check the code and contact details. For orders without contact details, use the device you ordered on.'};
   } catch (err: any) {
     console.error('Lookup status action error:', err);
     return {

@@ -89,7 +89,7 @@ export default async function TableOrderingPage({ params }: Props) {
     const { data: orders } = await adminClient
       .from('orders')
       .select(`
-        id,
+        id, reference_code,
         status,
         created_at,
         total_amount,

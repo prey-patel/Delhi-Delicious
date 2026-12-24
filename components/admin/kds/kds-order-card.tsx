@@ -27,6 +27,7 @@ export type KdsOrderItem = {
 };
 
 export type KdsOrder = {
+  reference_code: string;
   id: string;
   status: string;
   order_type: 'delivery' | 'takeaway' | 'dine_in';
@@ -152,7 +153,7 @@ export default function KdsOrderCard({
   const isDineIn = order.order_type === 'dine_in';
 
   // Short order ref (last 6 chars of UUID)
-  const orderRef = `#${order.id.slice(-6).toUpperCase()}`;
+  const orderRef = `#${order.reference_code}`;
 
   // Urgency level for border color
   const getUrgencyClass = () => {

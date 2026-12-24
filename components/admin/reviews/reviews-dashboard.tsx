@@ -17,7 +17,7 @@ type Review = {
   order_id: string;
   orders: {
     id: string;
-    token: string;
+    reference_code: string;
     customer_name: string;
     customer_email: string | null;
     customer_phone: string | null;
@@ -84,13 +84,13 @@ export default function ReviewsDashboard({ initialReviews }: Props) {
     const email = review.orders?.customer_email || '';
     const phone = review.orders?.customer_phone || '';
     const comment = review.comment || '';
-    const refCode = review.orders?.token.substring(0, 8) || '';
+    const refCode = review.orders?.reference_code || '';
     const matchesSearch = 
       customer.toLowerCase().includes(search.toLowerCase()) ||
       email.toLowerCase().includes(search.toLowerCase()) ||
       phone.includes(search) ||
       comment.toLowerCase().includes(search.toLowerCase()) ||
-      refCode.toLowerCase().includes(search.toLowerCase());
+      refCode.toLowerCase().replace('-','').includes(search.toLowerCase().replace(/[# -]/g,''));
 
     const matchesRating = ratingFilter === 'all' || review.rating.toString() === ratingFilter;
     const matchesType = typeFilter === 'all' || review.orders?.order_type === typeFilter;
@@ -207,7 +207,7 @@ export default function ReviewsDashboard({ initialReviews }: Props) {
           </div>
           {r.comment&&<p>{r.comment}</p>}
           <footer>{r.orders?.customer_email||r.orders?.customer_phone}
-          {r.orders&&<Link href={'/admin/orders/'+r.orders.id}>#{r.orders.token.slice(0,8)} · {r.orders.order_type} · {r.orders.total_amount} zł ↗</Link>}</footer>
+          {r.orders&&<Link href={'/admin/orders/'+r.orders.id}>#{r.orders.reference_code} · {r.orders.order_type} · {r.orders.total_amount} zł ↗</Link>}</footer>
         </article>)}
         </section>
       </div>

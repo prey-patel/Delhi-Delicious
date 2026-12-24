@@ -15,7 +15,7 @@ export interface ReservationEmailData {
   approveUrl?: string;
   rejectUrl?: string;
   viewUrl?: string;
-  referenceCode?: string;
+  referenceCode: string;
   logoUrl?: string;
   lang?: "pl" | "en";
   restaurantContact?: {
@@ -210,7 +210,7 @@ function getTrackingSectionHtml(data: ReservationEmailData): string {
       </p>
       <p style="margin: 0 0 15px 0; font-size: 13px; color: #4A5568;">
         ${isPl ? "Twój kod referencyjny:" : "Your reference code:"} <br />
-        <strong style="font-family: monospace; font-size: 14px; background-color: #EDF2F7; padding: 4px 10px; border-radius: 4px; display: inline-block; margin-top: 6px; border: 1px solid #CBD5E0; color: #1A202C;">#${data.referenceCode.substring(0, 8).toUpperCase()}</strong>
+        <strong style="font-family: monospace; font-size: 14px; background-color: #EDF2F7; padding: 4px 10px; border-radius: 4px; display: inline-block; margin-top: 6px; border: 1px solid #CBD5E0; color: #1A202C;">#${data.referenceCode}</strong>
       </p>
       <a href="${data.viewUrl}" style="background-color: #D4AF37; color: #000000; font-weight: bold; font-size: 11px; text-decoration: none; padding: 10px 20px; border-radius: 6px; display: inline-block; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 5px;">
         ${isPl ? "Sprawdź Status Rezerwacji" : "Check Reservation Status"}
@@ -267,7 +267,7 @@ export function getReservationRequestReceivedCustomerTemplate(data: ReservationE
     ${getTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject: subject+" #"+data.referenceCode, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -312,7 +312,7 @@ export function getReservationConfirmedCustomerTemplate(data: ReservationEmailDa
     ${getTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject: subject+" #"+data.referenceCode, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -349,7 +349,7 @@ export function getReservationRejectedCustomerTemplate(data: ReservationEmailDat
     ${getTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject: subject+" #"+data.referenceCode, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -386,7 +386,7 @@ export function getReservationCancelledCustomerTemplate(data: ReservationEmailDa
     ${getTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject: subject+" #"+data.referenceCode, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -396,7 +396,7 @@ export function getReservationNewAdminTemplate(data: ReservationEmailData): { su
   const subject = `[New Reservation] ${data.customerName} - ${data.guestsCount} guests @ ${data.reservationDate} ${data.reservationTime}`;
 
   const body = `
-    <h2>New Reservation Pending</h2>
+    <h2>New Reservation Pending #${data.referenceCode}</h2>
     <p>A new reservation request has been submitted and is awaiting your action.</p>
     
     <table class="details-table">
@@ -450,5 +450,5 @@ export function getReservationNewAdminTemplate(data: ReservationEmailData): { su
     </div>
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject: subject+" #"+data.referenceCode, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }

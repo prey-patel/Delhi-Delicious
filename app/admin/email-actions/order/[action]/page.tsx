@@ -125,6 +125,7 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
               ? "Potwierdź Odrzucenie"
               : "Confirm Order Rejection"}
           </h1>
+          <p className="font-mono font-bold">#{order.reference_code}</p>
         </div>
 
         <div className="bg-[#FAF9F5] border border-[#EAE3D2] rounded-lg p-5 space-y-3 text-sm">

@@ -1,5 +1,6 @@
 'use client';
 
+import TrackingCode from '@/components/public/tracking-code';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
@@ -100,7 +101,7 @@ export default function DineInOrderClient({
   const [activeTab, setActiveTab] = useState<'menu' | 'orders'>('menu');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [latest,setLatest]=useState<{code:string;url:string}|null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => {
     if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
       return window.crypto.randomUUID();
@@ -251,6 +252,7 @@ export default function DineInOrderClient({
     try {
       const res = await createDineInOrderAction(payload);
       if (res.success && res.id) {
+        if(res.referenceCode&&res.token)setLatest({code:res.referenceCode,url:'/'+locale+'/order/status?id='+res.id+'&token='+res.token});
         // Reset idempotency key for the next order in the session
         setIdempotencyKey(() => {
           if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
@@ -275,7 +277,7 @@ export default function DineInOrderClient({
         const { data: refreshedOrders } = await supabase
           .from('orders')
           .select(`
-            id,
+            id, reference_code,
             status,
             created_at,
             total_amount,
@@ -298,10 +300,8 @@ export default function DineInOrderClient({
 
         // Reset basket and show success
         setBasket([]);
-        setSuccess(true);
         setMobileCartOpen(false);
         setActiveTab('orders');
-        setTimeout(() => setSuccess(false), 5000);
       } else {
         setError(res.error || 'Failed to submit order');
       }
@@ -755,6 +755,10 @@ export default function DineInOrderClient({
             <h3 className="text-sm font-serif font-black tracking-widest text-primary uppercase text-left">
               {isPl ? 'Historia dzisiejszych zamówień' : 'Today\'s Order History'}
             </h3>
+            {latest&&<div className="flex flex-wrap gap-3 justify-between items-center">
+              <TrackingCode code={latest.code} pl={isPl}/>
+              <a className="underline" href={latest.url}>{isPl?'Śledź zamówienie':'Track order'}</a>
+            </div>}
             {existingOrders.length === 0 ? (
               <p className="text-xs text-muted-foreground/50 text-left italic">
                 {isPl ? 'Brak zamówień w obecnej sesji.' : 'No orders in the current session.'}
@@ -765,7 +769,7 @@ export default function DineInOrderClient({
                   <PremiumCard key={order.id} hoverable={false} className="bg-card border-primary/5 p-4 text-xs text-left space-y-3">
                     <div className="flex justify-between items-center border-b border-primary/5 pb-2">
                       <span className="font-mono text-muted-foreground/60 select-all">
-                        ID: {order.id.substring(0, 8)}...
+                        <TrackingCode code={order.reference_code} pl={isPl}/>
                       </span>
                       <StatusPill 
                         status={

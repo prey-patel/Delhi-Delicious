@@ -1,3 +1,4 @@
+import {recentTracking} from '@/lib/recent-tracking';
 import GuestScene from '@/components/public/guest-scene';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
@@ -44,7 +45,7 @@ export default async function MyStatusPage({ params }: Props) {
             </svg>
           </div>
           <div className={styles.panel}>
-            <StatusLookupClient locale={locale as 'pl' | 'en'}/>
+            <StatusLookupClient recent={(await recentTracking()).map(e=>e.code)} locale={locale as 'pl' | 'en'}/>
           </div>
         </section>
       </GuestScene>

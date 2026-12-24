@@ -31,6 +31,7 @@ type DiningTable = {
 };
 
 type Reservation = {
+  reference_code: string;
   id: string;
   customer_name: string;
   customer_email: string | null;
@@ -44,7 +45,6 @@ type Reservation = {
   cancellation_reason: string | null;
   customer_notes: string | null;
   admin_notes: string | null;
-  token: string;
   table_id: string | null;
   created_at: string;
   updated_at: string;
@@ -435,7 +435,7 @@ export default function ReservationsDashboard({ initialReservations, tables, met
 
                       {/* Reference Code */}
                       <td data-label="Reference Code" className="p-4 font-mono text-[10px] text-muted-foreground/80 select-all">
-                        #{(res.token || res.id).substring(0, 8).toUpperCase()}
+                        #{res.reference_code}
                       </td>
 
                       {/* Date & Time */}

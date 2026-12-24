@@ -1,3 +1,4 @@
+import {normalizeReference} from '@/lib/tracking';
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -112,7 +113,10 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
     const isUuid = uuidRegex.test(cleanQuery);
     const isShortCode = /^[0-9a-f]{8}$/i.test(cleanQuery);
 
-    if (isUuid) {
+    const reference=normalizeReference(cleanQuery);
+    if(reference){
+      queryBuilder=queryBuilder.eq('reference_code',reference);
+    } else if (isUuid) {
       queryBuilder = queryBuilder.or(`id.eq.${cleanQuery},token.eq.${cleanQuery}`);
     } else if (isShortCode) {
       const lowerQuery = cleanQuery.toLowerCase();

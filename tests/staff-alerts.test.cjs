@@ -84,7 +84,7 @@ test('two phones for one manager, backup, escalation, privacy, retries and stop 
   assert.equal((await dispatchEvent('b','test',100)).count,1)
   assert.equal(sent.at(-1).device,'b')
   status='approved'
-  Object.assign(order,{order_type:'dine_in',dining_tables:{table_number:7},order_items:[]})
+  Object.assign(order,{reference_code:'Q-7K4M92',order_type:'dine_in',dining_tables:{table_number:7},order_items:[]})
   const qr=()=>dispatchEvent('3802f1f7-1234','approved-kds')
   assert.equal((await qr()).failed,true)
   order.order_items.push(
@@ -92,7 +92,7 @@ test('two phones for one manager, backup, escalation, privacy, retries and stop 
     {quantity:1,item_name_en:null,item_name_pl:'Naan'}
   )
   assert.equal((await qr()).count,3)
-  assert.equal(sent.at(-1).title,'Table 7 · Kitchen order #3802F1F7')
+  assert.equal(sent.at(-1).title,'Table 7 · Kitchen order #Q-7K4M92')
   assert.equal(sent.at(-1).body,'2 × Fish Makhani · 1 × Naan')
   assert.equal(sent.at(-1).data.clickPath,'/admin/kds')
   assert.equal((await qr()).count,0)

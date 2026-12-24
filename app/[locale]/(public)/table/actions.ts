@@ -1,5 +1,6 @@
 'use server';
 
+import {rememberTracking} from '@/lib/recent-tracking';
 import { after } from 'next/server';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
@@ -264,21 +265,23 @@ export async function createDineInOrderAction(rawData: any) {
     const { data: newOrder, error: orderError } = await adminClient
       .from('orders')
       .insert(orderInsertPayload)
-      .select('id, token')
+      .select('id, reference_code, token')
       .single();
 
     if (orderError || !newOrder) {
       if (orderError?.code === '23505' && data.idempotency_key) {
         const { data: existingOrder } = await adminClient
           .from('orders')
-          .select('id, token, items_subtotal, total_amount, order_type')
+          .select('id, reference_code, token, items_subtotal, total_amount, order_type')
           .eq('idempotency_key', data.idempotency_key)
           .maybeSingle();
 
         if (existingOrder) {
+          await rememberTracking(existingOrder);
           return {
             success: true,
             id: existingOrder.id,
+            referenceCode: existingOrder.reference_code,
             token: existingOrder.token,
             itemsSubtotal: Number(existingOrder.items_subtotal),
             packagingTotal: 0,
@@ -345,9 +348,11 @@ export async function createDineInOrderAction(rawData: any) {
       }
     });
 
+    await rememberTracking(newOrder);
     return {
       success: true,
       id: newOrder.id,
+      referenceCode: newOrder.reference_code,
       token: newOrder.token,
       itemsSubtotal: pricingResult.itemsSubtotal,
       totalAmount: pricingResult.itemsSubtotal,
