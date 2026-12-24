@@ -338,7 +338,7 @@ export default function DineInOrderClient({
   if (isSettingName) {
     return (
       <div className="max-w-md mx-auto py-12 px-4 animate-fade-in">
-        <PremiumCard className="border-primary/20 bg-[#050B1E]/60 p-6 sm:p-8 space-y-6">
+        <PremiumCard className="border-primary/20 bg-card p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-2">
             <User className="w-10 h-10 text-primary mx-auto" />
             <h2 className="text-xl font-serif font-black tracking-wide text-foreground">
@@ -365,14 +365,14 @@ export default function DineInOrderClient({
                 placeholder={isPl ? 'np. Anna, Jan' : 'e.g. Anna, John'}
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                className="w-full bg-[#070B1E] border border-primary/20 text-foreground text-sm rounded px-3.5 py-2.5 focus:outline-none focus:border-primary/50 transition-colors"
+                className="w-full bg-card border border-primary/20 text-foreground text-sm rounded px-3.5 py-2.5 focus:outline-none focus:border-primary/50 transition-colors"
               />
             </div>
 
             <Button
               type="submit"
               disabled={customerName.trim().length < 2}
-              className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs uppercase tracking-wider py-3"
+              className="w-full bg-[var(--orange)] hover:bg-[#ffad52] text-foreground font-bold text-xs uppercase tracking-wider py-3"
             >
               {isPl ? 'Zacznij Zamawiać' : 'Start Browsing'}
             </Button>
@@ -415,13 +415,13 @@ export default function DineInOrderClient({
         {/* Left Side: Menu Browser (Dine-in mode) */}
         <div className={`lg:col-span-8 space-y-6 ${activeTab !== 'menu' ? 'hidden lg:block' : ''}`}>
           {/* Category Tabs */}
-          <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin border-b border-primary/5">
+          <div className="flex gap-2 overflow-x-auto pb-2 table-scroll border-b border-primary/5">
             <button
               onClick={() => setSelectedCategoryId('featured')}
               className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-full transition-all flex-shrink-0 cursor-pointer ${
                 selectedCategoryId === 'featured'
-                  ? 'bg-amber-500 text-[#050B1E] border border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.35)] font-black'
-                  : 'bg-[#070B1E] border border-amber-500/20 text-amber-300 hover:text-foreground'
+                  ? 'bg-[var(--orange)] text-foreground border border-amber-500 shadow-sm font-black'
+                  : 'bg-card border border-amber-500/20 text-primary hover:text-foreground'
               }`}
             >
               ⭐ {isPl ? 'Rekomendacje' : 'Recommendations'}
@@ -432,7 +432,7 @@ export default function DineInOrderClient({
               className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-full transition-all flex-shrink-0 cursor-pointer ${
                 selectedCategoryId === 'all'
                   ? 'bg-primary text-primary-foreground font-black'
-                  : 'bg-[#070B1E] border border-primary/10 text-muted-foreground hover:text-foreground'
+                  : 'bg-card border border-primary/10 text-muted-foreground hover:text-foreground'
               }`}
             >
               {isPl ? 'Wszystkie' : 'All Categories'}
@@ -452,7 +452,7 @@ export default function DineInOrderClient({
                   className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-full transition-all flex-shrink-0 cursor-pointer ${
                     selectedCategoryId === category.id
                       ? 'bg-primary text-primary-foreground'
-                      : 'bg-[#070B1E] border border-primary/10 text-muted-foreground hover:text-foreground'
+                      : 'bg-card border border-primary/10 text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {isPl ? category.name_pl : category.name_en}
@@ -465,7 +465,7 @@ export default function DineInOrderClient({
           {selectedCategoryId === 'featured' && featuredItems.length > 0 && (
             <div className="space-y-4 pt-2">
               <div className="text-left space-y-1">
-                <h3 className="text-lg font-serif font-black uppercase tracking-wider text-amber-400">
+                <h3 className="text-xl font-serif font-bold tracking-tight text-[var(--wine)]">
                   {isPl ? "Rekomendacje Szefa Kuchni" : "Chef's Recommendations"}
                 </h3>
                 <p className="text-xs text-muted-foreground/80 leading-relaxed max-w-2xl font-light">
@@ -482,13 +482,13 @@ export default function DineInOrderClient({
                   return (
                     <div 
                       key={`carousel-${item.id}`}
-                      className="w-72 sm:w-80 flex-shrink-0 bg-gradient-to-br from-[#0c122c] via-[#050b1e] to-[#0f111a] border border-amber-500/30 rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden shadow-[0_0_15px_rgba(245,158,11,0.05)] hover:border-amber-500/50 hover:shadow-[0_0_20px_rgba(245,158,11,0.12)] transition-all duration-300"
+                      className="w-72 sm:w-80 flex-shrink-0 bg-card border border-amber-500/30 rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden shadow-sm hover:border-amber-500/50 hover:shadow-md transition-all duration-300"
                     >
                       {/* Shimmer sweep effect */}
                       <div className="shimmer-sweep rounded-2xl" />
 
                       {/* Top: Image and Badges */}
-                      <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-[#070B1E] border border-amber-500/10 mb-3 flex items-center justify-center z-10">
+                      <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-secondary border border-amber-500/10 mb-3 flex items-center justify-center z-10">
                         {item.signed_image_url ? (
                           <Image 
                             src={item.signed_image_url} 
@@ -500,13 +500,13 @@ export default function DineInOrderClient({
                             onClick={() => setLightboxItem(item)}
                           />
                         ) : (
-                          <ShoppingBag className="w-10 h-10 text-amber-500/20" />
+                          <ShoppingBag className="w-10 h-10 text-primary/60" />
                         )}
                         
                         {/* Badges Overlay */}
                         <div className="absolute top-2 left-2 flex flex-wrap gap-1.5 z-10">
                           {item.is_chef_special && (
-                            <span className="bg-amber-500 text-[#050B1E] text-[8px] font-sans font-black uppercase tracking-wider px-2 py-0.5 rounded-full border border-amber-400 flex items-center gap-1 shadow-md">
+                            <span className="bg-[var(--orange)] text-foreground text-[8px] font-sans font-black uppercase tracking-wider px-2 py-0.5 rounded-full border border-amber-400 flex items-center gap-1 shadow-md">
                               👨‍🍳 {isPl ? 'Specjał Szefa' : "Chef's Special"}
                             </span>
                           )}
@@ -523,12 +523,12 @@ export default function DineInOrderClient({
                         <div>
                           <div className="flex justify-between items-start gap-2">
                             <h4 
-                              className="font-serif font-bold text-amber-100 text-sm sm:text-base line-clamp-1 cursor-pointer hover:text-amber-400 transition-colors"
+                              className="font-serif font-bold text-foreground text-sm sm:text-base line-clamp-1 cursor-pointer hover:text-primary transition-colors"
                               onClick={() => setLightboxItem(item)}
                             >
                               {isPl ? item.name_pl : item.name_en}
                             </h4>
-                            <span className="text-xs sm:text-sm text-amber-400 font-mono font-black whitespace-nowrap">
+                            <span className="text-xs sm:text-sm text-primary font-mono font-black whitespace-nowrap">
                               {item.price.toFixed(2)} PLN
                             </span>
                           </div>
@@ -549,7 +549,7 @@ export default function DineInOrderClient({
                           </div>
 
                           {basketQuantity > 0 ? (
-                            <div className="flex items-center bg-[#070B1E] border border-amber-500/30 rounded-full px-1 py-0.5 shadow-inner">
+                            <div className="flex items-center bg-card border border-amber-500/30 rounded-full px-1 py-0.5 shadow-inner">
                               <button
                                 onClick={() => handleRemoveFromBasket(item)}
                                 className="p-1 text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none"
@@ -569,7 +569,7 @@ export default function DineInOrderClient({
                           ) : (
                             <button
                               onClick={() => handleAddToBasket(item)}
-                              className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-[#070B1E] rounded-full text-xs font-black uppercase tracking-wider shadow-[0_0_8px_rgba(245,158,11,0.15)] hover:shadow-[0_0_15px_rgba(245,158,11,0.3)] transition-all duration-300 cursor-pointer"
+                              className="px-3.5 py-1.5 bg-[var(--orange)] hover:bg-[#ffad52] text-foreground rounded-full text-xs font-black uppercase tracking-wider shadow-sm hover:shadow-sm transition-all duration-300 cursor-pointer"
                             >
                               {isPl ? 'Dodaj' : 'Add'}
                             </button>
@@ -612,8 +612,8 @@ export default function DineInOrderClient({
                               key={item.id} 
                               className={`border rounded-xl p-4 flex flex-col justify-between relative overflow-hidden transition-all duration-300 ${
                                 isSpotlight 
-                                  ? 'bg-gradient-to-br from-[#0c122c] via-[#050b1e] to-[#0f111a] border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.06)] hover:border-amber-500/50 hover:shadow-[0_0_20px_rgba(245,158,11,0.12)]' 
-                                  : 'bg-[#050B1E]/40 border-primary/10 hover:border-primary/20'
+                                  ? 'bg-card border-amber-500/30 shadow-sm hover:border-amber-500/50 hover:shadow-md'
+                                  : 'bg-card border-primary/10 hover:border-primary/20'
                               }`}
                             >
                               {/* Shimmer sweep effect */}
@@ -641,7 +641,7 @@ export default function DineInOrderClient({
                                     {/* Overlay Badge on Image */}
                                     <div className="absolute top-1 left-1 flex flex-col gap-0.5 pointer-events-none z-10">
                                       {item.is_chef_special && (
-                                        <span className="bg-amber-500 text-[#050B1E] text-[7px] font-black uppercase px-1 py-0.5 rounded shadow">
+                                        <span className="bg-[var(--orange)] text-foreground text-[7px] font-black uppercase px-1 py-0.5 rounded shadow">
                                           👨‍🍳
                                         </span>
                                       )}
@@ -655,7 +655,7 @@ export default function DineInOrderClient({
                                 )}
                                 <div className="space-y-1 text-left flex-1">
                                   <div className="flex justify-between items-start gap-2">
-                                    <h4 className={`text-sm font-serif font-black tracking-wide ${isSpotlight ? 'text-amber-100' : 'text-foreground'}`}>
+                                    <h4 className="text-sm font-serif font-black tracking-wide text-foreground">
                                       {isPl ? item.name_pl : item.name_en}
                                     </h4>
                                     {item.spiciness > 0 && (
@@ -671,12 +671,12 @@ export default function DineInOrderClient({
                               </div>
 
                               <div className="flex justify-between items-center mt-4 pt-3 border-t border-primary/5 relative z-10">
-                                <span className={`font-bold font-mono ${isSpotlight ? 'text-amber-400' : 'text-foreground'}`}>
+                                <span className={`font-bold font-mono ${isSpotlight ? 'text-primary' : 'text-foreground'}`}>
                                   {item.price.toFixed(2)} PLN
                                 </span>
 
                                 {basketQuantity > 0 ? (
-                                  <div className={`flex items-center rounded-full px-1 py-0.5 ${isSpotlight ? 'bg-[#070B1E] border border-amber-500/30' : 'bg-[#070B1E] border border-primary/20'}`}>
+                                  <div className={`flex items-center rounded-full px-1 py-0.5 ${isSpotlight ? 'bg-card border border-amber-500/30' : 'bg-card border border-primary/20'}`}>
                                     <button
                                       onClick={() => handleRemoveFromBasket(item)}
                                       className="p-1.5 text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none"
@@ -698,7 +698,7 @@ export default function DineInOrderClient({
                                     onClick={() => handleAddToBasket(item)}
                                     className={`font-bold text-[10px] uppercase tracking-wider px-4 py-1.5 rounded-full h-auto cursor-pointer transition-colors ${
                                       isSpotlight 
-                                        ? 'bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-[#070B1E]' 
+                                        ? 'bg-[var(--orange)] hover:bg-[#ffad52] text-foreground'
                                         : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                                     }`}
                                   >
@@ -721,7 +721,7 @@ export default function DineInOrderClient({
         <div className={`lg:col-span-4 space-y-6 ${activeTab !== 'orders' ? 'hidden lg:block' : ''}`}>
           
           {/* Active Session & Table Status */}
-          <PremiumCard hoverable={false} className="border-primary/20 bg-[#050B1E]/60 p-5 space-y-4 text-left">
+          <PremiumCard hoverable={false} className="border-primary/20 bg-card p-5 space-y-4 text-left">
             <h3 className="text-sm font-serif font-black tracking-widest text-primary uppercase border-b border-primary/10 pb-2">
               {isPl ? 'Twoja Sesja Stolika' : 'Your Table Session'}
             </h3>
@@ -744,7 +744,7 @@ export default function DineInOrderClient({
 
             <Button
               onClick={() => setIsSettingName(true)}
-              className="w-full bg-[#070B1E] border border-primary/10 hover:bg-primary/5 text-muted-foreground hover:text-foreground text-[10px] uppercase tracking-wider py-2 font-bold"
+              className="w-full bg-card border border-primary/10 hover:bg-primary/5 text-muted-foreground hover:text-foreground text-[10px] uppercase tracking-wider py-2 font-bold"
             >
               {isPl ? 'Zmień imię / Zresetuj' : 'Change Name / Reset'}
             </Button>
@@ -762,7 +762,7 @@ export default function DineInOrderClient({
             ) : (
               <div className="space-y-3">
                 {existingOrders.map((order) => (
-                  <PremiumCard key={order.id} hoverable={false} className="bg-[#050B1E]/30 border-primary/5 p-4 text-xs text-left space-y-3">
+                  <PremiumCard key={order.id} hoverable={false} className="bg-card border-primary/5 p-4 text-xs text-left space-y-3">
                     <div className="flex justify-between items-center border-b border-primary/5 pb-2">
                       <span className="font-mono text-muted-foreground/60 select-all">
                         ID: {order.id.substring(0, 8)}...
@@ -823,30 +823,30 @@ export default function DineInOrderClient({
                   if (consolidatedItems.length === 0) return null;
 
                   return (
-                    <PremiumCard hoverable={false} className="bg-gradient-to-br from-[#050B1E] via-[#070D26] to-[#050B1E] border-primary/30 p-5 text-xs text-left space-y-4 shadow-xl relative overflow-hidden mt-6">
+                    <PremiumCard hoverable={false} className="table-summary border-primary/20 p-5 text-sm text-left shadow-sm relative overflow-hidden mt-6">
                       <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl pointer-events-none" />
                       
                       {/* Header */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-primary/15 pb-3">
                         <div className="flex items-center gap-2">
                           <Users className="w-4 h-4 text-primary" />
-                          <h4 className="font-serif font-black tracking-wider text-primary text-sm uppercase">
+                          <h4 className="font-serif font-bold tracking-tight text-[var(--wine)] text-lg">
                             {isPl ? `Podsumowanie Całego Stolika #${table.table_number}` : `Table #${table.table_number} Group Summary`}
                           </h4>
                         </div>
-                        <span className="inline-flex items-center w-fit px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        <span className="inline-flex items-center w-fit px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-primary border border-amber-500/20">
                           {isPl ? 'Płatność Zbiorcza' : 'Group Payment'}
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-muted-foreground/70 italic">
+                      <p className="text-sm text-muted-foreground">
                         {isPl ? 'Połączone pozycje ze wszystkich zamówień przy tym stoliku (do płatności razem):' : 'Consolidated items from all orders at this table (for group payment):'}
                       </p>
 
                       {/* Consolidated Items List */}
                       <div className="space-y-1.5 pt-1">
                         {consolidatedItems.map((item, idx) => (
-                          <div key={idx} className="flex justify-between items-center py-1 border-b border-primary/5 last:border-0">
+                          <div key={idx} className="flex justify-between items-baseline gap-3 py-2 border-b border-border last:border-0 [&>span:last-child]:whitespace-nowrap">
                             <span className="font-medium text-foreground">
                               <span className="text-primary font-mono font-bold mr-1.5">{item.quantity} x</span>
                               {item.name}
@@ -859,7 +859,7 @@ export default function DineInOrderClient({
                       </div>
 
                       {/* Footer Totals */}
-                      <div className="flex justify-between items-center pt-3 border-t border-primary/20 mt-3 text-sm">
+                      <div className="flex flex-wrap justify-between gap-3 items-center pt-4 border-t border-primary/20 mt-3 text-sm">
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground">
                             {isPl ? 'Łącznie pozycji:' : 'Total items:'}
@@ -872,7 +872,7 @@ export default function DineInOrderClient({
                           <span className="text-[9px] uppercase tracking-widest text-muted-foreground block">
                             {isPl ? 'RAZEM CAŁY STOLIK' : 'TABLE GRAND TOTAL'}
                           </span>
-                          <span className="text-base sm:text-lg font-mono font-black text-amber-400 tracking-tight">
+                          <span className="text-xl font-bold tabular-nums text-primary tracking-tight">
                             {grandTotal.toFixed(2)} PLN
                           </span>
                         </div>
@@ -889,7 +889,7 @@ export default function DineInOrderClient({
 
       {/* Floating Mobile Cart / Checkout Bar */}
       {basket.length > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 bg-[#070B1E] border-t border-primary/20 p-4 z-40 flex items-center justify-between shadow-[0_-8px_24px_rgba(0,0,0,0.4)] animate-slide-up">
+        <div className="fixed bottom-0 left-0 right-0 bg-card border-t border-primary/20 p-4 z-40 flex items-center justify-between shadow-[0_-6px_24px_rgba(82,22,15,0.08)] animate-slide-up">
           <div className="text-left">
             <span className="text-[9px] uppercase tracking-wider text-muted-foreground block">
               {isPl ? 'Twój koszyk' : 'Your Basket'}
@@ -900,7 +900,7 @@ export default function DineInOrderClient({
           </div>
           <Button
             onClick={() => setMobileCartOpen(true)}
-            className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs uppercase tracking-wider px-6 py-2.5 flex items-center gap-2"
+            className="bg-[var(--orange)] hover:bg-[#ffad52] text-foreground font-bold text-xs uppercase tracking-wider px-6 py-2.5 flex items-center gap-2"
           >
             <ShoppingCart className="w-4 h-4" />
             {isPl ? 'Złóż Zamówienie' : 'Place Order'}
@@ -911,7 +911,7 @@ export default function DineInOrderClient({
       {/* Basket Details & Checkout Modal */}
       {mobileCartOpen && (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex justify-end animate-fade-in">
-          <div className="w-full max-w-md bg-[#050B1E] border-l border-primary/10 h-full flex flex-col justify-between shadow-2xl p-6 text-left">
+          <div className="w-full max-w-md bg-card border-l border-primary/10 h-full flex flex-col justify-between shadow-2xl p-6 text-left">
             
             {/* Header */}
             <div className="flex justify-between items-center border-b border-primary/10 pb-4">
@@ -928,9 +928,9 @@ export default function DineInOrderClient({
             </div>
 
             {/* Content list */}
-            <div className="flex-1 overflow-y-auto py-4 space-y-4 scrollbar-thin">
+            <div className="flex-1 overflow-y-auto py-4 space-y-4 table-scroll">
               {basket.map((item) => (
-                <div key={item.menuItem.id} className="p-3 bg-[#070B1E] border border-primary/5 rounded space-y-2 text-xs">
+                <div key={item.menuItem.id} className="p-3 bg-card border border-primary/5 rounded space-y-2 text-xs">
                   <div className="flex justify-between items-start gap-4">
                     <span className="font-semibold text-foreground font-sans">
                       {isPl ? item.menuItem.name_pl : item.menuItem.name_en}
@@ -954,7 +954,7 @@ export default function DineInOrderClient({
                       {item.customerNotes ? (isPl ? 'Edytuj uwagi' : 'Edit notes') : (isPl ? 'Dodaj uwagi' : 'Add notes')}
                     </button>
 
-                    <div className="flex items-center bg-[#050B1E] border border-primary/10 rounded-full px-1">
+                    <div className="flex items-center bg-card border border-primary/10 rounded-full px-1">
                       <button
                         onClick={() => handleRemoveFromBasket(item.menuItem)}
                         className="p-1 text-muted-foreground hover:text-foreground"
@@ -986,7 +986,7 @@ export default function DineInOrderClient({
                     className={`p-3 rounded border text-xs font-bold text-center flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'card_at_table'
                         ? 'border-primary bg-primary/5 text-primary'
-                        : 'border-primary/10 bg-[#070B1E] text-muted-foreground hover:text-foreground'
+                        : 'border-primary/10 bg-card text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     <CreditCard className="w-4 h-4" />
@@ -997,7 +997,7 @@ export default function DineInOrderClient({
                     className={`p-3 rounded border text-xs font-bold text-center flex flex-col items-center gap-1.5 transition-all ${
                       paymentMethod === 'cash_at_table'
                         ? 'border-primary bg-primary/5 text-primary'
-                        : 'border-primary/10 bg-[#070B1E] text-muted-foreground hover:text-foreground'
+                        : 'border-primary/10 bg-card text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     <DollarSign className="w-4 h-4" />
@@ -1014,7 +1014,7 @@ export default function DineInOrderClient({
                     placeholder={isPl ? 'Alergie, preferencje...' : 'Allergies, preferences...'}
                     value={customerNotes}
                     onChange={(e) => setCustomerNotes(e.target.value)}
-                    className="w-full bg-[#070B1E] border border-primary/20 text-foreground text-xs rounded px-3 py-2 h-16 focus:outline-none focus:border-primary/50 resize-none transition-colors"
+                    className="w-full bg-card border border-primary/20 text-foreground text-xs rounded px-3 py-2 h-16 focus:outline-none focus:border-primary/50 resize-none transition-colors"
                   />
                 </div>
               </div>
@@ -1037,7 +1037,7 @@ export default function DineInOrderClient({
               <Button
                 onClick={handlePlaceOrder}
                 disabled={loading || basket.length === 0}
-                className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs uppercase tracking-wider py-3.5"
+                className="w-full bg-[var(--orange)] hover:bg-[#ffad52] text-foreground font-bold text-xs uppercase tracking-wider py-3.5"
               >
                 {loading ? <GoldSpinner size="sm" /> : (isPl ? 'Wyślij zamówienie do kuchni' : 'Send Order to Kitchen')}
               </Button>
@@ -1050,7 +1050,7 @@ export default function DineInOrderClient({
       {/* Item Notes Modal */}
       {notesModalItem && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#050B1E] border border-primary/20 rounded-lg p-6 space-y-4 text-left">
+          <div className="w-full max-w-sm bg-card border border-primary/20 rounded-lg p-6 space-y-4 text-left">
             <h4 className="text-sm font-serif font-black tracking-wide text-foreground">
               {isPl ? 'Dodaj uwagi do dania' : 'Add Item Notes'}
             </h4>
@@ -1061,12 +1061,12 @@ export default function DineInOrderClient({
               placeholder={isPl ? 'np. bez kolendry, bardzo pikantne...' : 'e.g. no coriander, extra spicy...'}
               value={tempNotes}
               onChange={(e) => setTempNotes(e.target.value)}
-              className="w-full bg-[#070B1E] border border-primary/20 text-foreground text-xs rounded px-3 py-2 h-20 focus:outline-none focus:border-primary/50 resize-none transition-colors"
+              className="w-full bg-card border border-primary/20 text-foreground text-xs rounded px-3 py-2 h-20 focus:outline-none focus:border-primary/50 resize-none transition-colors"
             />
             <div className="flex justify-end gap-3 pt-2">
               <Button
                 onClick={() => setNotesModalItem(null)}
-                className="bg-[#070B1E] border border-primary/10 hover:bg-primary/5 text-muted-foreground hover:text-foreground text-[10px] uppercase tracking-wider py-1.5 px-4 h-auto"
+                className="bg-card border border-primary/10 hover:bg-primary/5 text-muted-foreground hover:text-foreground text-[10px] uppercase tracking-wider py-1.5 px-4 h-auto"
               >
                 {isPl ? 'Anuluj' : 'Cancel'}
               </Button>
@@ -1084,19 +1084,19 @@ export default function DineInOrderClient({
       {/* 5. Fullscreen Interactive Image Lightbox & Zoom Modal */}
       {lightboxItem && lightboxItem.signed_image_url && (
         <div 
-          className="fixed inset-0 z-[2000] bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 animate-fade-in"
+          className="fixed inset-0 z-[2000] bg-[#351a10]/85 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 animate-fade-in"
           onClick={closeLightbox}
         >
           {/* Top Control Bar */}
           <div 
-            className="w-full max-w-5xl flex items-center justify-between z-20 bg-black/60 backdrop-blur-md border border-white/10 rounded-xl p-3 shadow-2xl"
+            className="w-full max-w-5xl flex items-center justify-between z-20 bg-card backdrop-blur-md border border-border rounded-xl p-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2">
               <span className="font-serif font-bold text-sm sm:text-base text-primary tracking-wide line-clamp-1">
                 {isPl ? lightboxItem.name_pl : lightboxItem.name_en}
               </span>
-              <span className="text-xs font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+              <span className="text-xs font-mono font-bold text-primary bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                 {lightboxItem.price.toFixed(2)} PLN
               </span>
             </div>
@@ -1107,13 +1107,13 @@ export default function DineInOrderClient({
                 type="button"
                 onClick={handleZoomOut}
                 disabled={zoomScale <= 1}
-                className="p-2 text-white hover:text-primary disabled:opacity-30 disabled:hover:text-white transition-colors bg-white/5 hover:bg-white/10 rounded-lg border border-white/10"
+                className="p-2 text-foreground hover:text-primary disabled:opacity-30 disabled:hover:text-foreground transition-colors bg-secondary hover:bg-primary/10 rounded-lg border border-border"
                 title="Zoom Out (-)"
               >
                 <ZoomOut className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
 
-              <span className="text-xs font-mono text-slate-300 w-12 text-center select-none font-bold">
+              <span className="text-xs font-mono text-foreground w-12 text-center select-none font-bold">
                 {Math.round(zoomScale * 100)}%
               </span>
 
@@ -1121,7 +1121,7 @@ export default function DineInOrderClient({
                 type="button"
                 onClick={handleZoomIn}
                 disabled={zoomScale >= 3}
-                className="p-2 text-white hover:text-primary disabled:opacity-30 disabled:hover:text-white transition-colors bg-white/5 hover:bg-white/10 rounded-lg border border-white/10"
+                className="p-2 text-foreground hover:text-primary disabled:opacity-30 disabled:hover:text-foreground transition-colors bg-secondary hover:bg-primary/10 rounded-lg border border-border"
                 title="Zoom In (+)"
               >
                 <ZoomIn className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1131,7 +1131,7 @@ export default function DineInOrderClient({
                 <button
                   type="button"
                   onClick={handleResetZoom}
-                  className="p-2 text-amber-400 hover:text-amber-300 transition-colors bg-amber-500/10 hover:bg-amber-500/20 rounded-lg border border-amber-500/20"
+                  className="p-2 text-primary hover:text-primary transition-colors bg-amber-500/10 hover:bg-amber-500/20 rounded-lg border border-amber-500/20"
                   title="Reset Zoom"
                 >
                   <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1143,7 +1143,7 @@ export default function DineInOrderClient({
               <button
                 type="button"
                 onClick={closeLightbox}
-                className="p-2 text-slate-300 hover:text-red-400 transition-colors bg-white/5 hover:bg-red-500/10 rounded-lg border border-white/10 hover:border-red-500/30"
+                className="p-2 text-foreground hover:text-red-400 transition-colors bg-secondary hover:bg-red-500/10 rounded-lg border border-border hover:border-red-500/30"
                 title="Close (Esc)"
               >
                 <X className="w-5 h-5" />
@@ -1177,7 +1177,7 @@ export default function DineInOrderClient({
 
           {/* Bottom Info Bar */}
           <div 
-            className="w-full max-w-5xl bg-black/70 backdrop-blur-md border border-white/10 rounded-xl p-4 text-left space-y-2 text-xs text-slate-300 z-20"
+            className="w-full max-w-5xl bg-card backdrop-blur-md border border-border rounded-xl p-4 text-left space-y-2 text-xs text-foreground z-20"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center">
@@ -1191,7 +1191,7 @@ export default function DineInOrderClient({
               )}
             </div>
             {(locale === 'pl' ? lightboxItem.description_pl : lightboxItem.description_en) && (
-              <p className="text-slate-200 leading-relaxed font-light text-xs sm:text-sm">
+              <p className="text-muted-foreground leading-relaxed font-light text-xs sm:text-sm">
                 {locale === 'pl' ? lightboxItem.description_pl : lightboxItem.description_en}
               </p>
             )}

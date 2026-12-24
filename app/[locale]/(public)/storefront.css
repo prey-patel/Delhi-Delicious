@@ -131,3 +131,11 @@ body:has(.dd){overflow-x:clip} body:has(.dd-shop [role=dialog]){overflow:hidden}
 .dd [class*="text-red-"]:not(.text-white){color:#a32222}.dd-shop .text-white{color:#331909}.dd-shop [class*="text-emerald-"]{color:#186338}.dd-shop [class*="text-blue-"]{color:#253d72}
 
 .dd .fixed[class*="bg-[#040714]"]{background:#180e0bf5}
+
+/* Table service uses the same warm surfaces as the storefront menu. */
+.dd .table-summary{background:linear-gradient(145deg,#fff9f1,#fff2df)}
+.dd .table-summary>div.relative{display:grid;gap:14px}
+.dd .table-scroll{scrollbar-width:thin;scrollbar-color:#d6b49b transparent}
+.dd .table-scroll::-webkit-scrollbar{height:5px;width:5px}
+.dd .table-scroll::-webkit-scrollbar-track{background:transparent}
+.dd .table-scroll::-webkit-scrollbar-thumb{background:#d6b49b;border-radius:10px}
