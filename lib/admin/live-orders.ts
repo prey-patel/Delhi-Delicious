@@ -2,22 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 // Use the caller's authenticated client for both server rendering and live updates.
 const deliveryFields = `
-      id, status, order_type,
-      customer_name, customer_email, customer_phone, customer_notes,
+      id, status, customer_name, customer_phone, customer_notes,
       delivery_address, delivery_postal_code, delivery_city,
-      delivery_fee, items_subtotal, packaging_total, total_amount,
-      payment_method, payment_status, token,
-      estimated_time,
+      total_amount, payment_method, payment_status,
       delivery_distance_car_meters, delivery_duration_car_seconds,
       delivery_latitude, delivery_longitude,
-      created_at, updated_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at,
-      items:order_items(
-        id, order_id,
-        item_name_pl, item_name_en,
-        quantity, unit_price,
-        customer_notes, kitchen_notes,
-        allergens_snapshot, spice_level_snapshot
-      )
+      created_at, ready_at, dispatched_at, completed_at,
+      items:order_items(id, item_name_pl, item_name_en, quantity)
 ` as const
 
 export async function loadDeliveryOrders(db: SupabaseClient) {
