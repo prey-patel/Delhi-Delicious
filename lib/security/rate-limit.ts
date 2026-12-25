@@ -11,7 +11,8 @@ export type RateLimitAction =
   | 'address_autocomplete'
   | 'reverse_geocode'
   | 'review'
-  | 'table_service';
+  | 'table_service'
+  | 'kds_kiosk_unlock';
 
 export interface RateLimitOptions {
   /**
@@ -32,6 +33,7 @@ const LEGACY_ACTION_FALLBACK: Record<RateLimitAction, RateLimitAction> = {
   reverse_geocode: 'order_status_lookup',
   review: 'contact',
   table_service: 'order',
+  kds_kiosk_unlock: 'order_status_lookup',
 };
 
 const MAX_MEMORY_BUCKETS = 5000;

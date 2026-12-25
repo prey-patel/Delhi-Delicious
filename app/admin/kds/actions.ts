@@ -63,7 +63,13 @@ export async function kdsStartPreparingAction(orderId: string) {
       return { success: false, error: 'Order status changed concurrently. Refreshing board.' };
     }
 
-    after(() => {
+    after(async () => {
+      try {
+        const push = await import('@/lib/push/dispatch-order-push');
+        await push.dispatchOrderAcknowledged?.(orderId, ['approved-kds']);
+      } catch {
+        // Optional push dispatch
+      }
       revalidatePath('/admin/kds', 'layout');
       revalidatePath('/admin/orders', 'layout');
       revalidatePath('/admin/delivery', 'layout');
@@ -142,6 +148,15 @@ export async function kdsMarkReadyAction(orderId: string) {
     after(async () => {
       if (order.order_type === 'takeaway') {
         await sendOrderReadyForPickupCustomerEmail(orderId);
+      }
+      try {
+        const push = await import('@/lib/push/dispatch-order-push');
+        await push.dispatchOrderAcknowledged?.(orderId, ['approved-kds']);
+        if (order.order_type === 'delivery') {
+          await push.dispatchOrderPush?.(orderId, 'delivery-ready');
+        }
+      } catch {
+        // Optional push dispatch
       }
       revalidatePath('/admin/kds', 'layout');
       revalidatePath('/admin/orders', 'layout');

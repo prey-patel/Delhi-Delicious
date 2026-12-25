@@ -10,6 +10,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/network": "^9.0.3",
+    "@capacitor/push-notifications": "^9.0.3",
+    "@capacitor/splash-screen": "^9.0.3",
     "@radix-ui/react-slot": "^1.2.5",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.48.0",
@@ -30,6 +36,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@types/node": "^20.17.16",
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",

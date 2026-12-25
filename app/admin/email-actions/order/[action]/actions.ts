@@ -127,13 +127,20 @@ export async function submitOrderEmailAction(
       await sendOrderApprovedCustomerEmail(order.id);
 
       try {
-        const { dispatchOrderPush } = await import("@/lib/push/dispatch-order-push");
-        await dispatchOrderPush(order.id, "approved-kds");
+        const push = await import("@/lib/push/dispatch-order-push");
+        await push.dispatchOrderAcknowledged?.(order.id, ["pending-admin"]);
+        await push.dispatchOrderPush?.(order.id, "approved-kds");
       } catch (pushErr) {
         console.error("Failed to dispatch approved order push alert from email action:", pushErr);
       }
     } else {
       await sendOrderRejectedCustomerEmail(order.id);
+      try {
+        const push = await import("@/lib/push/dispatch-order-push");
+        await push.dispatchOrderAcknowledged?.(order.id, ["pending-admin"]);
+      } catch {
+        // Optional push acknowledgement
+      }
     }
 
     // 6. Revalidate customer, orders, and kitchen caches

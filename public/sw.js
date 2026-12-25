@@ -115,7 +115,16 @@ self.addEventListener('push', (event) => {
     };
 
     event.waitUntil(
-      self.registration.showNotification(title || 'Delhi Delicious Alert', options)
+      Promise.allSettled([
+        self.registration.showNotification(title || 'Delhi Delicious Alert', options),
+        data?.logId
+          ? fetch('/api/notifications/lifecycle', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ event: 'displayed', logId: data.logId }),
+            }).catch(() => undefined)
+          : Promise.resolve(),
+      ])
     );
   } catch (err) {
     console.error('Failed to process push payload:', err);

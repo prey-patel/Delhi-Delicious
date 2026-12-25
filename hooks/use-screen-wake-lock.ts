@@ -1,52 +1,59 @@
 import { useEffect, useRef } from 'react';
+import { isNativeAndroidApp } from '@/lib/native/android-bridge';
 
 /**
- * Custom hook to keep the device screen awake.
- * Requests a Wake Lock when the tab is visible and active.
- * Automatically releases the lock when hidden, and re-acquires it on return.
+ * Keeps the browser screen awake when active in standard web/PWA mode.
+ * Inside the native Capacitor Android app, screen wake lock is handled natively
+ * via WindowManager FLAG_KEEP_SCREEN_ON in KdsKioskPlugin.
  */
-export function useScreenWakeLock() {
+export function useScreenWakeLock(enabled = true) {
   const wakeLockRef = useRef<any>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('wakeLock' in navigator)) {
-      console.warn('[Wake Lock] Screen Wake Lock API is not supported on this browser.');
-      return;
-    }
+    if (!enabled || typeof window === 'undefined') return;
+    if (isNativeAndroidApp()) return;
+    if (!('wakeLock' in navigator)) return;
+
+    let cancelled = false;
 
     const requestWakeLock = async () => {
+      if (cancelled || document.hidden) return;
       try {
-        // If we already hold a lock, do not request again
         if (wakeLockRef.current) return;
-
-        wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
-        console.log('[Wake Lock] Screen Wake Lock acquired successfully.');
-
-        wakeLockRef.current.addEventListener('release', () => {
-          console.log('[Wake Lock] Screen Wake Lock was released.');
-          wakeLockRef.current = null;
+        const sentinel = await (navigator as any).wakeLock.request('screen');
+        if (cancelled) {
+          void sentinel.release?.().catch(() => {});
+          return;
+        }
+        wakeLockRef.current = sentinel;
+        sentinel.addEventListener('release', () => {
+          if (wakeLockRef.current === sentinel) {
+            wakeLockRef.current = null;
+          }
         });
-      } catch (err: any) {
-        console.warn(`[Wake Lock] Failed to acquire lock: ${err.name}, ${err.message}`);
+      } catch {
+        // Wake lock may be rejected by battery saver or browser rules before interaction
       }
     };
 
-    // Re-acquire the lock if the user returns to the tab
-    const handleVisibilityChange = async () => {
+    const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        await requestWakeLock();
+        void requestWakeLock();
       }
     };
 
-    requestWakeLock();
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    void requestWakeLock();
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
 
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
       if (wakeLockRef.current) {
-        wakeLockRef.current.release();
+        void wakeLockRef.current.release?.().catch(() => {});
         wakeLockRef.current = null;
       }
     };
-  }, []);
+  }, [enabled]);
 }

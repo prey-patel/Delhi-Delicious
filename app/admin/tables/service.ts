@@ -169,7 +169,16 @@ export async function handleService(id: string, done: boolean) {
     .eq('state', done ? 'accepted' : 'waiting')
     .select('id')
     .single();
-  return !error && !!data;
+  if (!error && data) {
+    try {
+      const push = await import('@/lib/push/dispatch-order-push');
+      await push.dispatchOrderAcknowledged?.(validId, ['table-service'], user);
+    } catch {
+      // Optional push acknowledgement
+    }
+    return true;
+  }
+  return false;
 }
 
 /**

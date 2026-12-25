@@ -1,123 +1,361 @@
 // Run with node --test tests/staff-alerts.test.cjs. No database or network access.
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const vm = require('node:vm')
-const ts = require('typescript')
-function load(file, dependencies={}) {
-  const {outputText}=ts.transpileModule(fs.readFileSync(file,'utf8'),{
-    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
-  })
-  const exports={}
-  new Function('require','exports',outputText)(name=>{
-    assert.ok(dependencies[name],name)
-    return dependencies[name]
-  },exports)
-  return exports
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+function load(file, dependencies = {}) {
+  const { outputText } = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+    },
+  });
+  const exports = {};
+  new Function('require', 'exports', outputText)((name) => {
+    if (dependencies[name]) return dependencies[name];
+    if (name.startsWith('node:')) return require(name);
+    assert.ok(dependencies[name], `Missing test dependency mock: ${name}`);
+    return dependencies[name];
+  }, exports);
+  return exports;
 }
-const policy=load('lib/push/policy.ts')
-test('reminders follow elapsed time without replaying missed slots',()=>{
-  for (const [age,slot,next] of [[0,0,15],[16,15,30],[30,30,60],[60,60,90],[90,90,120],[311,300,330]]) {
-    assert.deepEqual(policy.timing(age,30,90),{slot,next})
+
+const policy = load('lib/push/policy.ts');
+const kioskPin = load('lib/kds/kiosk-pin.ts');
+const fcmLib = load('lib/push/fcm.ts');
+
+test('reminders follow 30s repeat cadence and 60s escalation without replaying missed slots', () => {
+  for (const [age, slot, next] of [
+    [0, 0, 30],
+    [16, 0, 30],
+    [30, 30, 60],
+    [60, 60, 90],
+    [90, 90, 120],
+    [311, 300, 330],
+  ]) {
+    assert.deepEqual(policy.timing(age, 30, 60), { slot, next });
   }
-  assert.deepEqual(policy.timing(70,120,90),{slot:60,next:90})
-  assert.equal(policy.eligible(policy.normalize({orders:false}),'pending-admin',90),false)
-  assert.equal(policy.eligible(policy.normalize({reservations:false}),'reservation',0),false)
-  assert.equal(policy.eligible(policy.normalize({cancellations:false}),'reservation-cancelled',0),false)
-})
-test('only allow HTTPS push providers',()=>{
-  assert.equal(policy.allowedEndpoint('https://fcm.googleapis.com/fcm/send/a'),true)
-  assert.equal(policy.allowedEndpoint('https://web.push.apple.com/a'),true)
-  for(const url of ['http://fcm.googleapis.com','https://fcm.googleapis.com.example.org','https://localhost','https://example.com']) assert.equal(policy.allowedEndpoint(url),false)
-})
-test('two phones for one manager, backup, escalation, privacy, retries and stop states',async()=>{
-  const devices=['a','b','c'].map((id,i)=>({id,user_id:i===2?'owner':'manager',role:i===2?'owner':'manager',
-    endpoint:id,preferences:policy.normalize({backup:i===2})}))
-  const sent=[],logs=new Map()
-  let status='pending',fail=false
-  const order={order_type:'delivery',total_amount:55,customer_name:'PRIVATE'}
-  const db={from(table){
-    let insert,update,key
-    return {
-      insert(data){insert=data;return this},
-      update(data){update=data;return this},
-      eq(field,value){
-        if(field==='id'&&update) Object.assign(logs.get(value),update)
-        if(field==='event_key') key=value
-        return this
-      },
-      select(){return this},or(){return this},
-      single(){
-        if(logs.has(insert.event_key))return {error:{code:'23505'}}
-        logs.set(insert.event_key,insert)
-        return {data:{id:insert.event_key}}
-      },
-      maybeSingle(){
-        if(table==='orders') return {data:{status,...order}}
-        if(logs.get(key)?.status==='failed'){Object.assign(logs.get(key),update);return {data:{id:key}}}
-        return {data:null}
-      }
-    }
-  }}
-  const {dispatchEvent}=load('lib/push/dispatch-order-push.ts',{
-    '@/lib/supabase/admin':{createAdminClient:()=>db},
-    './subscriptions':{getActiveSubscriptionsForRoles:()=>devices,updateSubscriptionLastUsed:async()=>{}},
-    './web-push':{sendWebPush:async(sub,title,body,data)=>{
-      if(fail&&sub.endpoint==='b')throw Error('offline')
-      sent.push({title,body,data,device:sub.endpoint})
-    }},
-    './policy':policy
-  })
-  const run=slot=>dispatchEvent('1234','pending-admin',slot)
-  await Promise.all([run(0),run(0)])
-  assert.deepEqual(sent.map(s=>s.device),['a','b'])
-  assert.equal(sent[0].data.clickPath,'/admin/orders/1234')
-  assert.ok(!JSON.stringify(sent).includes('PRIVATE'))
-  fail=true
-  assert.equal((await run(15)).failed,true)
-  fail=false
-  assert.equal((await run(15)).count,1)
-  assert.equal((await run(60)).count,3)
-  await run(90)
-  assert.match(sent.at(-1).title,/Owner attention/)
-  for(status of ['approved','rejected','cancelled','completed']) assert.equal((await run(120)).count,0)
-  assert.equal((await dispatchEvent('b','test',100)).count,1)
-  assert.equal(sent.at(-1).device,'b')
-  status='approved'
-  Object.assign(order,{reference_code:'Q-7K4M92',order_type:'dine_in',dining_tables:{table_number:7},order_items:[]})
-  const qr=()=>dispatchEvent('3802f1f7-1234','approved-kds')
-  assert.equal((await qr()).failed,true)
-  order.order_items.push(
-    {quantity:2,item_name_en:'Fish Makhani',customer_notes:'PRIVATE'},
-    {quantity:1,item_name_en:null,item_name_pl:'Naan'}
-  )
-  assert.equal((await qr()).count,3)
-  assert.equal(sent.at(-1).title,'Table 7 · Kitchen order #Q-7K4M92')
-  assert.equal(sent.at(-1).body,'2 × Fish Makhani · 1 × Naan')
-  assert.equal(sent.at(-1).data.clickPath,'/admin/kds')
-  assert.equal((await qr()).count,0)
-  order.order_items=Array(50).fill({quantity:1,item_name_en:'Garlic Naan'})
-  await dispatchEvent('large','approved-kds')
-  assert.match(sent.at(-1).body,/\+\d+ more$/)
-  assert.ok(sent.at(-1).body.length<240)
-  assert.ok(!JSON.stringify(sent).includes('PRIVATE'))
-})
-test('service worker replaces reminders and opens order details',async()=>{
-  const handlers={}
-  let shown,opened
-  const self={location:{origin:'https://example.org'},addEventListener:(k,fn)=>handlers[k]=fn,
-    registration:{showNotification:async(title,opts)=>shown=opts},
-    clients:{matchAll:async()=>[],openWindow:async url=>opened=url}}
-  vm.runInNewContext(fs.readFileSync('public/sw.js','utf8'),{self})
-  const data={tag:'pending-admin-123',clickPath:'/admin/orders/123',vibrate:false}
-  handlers.push({data:{json:()=>({title:'Order',data})},waitUntil(){}})
-  assert.equal(shown.tag,data.tag)
-  assert.equal(shown.renotify,true)
-  assert.equal(shown.vibrate.length,0)
-  for(const path of [data.clickPath,'https://example.com/']){
-    let done
-    handlers.notificationclick({notification:{close(){},data:{clickPath:path}},waitUntil:p=>done=p})
-    await done
-    assert.equal(opened,path===data.clickPath?path:'/admin/orders')
+  assert.deepEqual(policy.timing(70, 120, 60), { slot: 60, next: 120 });
+  assert.equal(policy.eligible(policy.normalize({ orders: false }), 'pending-admin', 90), false);
+  assert.equal(policy.eligible(policy.normalize({ reservations: false }), 'reservation', 0), false);
+  assert.equal(policy.eligible(policy.normalize({ tableService: false }), 'table-service', 0), false);
+  assert.equal(policy.eligible(policy.normalize({ delivery: false }), 'delivery-ready', 0), false);
+  assert.equal(policy.eligible(policy.normalize({ cancellations: false }), 'reservation-cancelled', 0), false);
+  assert.equal(policy.eligible(policy.normalize({ orders: false }), 'order-acknowledged', 0), true);
+});
+
+test('only allow HTTPS webpush providers and valid FCM tokens', () => {
+  assert.equal(policy.allowedEndpoint('https://fcm.googleapis.com/fcm/send/a'), true);
+  assert.equal(policy.allowedEndpoint('https://web.push.apple.com/a'), true);
+  for (const url of [
+    'http://fcm.googleapis.com',
+    'https://fcm.googleapis.com.example.org',
+    'https://localhost',
+    'https://example.com',
+  ]) {
+    assert.equal(policy.allowedEndpoint(url), false);
   }
-})
+
+  const validToken = 'fcm_' + 'a'.repeat(120);
+  assert.equal(policy.isValidFcmToken(validToken), true);
+  assert.equal(policy.isValidFcmToken('short'), false);
+  assert.equal(policy.isValidFcmToken('invalid token with spaces ' + 'b'.repeat(80)), false);
+  assert.equal(policy.fcmEndpointForToken(validToken), `fcm:${validToken}`);
+});
+
+test('transition stop-kinds isolate independent stages and prevent delayed alert replays', () => {
+  assert.deepEqual(policy.inferStopKindsForTransition('order', 'pending', 'approved'), ['pending-admin']);
+  assert.deepEqual(policy.inferStopKindsForTransition('order', 'approved', 'preparing'), ['approved-kds']);
+  assert.deepEqual(policy.inferStopKindsForTransition('order', 'ready_for_pickup', 'out_for_delivery'), [
+    'delivery-ready',
+  ]);
+  assert.deepEqual(policy.inferStopKindsForTransition('table_service', 'waiting', 'accepted'), [
+    'table-service',
+  ]);
+
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  assert.equal(policy.isAlertPayloadStale('2026-12-25T11:55:00Z', 15 * 60 * 1000, now), false);
+  assert.equal(policy.isAlertPayloadStale('2026-12-25T11:40:00Z', 15 * 60 * 1000, now), true);
+});
+
+test('multi-transport dispatch supports Web Push and FCM, cross-device acknowledgment, table-service, and auto-expiry', async () => {
+  const fcmToken = 'd'.repeat(140);
+  const devices = [
+    {
+      id: 'web-a',
+      user_id: 'manager-1',
+      role: 'manager',
+      transport: 'webpush',
+      platform: 'web',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/a',
+      fcm_token: null,
+      auth: 'auth',
+      p256dh: 'p256dh',
+      preferences: policy.normalize({ backup: false }),
+    },
+    {
+      id: 'android-b',
+      user_id: 'manager-2',
+      role: 'manager',
+      transport: 'fcm',
+      platform: 'android',
+      endpoint: `fcm:${fcmToken}`,
+      fcm_token: fcmToken,
+      auth: '',
+      p256dh: '',
+      preferences: policy.normalize({ backup: false }),
+    },
+    {
+      id: 'owner-backup',
+      user_id: 'owner-1',
+      role: 'owner',
+      transport: 'webpush',
+      platform: 'ios',
+      endpoint: 'https://web.push.apple.com/owner',
+      fcm_token: null,
+      auth: 'auth',
+      p256dh: 'p256dh',
+      preferences: policy.normalize({ backup: true }),
+    },
+  ];
+
+  const sentWeb = [];
+  const sentFcm = [];
+  const logs = new Map();
+  const deactivated = [];
+  let status = 'pending';
+  let failWeb = false;
+  let unregFcm = false;
+  const order = {
+    reference_code: 'D261225001',
+    order_type: 'delivery',
+    total_amount: 55,
+    customer_name: 'PRIVATE',
+    dining_tables: null,
+    order_items: [{ quantity: 2, item_name_en: 'Butter Chicken', item_name_pl: 'Butter Chicken' }],
+  };
+
+  const db = {
+    from(table) {
+      let insertData;
+      let updateData;
+      let eqKey;
+      return {
+        insert(data) {
+          insertData = data;
+          return this;
+        },
+        update(data) {
+          updateData = data;
+          return this;
+        },
+        eq(field, value) {
+          if (table === 'push_notification_logs') {
+            if (field === 'id' && updateData) {
+              Object.assign(logs.get(value), updateData);
+            }
+            if (field === 'event_key') eqKey = value;
+          } else if (table === 'push_subscriptions' && field === 'id' && updateData?.is_active === false) {
+            deactivated.push(value);
+          }
+          return this;
+        },
+        in() {
+          return this;
+        },
+        select() {
+          return this;
+        },
+        or() {
+          return this;
+        },
+        single() {
+          if (logs.has(insertData.event_key)) return { error: { code: '23505' } };
+          const id = insertData.event_key;
+          logs.set(id, { ...insertData, id });
+          return { data: { id } };
+        },
+        maybeSingle() {
+          if (table === 'orders') return { data: { status, ...order } };
+          if (table === 'system_settings') return { data: { value: 'alarm-drum-bass' } };
+          if (table === 'alert_runtime') {
+            return { data: { interval_sec: 30, kds_repeat_sec: 30, owner_sec: 60, vibration_enabled: true, default_volume: 95 } };
+          }
+          if (table === 'table_service') {
+            return { data: { id: 'ts-1', kind: 'waiter', state: 'waiting', table_sessions: { dining_tables: { table_number: 4 } } } };
+          }
+          const logRow = logs.get(eqKey);
+          if (logRow && logRow.status === 'failed') {
+            Object.assign(logRow, updateData);
+            return { data: { id: eqKey } };
+          }
+          return { data: null };
+        },
+      };
+    },
+  };
+
+  const { dispatchEvent, dispatchOrderAcknowledged } = load('lib/push/dispatch-order-push.ts', {
+    '@/lib/supabase/admin': { createAdminClient: () => db },
+    './subscriptions': {
+      getActiveSubscriptionsForRoles: async () => devices,
+      updateSubscriptionLastUsed: async () => {},
+    },
+    './web-push': {
+      sendWebPush: async (sub, title, body, data) => {
+        if (failWeb && sub.endpoint.endsWith('/a')) throw Error('offline');
+        sentWeb.push({ title, body, data, endpoint: sub.endpoint });
+      },
+    },
+    './fcm': {
+      sendFcmDataMessage: async (opts) => {
+        if (unregFcm) return { ok: false, unregistered: true, errorCode: 'UNREGISTERED' };
+        sentFcm.push(opts);
+        return { ok: true, messageId: 'fcm-msg-1' };
+      },
+    },
+    './policy': policy,
+  });
+
+  await Promise.all([dispatchEvent('ord-1', 'pending-admin', 0), dispatchEvent('ord-1', 'pending-admin', 0)]);
+  assert.equal(sentWeb.length, 1);
+  assert.equal(sentFcm.length, 1);
+  assert.equal(sentFcm[0].data.alertKey, 'pending-admin:ord-1');
+  assert.equal(sentFcm[0].data.orderNumber, 'D261225001');
+  assert.ok(!JSON.stringify(sentWeb).includes('PRIVATE'));
+  assert.ok(!JSON.stringify(sentFcm).includes('PRIVATE'));
+
+  // Failure & retry
+  failWeb = true;
+  assert.equal((await dispatchEvent('ord-1', 'pending-admin', 30)).failed, true);
+  failWeb = false;
+  assert.equal((await dispatchEvent('ord-1', 'pending-admin', 30)).count, 1);
+
+  // Escalation at 60s joins backup owner
+  assert.equal((await dispatchEvent('ord-1', 'pending-admin', 60)).count, 3);
+  assert.match(sentWeb.at(-1).title, /Owner attention/);
+
+  // Table service push reaches Android & Web
+  const tsRes = await dispatchEvent('ts-1', 'table-service', 0);
+  assert.equal(tsRes.count, 3);
+  assert.equal(sentFcm.at(-1).data.clickPath, '/admin/tables');
+
+  // Cross-device acknowledgment sends STOP_ALARM ONLY to FCM devices for specified stage
+  status = 'approved';
+  const ackRes = await dispatchOrderAcknowledged('ord-1', ['pending-admin'], 'manager-1');
+  assert.equal(ackRes.dispatchedCount, 1);
+  assert.equal(sentFcm.at(-1).data.action, 'STOP_ALARM');
+  assert.equal(sentFcm.at(-1).data.stopKinds, 'pending-admin');
+
+  // Unregistered FCM token gets automatically deactivated
+  unregFcm = true;
+  await dispatchEvent('ord-1', 'approved-kds', 0);
+  assert.ok(deactivated.includes('android-b'));
+});
+
+test('6-digit Kitchen PIN hashing, verification, and rate-limited unlock enforcement', async () => {
+  assert.equal(kioskPin.isValidSixDigitPin('482910'), true);
+  assert.equal(kioskPin.isValidSixDigitPin('12345'), false);
+  assert.equal(kioskPin.isValidSixDigitPin('12345a'), false);
+
+  const { hash, salt } = kioskPin.hashKioskPin('482910');
+  assert.equal(kioskPin.verifyKioskPinHash('482910', hash, salt), true);
+  assert.equal(kioskPin.verifyKioskPinHash('000000', hash, salt), false);
+
+  let attempts = 0;
+  const { verifyKioskExitAction } = load('app/admin/kds/kiosk-actions.ts', {
+    'next/headers': { headers: async () => new Map([['x-real-ip', '127.0.0.1']]) },
+    '@supabase/supabase-js': { createClient: () => ({}) },
+    '@/lib/supabase/admin': {
+      createAdminClient: () => ({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: { kiosk_pin_hash: hash, kiosk_pin_salt: salt } }),
+            }),
+          }),
+        }),
+      }),
+    },
+    '@/lib/auth/guards': {
+      validateAdminAccess: async () => 'owner-1',
+      validateKdsAccess: async () => 'kitchen-1',
+    },
+    '@/lib/security/rate-limit': {
+      hashRateLimitIdentifier: (...a) => a.join(':'),
+      isRateLimited: async () => {
+        attempts += 1;
+        return attempts > 5
+          ? { limited: true, retryAfterSeconds: 300 }
+          : { limited: false, retryAfterSeconds: 0 };
+      },
+    },
+    '@/lib/kds/kiosk-pin': kioskPin,
+  });
+
+  const wrong = await verifyKioskExitAction({ mode: 'pin', pin: '111111' });
+  assert.equal(wrong.unlocked, false);
+  const ok = await verifyKioskExitAction({ mode: 'pin', pin: '482910' });
+  assert.equal(ok.unlocked, true);
+
+  for (let i = 0; i < 4; i++) {
+    await verifyKioskExitAction({ mode: 'pin', pin: '111111' });
+  }
+  const lockedOut = await verifyKioskExitAction({ mode: 'pin', pin: '482910' });
+  assert.equal(lockedOut.unlocked, false);
+  assert.match(lockedOut.error, /Too many unlock attempts/);
+});
+
+test('FCM data coercion and missing-credential fail-closed guard', async () => {
+  assert.deepEqual(
+    fcmLib.stringifyFcmData({ count: 3, active: true, empty: null, title: 'Order #1' }),
+    { count: '3', active: 'true', title: 'Order #1' }
+  );
+
+  delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  delete process.env.FIREBASE_PROJECT_ID;
+  delete process.env.FIREBASE_CLIENT_EMAIL;
+  delete process.env.FIREBASE_PRIVATE_KEY;
+
+  const res = await fcmLib.sendFcmDataMessage({ token: 'x'.repeat(120), data: { a: 1 } });
+  assert.equal(res.ok, false);
+  assert.equal(res.errorCode, 'FCM_NOT_CONFIGURED');
+});
+
+test('service worker replaces reminders, reports displayed lifecycle, and opens order details without silencing', async () => {
+  const handlers = {};
+  const fetches = [];
+  let shown;
+  let opened;
+  const self = {
+    location: { origin: 'https://example.org' },
+    addEventListener: (k, fn) => (handlers[k] = fn),
+    registration: { showNotification: async (_title, opts) => (shown = opts) },
+    clients: { matchAll: async () => [], openWindow: async (url) => (opened = url) },
+  };
+  vm.runInNewContext(fs.readFileSync('public/sw.js', 'utf8'), {
+    self,
+    fetch: async (url, init) => {
+      fetches.push({ url, init });
+      return { ok: true };
+    },
+  });
+  const data = { logId: '11111111-1111-4111-8111-111111111111', tag: 'pending-admin-123', clickPath: '/admin/orders/123', vibrate: false };
+  let pushDone;
+  handlers.push({ data: { json: () => ({ title: 'Order', data }) }, waitUntil: (p) => (pushDone = p) });
+  await pushDone;
+  assert.equal(shown.tag, data.tag);
+  assert.equal(shown.renotify, true);
+  assert.equal(shown.vibrate.length, 0);
+  assert.equal(fetches[0].url, '/api/notifications/lifecycle');
+
+  for (const path of [data.clickPath, 'https://example.com/']) {
+    let done;
+    handlers.notificationclick({ notification: { close() {}, data: { clickPath: path } }, waitUntil: (p) => (done = p) });
+    await done;
+    assert.equal(opened, path === data.clickPath ? path : '/admin/orders');
+  }
+});

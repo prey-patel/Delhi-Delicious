@@ -5,6 +5,7 @@ import {
   playSynthesizedAlert,
   resolveAlertSoundUrl,
 } from '@/lib/admin/alert-sound';
+import { isNativeAndroidApp } from '@/lib/native/android-bridge';
 
 const createWorkerBlobUrl = () => {
   const code = `
@@ -36,20 +37,23 @@ const createWorkerBlobUrl = () => {
 };
 
 /**
- * Manages continuous escalating audio alerts and blinking tab titles when pending orders exist.
- * Coordinates playback across tabs via BroadcastChannel and keeps the active sound buffer synced
- * with the current soundSetting without stale worker closures or race conditions.
+ * Manages continuous escalating audio alerts and blinking tab titles in browser mode.
+ * When running inside the native Capacitor Android app, audible alerting is delegated to
+ * OrderAlarmService to prevent duplicate alarms between browser Web Audio and Android.
  */
 export function useAdminOrderAlerts(
   pendingCount: number,
   soundSetting: string = 'alarm-drum-bass',
   soundSettingReady: boolean = true
 ) {
+  const nativeAndroid = typeof window !== 'undefined' && isNativeAndroidApp();
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isLeader, setIsLeader] = useState(true);
   const [isVisible, setIsVisible] = useState(true);
-  const [audioState, setAudioState] = useState<AudioContextState>('suspended');
-  const [hasUnlockedInSession, setHasUnlockedInSession] = useState(false);
+  const [audioState, setAudioState] = useState<AudioContextState>(
+    nativeAndroid ? 'running' : 'suspended'
+  );
+  const [hasUnlockedInSession, setHasUnlockedInSession] = useState(nativeAndroid);
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const decodedBufferRef = useRef<AudioBuffer | null>(null);
@@ -84,7 +88,7 @@ export function useAdminOrderAlerts(
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      if (sessionStorage.getItem('admin_audio_unlocked_session') === 'true') {
+      if (isNativeAndroidApp() || sessionStorage.getItem('admin_audio_unlocked_session') === 'true') {
         setHasUnlockedInSession(true);
       }
       const stored = localStorage.getItem('admin_sound_enabled');
@@ -100,9 +104,11 @@ export function useAdminOrderAlerts(
   }, []);
 
   const ensureAudioContext = async (): Promise<AudioContext | null> => {
-    if (typeof window === 'undefined') return null;
+    if (typeof window === 'undefined' || isNativeAndroidApp()) return null;
     if (!audioContextRef.current) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new AudioCtx();
       ctx.onstatechange = () => {
         setAudioState(ctx.state);
@@ -112,7 +118,8 @@ export function useAdminOrderAlerts(
     }
 
     const ctx = audioContextRef.current;
-    if (ctx.state === 'suspended') {
+    const rawState = ctx.state as string;
+    if (rawState === 'suspended' || rawState === 'interrupted') {
       try {
         await ctx.resume();
         setAudioState(ctx.state);
@@ -136,7 +143,7 @@ export function useAdminOrderAlerts(
   };
 
   const loadSoundBuffer = async (targetSetting: string): Promise<AudioBuffer | null> => {
-    if (!soundSettingReadyRef.current || isSynthAlertSound(targetSetting)) {
+    if (isNativeAndroidApp() || !soundSettingReadyRef.current || isSynthAlertSound(targetSetting)) {
       return null;
     }
 
@@ -165,7 +172,6 @@ export function useAdminOrderAlerts(
         const arrayBuffer = await fetchRes.arrayBuffer();
         const decodedBuffer = await ctx.decodeAudioData(arrayBuffer);
 
-        // Discard result if soundSetting changed while this download/decode was in flight.
         if (requestId !== loadRequestIdRef.current || soundSettingRef.current !== targetSetting) {
           return null;
         }
@@ -189,12 +195,14 @@ export function useAdminOrderAlerts(
   };
 
   const playTone = (stage: 1 | 2 | 3) => {
+    if (isNativeAndroidApp()) return;
     const ctx = audioContextRef.current;
     const activeSetting = soundSettingRef.current;
-    if (!ctx || ctx.state === 'suspended' || !soundSettingReadyRef.current) return;
+    if (!ctx || ctx.state !== 'running' || !soundSettingReadyRef.current) return;
 
     try {
-      const scale=Math.min(100,Math.max(0,Number(localStorage.getItem('dd-alarm-volume')||100)))/100;
+      const scale =
+        Math.min(100, Math.max(0, Number(localStorage.getItem('dd-alarm-volume') || 100))) / 100;
       if (isSynthAlertSound(activeSetting)) {
         playSynthesizedAlert(ctx, activeSetting, stage, scale);
         return;
@@ -216,7 +224,7 @@ export function useAdminOrderAlerts(
       gain.connect(ctx.destination);
 
       const volume = stage === 1 ? 0.25 : stage === 2 ? 0.6 : 1.0;
-      gain.gain.setValueAtTime(volume*scale, now);
+      gain.gain.setValueAtTime(volume * scale, now);
 
       if (stage === 3) {
         source.playbackRate.setValueAtTime(1.15, now);
@@ -238,6 +246,12 @@ export function useAdminOrderAlerts(
   playToneRef.current = playTone;
 
   const unlockAudio = async () => {
+    if (isNativeAndroidApp()) {
+      setAudioState('running');
+      setHasUnlockedInSession(true);
+      return;
+    }
+
     const ctx = await ensureAudioContext();
     if (!ctx) return;
 
@@ -248,7 +262,6 @@ export function useAdminOrderAlerts(
       // Ignore private browsing errors
     }
 
-    // Silent 20ms oscillator pulse wakes Safari/iOS Web Audio without triggering audible chime snippets.
     try {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -276,9 +289,8 @@ export function useAdminOrderAlerts(
     }
   };
 
-  // Unlock AudioContext on first user gesture anywhere in the panel
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isNativeAndroidApp()) return;
 
     const handleGlobalInteraction = () => {
       void unlockAudio();
@@ -295,8 +307,8 @@ export function useAdminOrderAlerts(
     };
   }, []);
 
-  // Invalidate cached audio buffer whenever soundSetting changes, and preload if ready
   useEffect(() => {
+    if (isNativeAndroidApp()) return;
     loadRequestIdRef.current += 1;
     loadingKeyRef.current = null;
     loadingPromiseRef.current = null;
@@ -328,9 +340,8 @@ export function useAdminOrderAlerts(
     }
   }, [soundSetting, soundSettingReady]);
 
-  // Web Worker Initialization (always invokes playToneRef.current so closure is never stale)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isNativeAndroidApp()) return;
     const url = createWorkerBlobUrl();
     const worker = new Worker(url);
 
@@ -348,9 +359,8 @@ export function useAdminOrderAlerts(
     };
   }, []);
 
-  // Cross-tab leadership election
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isNativeAndroidApp()) return;
     const channel = new BroadcastChannel('delhi_delicious_orders_alert_channel');
 
     const ping = () => {
@@ -386,7 +396,6 @@ export function useAdminOrderAlerts(
     };
   }, [isLeader]);
 
-  // Tab Visibility Tracker
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const handleVisibility = () => {
@@ -398,7 +407,6 @@ export function useAdminOrderAlerts(
     };
   }, []);
 
-  // Title Blinking Handler
   const startBlinking = () => {
     if (typeof window === 'undefined' || blinkIntervalRef.current) return;
     if (!originalTitleRef.current) {
@@ -440,7 +448,7 @@ export function useAdminOrderAlerts(
   };
 
   const startSound = (interval: number) => {
-    if (isPlayingRef.current) return;
+    if (isNativeAndroidApp() || isPlayingRef.current) return;
     isPlayingRef.current = true;
     try {
       void unlockAudio().then(() => {
@@ -461,9 +469,8 @@ export function useAdminOrderAlerts(
     }
   };
 
-  // Core Alert Coordinator with Escalating Timer Loop
   useEffect(() => {
-    if (!soundEnabled || pendingCount === 0 || !isLeader || !soundSettingReady) {
+    if (isNativeAndroidApp() || !soundEnabled || pendingCount === 0 || !isLeader || !soundSettingReady) {
       stopSound();
       if (pendingCount === 0) {
         pendingStartTimeRef.current = null;
@@ -485,9 +492,9 @@ export function useAdminOrderAlerts(
       let targetStage: 1 | 2 | 3 = 1;
       let targetInterval = 8000;
 
-      if (elapsedSec >= 120) {
+      if (elapsedSec >= 60) {
         targetStage = 3;
-        targetInterval = 1500;
+        targetInterval = 2000;
       } else if (elapsedSec >= 30) {
         targetStage = 2;
         targetInterval = 4000;
@@ -529,5 +536,6 @@ export function useAdminOrderAlerts(
     isLeader,
     audioState,
     hasUnlockedInSession,
+    isNativeAndroid: nativeAndroid,
   };
 }

@@ -1,120 +1,638 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { getActiveSubscriptionsForRoles, updateSubscriptionLastUsed, type PushSubscriptionDb } from './subscriptions'
-import { sendWebPush } from './web-push'
-import { eligible, normalize, type Kind } from './policy'
+import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  getActiveSubscriptionsForRoles,
+  updateSubscriptionLastUsed,
+  type PushSubscriptionDb,
+} from './subscriptions';
+import { sendWebPush } from './web-push';
+import { sendFcmDataMessage } from './fcm';
+import {
+  buildAlertKey,
+  eligible,
+  normalize,
+  type Kind,
+} from './policy';
 
-export type PushEventType = 'pending-admin' | 'approved-kds'
-type Message = {title:string; body:string; clickPath:string}
-export async function deliver(sub:PushSubscriptionDb, kind:Kind, id:string, slot:number, msg:Message) {
-  const db=createAdminClient()
-  const key=[kind,id,slot,sub.id].join(':')
-  const logs=()=>db.from('push_notification_logs')
-  const {data,error}=await logs().insert({
-    event_key:key, entity_type:kind.startsWith('reservation')?'reservation':kind==='test'?'device':'order',
-    entity_id:id,recipient_user_id:sub.user_id,role_target:sub.role,status:'pending',
-    metadata:{subscriptionId:sub.id,phase1:true,kind,slot}
-  }).select('id').single()
-  let log=data
-  if(error){
-    if(error.code!=='23505') throw error
-    // Atomic retry claim. A live concurrent sender or a completed slot wins.
-    const retry=await logs().update({status:'pending',created_at:new Date().toISOString(),error_message:null})
-      .eq('event_key',key).eq('recipient_user_id',sub.user_id)
-      .or('status.eq.failed,and(status.eq.pending,created_at.lt.'+new Date(Date.now()-20000).toISOString()+')')
-      .select('id').maybeSingle()
-    if(retry.error) throw retry.error
-    log=retry.data
-    if(!log) return false
-  }
-  if(!log) throw Error('Missing send record')
-  try {
-    await sendWebPush({endpoint:sub.endpoint,keys:{auth:sub.auth,p256dh:sub.p256dh}},
-      msg.title,msg.body,{clickPath:msg.clickPath,tag:kind+'-'+id,vibrate:sub.preferences?.vibration!==false})
-  } catch(e) {
-    const code=(e as {statusCode?:number}).statusCode
-    await logs().update({status:'failed',error_message:code?'HTTP '+code:'Push configuration or network error'}).eq('id',log.id)
-    if(code===404||code===410){
-      await db.from('push_subscriptions').update({is_active:false,disabled_reason:'expired'}).eq('id',sub.id).eq('endpoint',sub.endpoint)
-      return false
-    }
-    throw Error('Push delivery failed')
-  }
-  await logs().update({status:'sent',sent_at:new Date().toISOString()}).eq('id',log.id)
-  await updateSubscriptionLastUsed(sub.id)
-  return true
-}
+export type PushEventType =
+  | 'pending-admin'
+  | 'approved-kds'
+  | 'table-service'
+  | 'delivery-ready'
+  | 'reservation';
 
-type KitchenItem = { quantity:number; item_name_en:string|null; item_name_pl:string|null }
+type Message = {
+  title: string;
+  body: string;
+  clickPath: string;
+  action?: 'ALERT' | 'STOP_ALARM';
+  orderNumber?: string;
+  orderType?: string;
+  tableNumber?: string;
+  totalAmount?: string;
+  dishSummary?: string;
+  entityStatus?: string;
+  escalated?: boolean;
+  repeatSec?: number;
+  escalateSec?: number;
+  sound?: string;
+  volume?: number;
+  stopKinds?: Kind[];
+};
 
-function dishSummary(items:KitchenItem[]) {
-  const lines:string[]=[]
+const SERVICE_KIND_LABELS: Record<string, string> = {
+  waiter: 'Waiter requested / Prośba o kelnera',
+  water: 'Water requested / Prośba o wodę',
+  bill: 'Bill requested / Prośba o rachunek',
+};
+
+type KitchenItem = {
+  quantity: number;
+  item_name_en: string | null;
+  item_name_pl: string | null;
+};
+
+function dishSummary(items: KitchenItem[]) {
+  const lines: string[] = [];
   for (const item of items) {
-    const name=(item.item_name_en?.trim() || item.item_name_pl?.trim() || 'Dish').replace(/\s+/g,' ')
-    const chars=Array.from(name)
-    const dish=item.quantity+' × '+(chars.length>70 ? chars.slice(0,69).join('')+'…' : name)
-    if ([...lines,dish].join(' · ').length>220) break
-    lines.push(dish)
+    const name = (item.item_name_en?.trim() || item.item_name_pl?.trim() || 'Dish').replace(
+      /\s+/g,
+      ' '
+    );
+    const chars = Array.from(name);
+    const dish = item.quantity + ' × ' + (chars.length > 70 ? chars.slice(0, 69).join('') + '…' : name);
+    if ([...lines, dish].join(' · ').length > 220) break;
+    lines.push(dish);
   }
-  const remaining=items.length-lines.length
-  return lines.join(' · ')+(remaining?' · +'+remaining+' more':'')
+  const remaining = items.length - lines.length;
+  return lines.join(' · ') + (remaining ? ' · +' + remaining + ' more' : '');
 }
 
-export async function dispatchEvent(id:string,kind:Kind,slot=0,ownerSec=90) {
-  const db=createAdminClient()
-  const kitchen=kind==='approved-kds'
-  const reservation=kind.startsWith('reservation')
-  const cancelled=kind.endsWith('-cancelled')
-  const subs=await getActiveSubscriptionsForRoles(kitchen||kind==='test'?['owner','manager','kitchen']:['owner','manager'])
-  if(kind==='test'){
-    const sub=subs.find(s=>s.id===id)
-    const sent=sub && await deliver(sub,kind,id,slot,{
-      title:'Delhi Delicious · Test',body:'Background notifications are working on this device.',clickPath:'/admin/orders'
+async function resolveDefaultSoundAndConfig(): Promise<{
+  sound: string;
+  intervalSec: number;
+  kdsRepeatSec: number;
+  ownerSec: number;
+  vibrationEnabled: boolean;
+  defaultVolume: number;
+}> {
+  const db = createAdminClient();
+  const [soundRes, runtimeRes] = await Promise.all([
+    db.from('system_settings').select('value').eq('key', 'admin_notification_sound').maybeSingle(),
+    db
+      .from('alert_runtime')
+      .select('interval_sec, kds_repeat_sec, owner_sec, vibration_enabled, default_volume')
+      .eq('singleton', true)
+      .maybeSingle(),
+  ]);
+
+  const soundVal =
+    typeof soundRes.data?.value === 'string' && soundRes.data.value.trim().length > 0
+      ? soundRes.data.value.trim()
+      : 'alarm-drum-bass';
+
+  return {
+    sound: soundVal,
+    intervalSec: runtimeRes.data?.interval_sec ?? 30,
+    kdsRepeatSec: runtimeRes.data?.kds_repeat_sec ?? runtimeRes.data?.interval_sec ?? 30,
+    ownerSec: runtimeRes.data?.owner_sec ?? 60,
+    vibrationEnabled: runtimeRes.data?.vibration_enabled ?? true,
+    defaultVolume: runtimeRes.data?.default_volume ?? 95,
+  };
+}
+
+export async function deliver(
+  sub: PushSubscriptionDb,
+  kind: Kind,
+  id: string,
+  slot: number,
+  msg: Message
+): Promise<boolean> {
+  const db = createAdminClient();
+  const key = [kind, id, slot, sub.id].join(':');
+  const alertKey = buildAlertKey(kind, id);
+  const transport = sub.transport || (sub.fcm_token ? 'fcm' : 'webpush');
+  const logs = () => db.from('push_notification_logs');
+  const nowIso = new Date().toISOString();
+
+  const entityType = kind.startsWith('reservation')
+    ? 'reservation'
+    : kind === 'table-service'
+      ? 'table_service'
+      : kind === 'test'
+        ? 'device'
+        : 'order';
+
+  const { data, error } = await logs()
+    .insert({
+      event_key: key,
+      entity_type: entityType,
+      entity_id: id,
+      recipient_user_id: sub.user_id,
+      role_target: sub.role,
+      transport,
+      subscription_id: sub.id,
+      status: 'queued',
+      queued_at: nowIso,
+      delivery_attempts: 1,
+      metadata: {
+        subscriptionId: sub.id,
+        phase1: true,
+        nativeV2: true,
+        kind,
+        slot,
+        alertKey,
+      },
     })
-    return {done:true,count:sent?1:0,failed:false}
+    .select('id')
+    .single();
+
+  let log = data;
+  if (error) {
+    if (error.code !== '23505') throw error;
+    // Atomic retry claim. A live concurrent sender or a completed slot wins.
+    const retry = await logs()
+      .update({
+        status: 'queued',
+        queued_at: nowIso,
+        created_at: nowIso,
+        error_message: null,
+      })
+      .eq('event_key', key)
+      .eq('recipient_user_id', sub.user_id)
+      .or(
+        'status.eq.failed,and(status.in.(pending,queued),created_at.lt.' +
+          new Date(Date.now() - 20000).toISOString() +
+          ')'
+      )
+      .select('id')
+      .maybeSingle();
+    if (retry.error) throw retry.error;
+    log = retry.data;
+    if (!log) return false;
   }
-  // Read the current state after resolving recipients, including for retries.
-  const {data:row,error}=reservation
-    ? await db.from('reservations').select('id,reference_code,status').eq('id',id).maybeSingle()
-    : kitchen
-      ? await db.from('orders')
-          .select('id,reference_code,status,order_type,total_amount,dining_tables(table_number),order_items(quantity,item_name_en,item_name_pl)')
-          .eq('id',id).maybeSingle()
-      : await db.from('orders').select('id,reference_code,status,order_type,total_amount').eq('id',id).maybeSingle()
-  if(error) throw error
-  if(!row || row.status!==(kitchen?'approved':cancelled?'cancelled':'pending')) return {done:true,count:0,failed:false}
-  const order='order_type' in row && 'total_amount' in row?row:{order_type:'',total_amount:0}
-  const ref='#'+row.reference_code
-  let tableAlert:Message | undefined
-  if(kitchen && order.order_type==='dine_in'){
-    // The scheduler can see the order before the separate item insert commits.
-    // Retry without claiming a device's send slot for an incomplete ticket.
-    if(!('order_items' in row) || !Array.isArray(row.order_items) || !row.order_items.length)
-      return {done:true,count:0,failed:true}
-    const dining='dining_tables' in row ? row.dining_tables : null
-    const table=dining && typeof dining==='object' && 'table_number' in dining ? dining.table_number : null
-    tableAlert={
-      title:(table==null?'Dine-in':'Table '+table)+' · Kitchen order '+ref,
-      body:dishSummary(row.order_items),
-      clickPath:'/admin/kds'
+  if (!log) throw Error('Missing send record');
+
+  const prefs = normalize(sub.preferences || {});
+
+  try {
+    if (transport === 'fcm' && sub.fcm_token) {
+      const fcmRes = await sendFcmDataMessage({
+        token: sub.fcm_token,
+        ttlSeconds: msg.action === 'STOP_ALARM' ? 120 : 300,
+        collapseKey: msg.action === 'STOP_ALARM' ? `ack_${id}` : `${kind}_${id}`,
+        data: {
+          logId: log.id,
+          action: msg.action || 'ALERT',
+          kind,
+          entityId: id,
+          alertKey,
+          slot,
+          title: msg.title,
+          body: msg.body,
+          clickPath: msg.clickPath,
+          orderNumber: msg.orderNumber || '',
+          orderType: msg.orderType || '',
+          tableNumber: msg.tableNumber || '',
+          totalAmount: msg.totalAmount || '',
+          dishSummary: msg.dishSummary || '',
+          entityStatus: msg.entityStatus || '',
+          escalated: Boolean(msg.escalated),
+          repeatSec: msg.repeatSec ?? prefs.repeatSec,
+          escalateSec: msg.escalateSec ?? prefs.escalateSec,
+          sound: msg.sound || prefs.sound,
+          volume: msg.volume ?? prefs.volume,
+          vibrate: prefs.vibration !== false,
+          stopKinds: msg.stopKinds?.join(',') || '',
+          sentAt: nowIso,
+        },
+      });
+
+      if (!fcmRes.ok) {
+        await logs()
+          .update({
+            status: 'failed',
+            failed_at: new Date().toISOString(),
+            error_message: fcmRes.errorMessage || fcmRes.errorCode || 'FCM delivery failed',
+          })
+          .eq('id', log.id);
+
+        if (fcmRes.unregistered) {
+          await db
+            .from('push_subscriptions')
+            .update({ is_active: false, is_online: false, disabled_reason: 'expired' })
+            .eq('id', sub.id)
+            .eq('endpoint', sub.endpoint);
+          return false;
+        }
+        throw Error(fcmRes.errorMessage || 'FCM delivery failed');
+      }
+    } else {
+      if (msg.action === 'STOP_ALARM') {
+        await logs()
+          .update({
+            status: 'sent',
+            sent_at: new Date().toISOString(),
+          })
+          .eq('id', log.id);
+        return true;
+      }
+
+      await sendWebPush(
+        { endpoint: sub.endpoint, keys: { auth: sub.auth, p256dh: sub.p256dh } },
+        msg.title,
+        msg.body,
+        {
+          logId: log.id,
+          clickPath: msg.clickPath,
+          tag: kind + '-' + id,
+          alertKey,
+          vibrate: prefs.vibration !== false,
+          sentAt: nowIso,
+        }
+      );
     }
+  } catch (e) {
+    const code = (e as { statusCode?: number }).statusCode;
+    const errMsg =
+      e instanceof Error
+        ? e.message
+        : code
+          ? 'HTTP ' + code
+          : 'Push configuration or network error';
+
+    await logs()
+      .update({
+        status: 'failed',
+        failed_at: new Date().toISOString(),
+        error_message: code ? 'HTTP ' + code : errMsg.slice(0, 240),
+      })
+      .eq('id', log.id);
+
+    if (code === 404 || code === 410) {
+      await db
+        .from('push_subscriptions')
+        .update({ is_active: false, is_online: false, disabled_reason: 'expired' })
+        .eq('id', sub.id)
+        .eq('endpoint', sub.endpoint);
+      return false;
+    }
+    throw Error('Push delivery failed');
   }
-  const clickPath=reservation?'/admin/reservations':kitchen?'/admin/kds':'/admin/orders/'+id
-  const body=reservation?'Open reservations for details':kitchen?'Ready for preparation':
-    [order.order_type==='delivery'?'Delivery':order.order_type==='takeaway'?'Takeaway':'Dine-in',Number(order.total_amount).toFixed(2)+' PLN',cancelled?'Cancelled':'Awaiting confirmation'].join(' · ')
-  const results=await Promise.allSettled(subs.filter(s=>eligible(normalize(s.preferences||{}),kind,slot)).map(s=>{
-    const label=cancelled?(reservation?'Reservation cancelled':'Order cancelled'):reservation?'New reservation':
-      kitchen?'Kitchen order':slot>=ownerSec && s.role==='owner'?'Owner attention needed':slot>=60?'Urgent order':slot?'Order reminder':'New order'
-    return deliver(s,kind,id,slot,tableAlert ?? {title:'Delhi Delicious · '+label+' '+ref,body,clickPath})
-  }))
-  return {done:kind!=='pending-admin',count:results.filter(r=>r.status==='fulfilled'&&r.value).length,failed:results.some(r=>r.status==='rejected')}
+
+  const sentIso = new Date().toISOString();
+  await logs().update({ status: 'sent', sent_at: sentIso }).eq('id', log.id);
+  await updateSubscriptionLastUsed(sub.id);
+  return true;
 }
 
-export async function dispatchOrderPush(orderId:string,eventType:PushEventType){
+export async function dispatchEvent(
+  id: string,
+  kind: Kind,
+  slot = 0,
+  ownerSecOverride?: number
+): Promise<{ done: boolean; count: number; failed: boolean }> {
+  const db = createAdminClient();
+  const cfg = await resolveDefaultSoundAndConfig();
+  const ownerSec = ownerSecOverride ?? cfg.ownerSec;
+
+  if (kind === 'test') {
+    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'kitchen', 'staff']);
+    const sub = subs.find((s) => s.id === id);
+    const sent =
+      sub &&
+      (await deliver(sub, kind, id, slot, {
+        title: 'Delhi Delicious · Test Alert',
+        body: 'High-priority order alert & alarm channel test.',
+        clickPath: sub.role === 'kitchen' ? '/admin/kds' : '/admin/settings#notifications',
+        orderNumber: 'TEST-01',
+        orderType: 'delivery',
+        sound: cfg.sound,
+        volume: cfg.defaultVolume,
+        repeatSec: cfg.intervalSec,
+        escalateSec: ownerSec,
+      }));
+    return { done: true, count: sent ? 1 : 0, failed: false };
+  }
+
+  if (kind === 'order-acknowledged') {
+    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'kitchen', 'staff']);
+    const fcmSubs = subs.filter((s) => (s.transport === 'fcm' || Boolean(s.fcm_token)));
+    if (fcmSubs.length === 0) {
+      return { done: true, count: 0, failed: false };
+    }
+    const { data: orderRow } = await db
+      .from('orders')
+      .select('id, status')
+      .eq('id', id)
+      .maybeSingle();
+
+    const stopKinds: Kind[] = [];
+    if (!orderRow) {
+      stopKinds.push('table-service', 'reservation');
+    } else {
+      if (orderRow.status !== 'pending') stopKinds.push('pending-admin');
+      if (orderRow.status !== 'approved') stopKinds.push('approved-kds');
+      if (orderRow.status !== 'ready_for_pickup') stopKinds.push('delivery-ready');
+    }
+    if (stopKinds.length === 0) {
+      return { done: true, count: 0, failed: false };
+    }
+    const stopSlot = Math.floor(Date.now() / 1000);
+    const results = await Promise.allSettled(
+      fcmSubs.map((s) =>
+        deliver(s, 'order-acknowledged', id, stopSlot, {
+          action: 'STOP_ALARM',
+          title: 'Order Acknowledged',
+          body: 'Alarm cleared across devices',
+          clickPath: '/admin/orders',
+          entityStatus: orderRow?.status || 'acknowledged',
+          stopKinds,
+        })
+      )
+    );
+    return {
+      done: true,
+      count: results.filter((r) => r.status === 'fulfilled' && r.value).length,
+      failed: results.some((r) => r.status === 'rejected'),
+    };
+  }
+
+  if (kind === 'table-service') {
+    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'staff']);
+    const { data: row, error } = await db
+      .from('table_service')
+      .select('id, kind, state, table_sessions!inner(dining_tables!inner(table_number))')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!row || row.state !== 'waiting') {
+      return { done: true, count: 0, failed: false };
+    }
+
+    const sessionRef = row.table_sessions as unknown as {
+      dining_tables?: { table_number?: number };
+    };
+    const tableNum = sessionRef?.dining_tables?.table_number;
+    const tableLabel = tableNum != null ? `Table ${tableNum}` : 'Table';
+    const reqLabel = SERVICE_KIND_LABELS[row.kind] || 'Table assistance requested';
+
+    const results = await Promise.allSettled(
+      subs
+        .filter((s) => eligible(normalize(s.preferences || {}), 'table-service', slot, ownerSec))
+        .map((s) =>
+          deliver(s, 'table-service', id, slot, {
+            title: `Delhi Delicious · ${tableLabel}`,
+            body: reqLabel,
+            clickPath: '/admin/tables',
+            orderNumber: tableLabel,
+            orderType: 'dine_in',
+            tableNumber: tableNum != null ? String(tableNum) : '',
+            entityStatus: row.state,
+            escalated: slot >= ownerSec,
+            repeatSec: cfg.intervalSec,
+            escalateSec: ownerSec,
+            sound: cfg.sound,
+            volume: cfg.defaultVolume,
+          })
+        )
+    );
+
+    return {
+      done: false,
+      count: results.filter((r) => r.status === 'fulfilled' && r.value).length,
+      failed: results.some((r) => r.status === 'rejected'),
+    };
+  }
+
+  const kitchen = kind === 'approved-kds';
+  const deliveryReady = kind === 'delivery-ready';
+  const reservation = kind.startsWith('reservation');
+  const cancelled = kind.endsWith('-cancelled');
+
+  const roles = kitchen
+    ? ['owner', 'manager', 'kitchen']
+    : deliveryReady
+      ? ['owner', 'manager', 'staff']
+      : ['owner', 'manager'];
+
+  const subs = await getActiveSubscriptionsForRoles(roles);
+
+  const { data: row, error } = reservation
+    ? await db.from('reservations').select('id, reference_code, status, guests_count').eq('id', id).maybeSingle()
+    : kitchen || deliveryReady
+      ? await db
+          .from('orders')
+          .select(
+            'id, reference_code, status, order_type, total_amount, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
+          )
+          .eq('id', id)
+          .maybeSingle()
+      : await db
+          .from('orders')
+          .select(
+            'id, reference_code, status, order_type, total_amount, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
+          )
+          .eq('id', id)
+          .maybeSingle();
+
+  if (error) throw error;
+
+  const expectedStatus = kitchen
+    ? 'approved'
+    : deliveryReady
+      ? 'ready_for_pickup'
+      : cancelled
+        ? 'cancelled'
+        : 'pending';
+
+  if (!row || row.status !== expectedStatus) {
+    return { done: true, count: 0, failed: false };
+  }
+  if (deliveryReady && 'order_type' in row && row.order_type !== 'delivery') {
+    return { done: true, count: 0, failed: false };
+  }
+
+  const order = 'order_type' in row && 'total_amount' in row
+    ? row
+    : { order_type: '', total_amount: 0 };
+  const ref = '#' + row.reference_code;
+  const orderItems =
+    'order_items' in row && Array.isArray(row.order_items) ? (row.order_items as KitchenItem[]) : [];
+  const summary = orderItems.length > 0 ? dishSummary(orderItems) : '';
+
+  const dining = 'dining_tables' in row ? row.dining_tables : null;
+  const tableNumberRaw =
+    dining && typeof dining === 'object' && 'table_number' in dining
+      ? (dining as { table_number?: number | null }).table_number
+      : null;
+
+  if (kitchen && order.order_type === 'dine_in' && orderItems.length === 0) {
+    return { done: true, count: 0, failed: true };
+  }
+
+  const typeLabel =
+    order.order_type === 'delivery'
+      ? 'Delivery'
+      : order.order_type === 'takeaway'
+        ? 'Takeaway'
+        : 'Dine-in';
+
+  const clickPath = reservation
+    ? '/admin/reservations'
+    : kitchen
+      ? '/admin/kds'
+      : deliveryReady
+        ? '/admin/delivery'
+        : '/admin/orders/' + id;
+
+  const defaultBody = reservation
+    ? `Guests: ${'guests_count' in row ? row.guests_count : ''} · Open reservations`
+    : kitchen
+      ? summary || 'Ready for preparation'
+      : deliveryReady
+        ? `${summary ? summary + ' · ' : ''}Ready for driver pickup`
+        : [
+            typeLabel,
+            tableNumberRaw != null ? `Table ${tableNumberRaw}` : null,
+            Number(order.total_amount).toFixed(2) + ' PLN',
+            summary || (cancelled ? 'Cancelled' : 'Awaiting confirmation'),
+          ]
+            .filter(Boolean)
+            .join(' · ');
+
+  let customTitle: string | undefined;
+  if (kitchen && order.order_type === 'dine_in') {
+    customTitle = (tableNumberRaw == null ? 'Dine-in' : 'Table ' + tableNumberRaw) + ' · Kitchen order ' + ref;
+  }
+
+  const results = await Promise.allSettled(
+    subs
+      .filter((s) => eligible(normalize(s.preferences || {}), kind, slot, ownerSec))
+      .map((s) => {
+        const isEscalated = slot >= ownerSec;
+        const label = cancelled
+          ? reservation
+            ? 'Reservation cancelled'
+            : 'Order cancelled'
+          : reservation
+            ? 'New reservation'
+            : kitchen
+              ? slot > 0
+                ? 'Kitchen order waiting'
+                : 'Kitchen order'
+              : deliveryReady
+                ? 'Delivery ready for pickup'
+                : isEscalated && s.role === 'owner'
+                  ? 'Owner attention needed'
+                  : slot >= 60
+                    ? 'Urgent order'
+                    : slot > 0
+                      ? 'Order reminder'
+                      : 'New order';
+
+        return deliver(s, kind, id, slot, {
+          title: customTitle ?? 'Delhi Delicious · ' + label + ' ' + ref,
+          body: defaultBody,
+          clickPath,
+          orderNumber: row.reference_code,
+          orderType: order.order_type || (reservation ? 'reservation' : ''),
+          tableNumber: tableNumberRaw != null ? String(tableNumberRaw) : '',
+          totalAmount: Number(order.total_amount || 0).toFixed(2),
+          dishSummary: summary,
+          entityStatus: row.status,
+          escalated: isEscalated,
+          repeatSec: kitchen ? cfg.kdsRepeatSec : cfg.intervalSec,
+          escalateSec: ownerSec,
+          sound: cfg.sound,
+          volume: cfg.defaultVolume,
+        });
+      })
+  );
+
+  const shouldRepeat =
+    kind === 'pending-admin' || kind === 'approved-kds' || kind === 'delivery-ready';
+
+  return {
+    done: !shouldRepeat,
+    count: results.filter((r) => r.status === 'fulfilled' && r.value).length,
+    failed: results.some((r) => r.status === 'rejected'),
+  };
+}
+
+export async function dispatchOrderPush(orderId: string, eventType: PushEventType) {
   try {
-    const result=await dispatchEvent(orderId,eventType)
-    return {success:!result.failed,dispatchedCount:result.count}
+    const result = await dispatchEvent(orderId, eventType);
+    return { success: !result.failed, dispatchedCount: result.count };
   } catch {
-    console.error('Order push unavailable')
-    return {success:false,dispatchedCount:0}
+    console.error('Order push unavailable');
+    return { success: false, dispatchedCount: 0 };
+  }
+}
+
+export async function dispatchOrderAcknowledged(
+  entityId: string,
+  stopKinds?: Kind[],
+  acknowledgedByUserId?: string
+): Promise<{ success: boolean; dispatchedCount: number }> {
+  try {
+    const db = createAdminClient();
+    const nowIso = new Date().toISOString();
+
+    // Update log lifecycle for previously sent notifications on this entity
+    const ackUpdate: Record<string, unknown> = {
+      status: 'acknowledged',
+      acknowledged_at: nowIso,
+    };
+    if (acknowledgedByUserId) {
+      ackUpdate.acknowledged_by = acknowledgedByUserId;
+    }
+
+    await db
+      .from('push_notification_logs')
+      .update(ackUpdate)
+      .eq('entity_id', entityId)
+      .in('status', ['queued', 'sent', 'received', 'displayed']);
+
+    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'kitchen', 'staff']);
+    const fcmSubs = subs.filter((s) => s.transport === 'fcm' || Boolean(s.fcm_token));
+    if (fcmSubs.length === 0) {
+      return { success: true, dispatchedCount: 0 };
+    }
+
+    const kindsToStop: Kind[] =
+      stopKinds && stopKinds.length > 0
+        ? stopKinds
+        : ['pending-admin', 'approved-kds', 'delivery-ready', 'table-service'];
+
+    const stopSlot = Math.floor(Date.now() / 1000);
+    const results = await Promise.allSettled(
+      fcmSubs.map((s) =>
+        deliver(s, 'order-acknowledged', entityId, stopSlot, {
+          action: 'STOP_ALARM',
+          title: 'Order Acknowledged',
+          body: 'Alarm cleared',
+          clickPath: '/admin/orders',
+          entityStatus: 'acknowledged',
+          stopKinds: kindsToStop,
+        })
+      )
+    );
+
+    if (acknowledgedByUserId) {
+      await db
+        .from('push_subscriptions')
+        .update({ last_acknowledged_at: nowIso })
+        .eq('user_id', acknowledgedByUserId)
+        .eq('is_active', true);
+    }
+
+    return {
+      success: !results.some((r) => r.status === 'rejected'),
+      dispatchedCount: results.filter((r) => r.status === 'fulfilled' && r.value).length,
+    };
+  } catch (err) {
+    console.error('dispatchOrderAcknowledged failed:', err);
+    return { success: false, dispatchedCount: 0 };
   }
 }

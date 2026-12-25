@@ -8,6 +8,8 @@ import {
   ADMIN_SOUND_STORAGE_KEY,
   ADMIN_SOUND_UPDATED_EVENT,
 } from '@/lib/admin/alert-sound';
+import { isNativeAndroidApp, syncNativeOrderAlarms } from '@/lib/native/android-bridge';
+import type { ActiveAlertItem } from '@/app/api/notifications/active-alerts/route';
 
 interface AdminAlertsContextType {
   soundEnabled: boolean;
@@ -18,17 +20,34 @@ interface AdminAlertsContextType {
   hasUnlockedInSession: boolean;
   soundSetting: string;
   soundSettingReady: boolean;
+  isNativeAndroid: boolean;
 }
 
 const AdminAlertsContext = createContext<AdminAlertsContextType | undefined>(undefined);
 
-export function AdminAlertsProvider({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
+export function AdminAlertsProvider({
+  children,
+  enabled = true,
+}: {
+  children: ReactNode;
+  enabled?: boolean;
+}) {
   const [pendingCount, setPendingCount] = useState(0);
   const [soundSetting, setSoundSetting] = useState<string>('alarm-drum-bass');
   const [soundSettingReady, setSoundSettingReady] = useState(false);
 
-  const { soundEnabled, toggleSound, unlockAudio, audioState, hasUnlockedInSession } =
-    useAdminOrderAlerts(enabled ? pendingCount : 0, soundSetting, enabled && soundSettingReady);
+  const {
+    soundEnabled,
+    toggleSound,
+    unlockAudio,
+    audioState,
+    hasUnlockedInSession,
+    isNativeAndroid,
+  } = useAdminOrderAlerts(
+    enabled ? pendingCount : 0,
+    soundSetting,
+    enabled && soundSettingReady
+  );
 
   useEffect(() => {
     if (!enabled) {
@@ -48,8 +67,6 @@ export function AdminAlertsProvider({ children, enabled = true }: { children: Re
       }
     };
 
-    // Load cached sound immediately for fast visual state, while keeping soundSettingReady
-    // gated until DB confirms the active team setting so stale /alarm.mp3 never preloads early.
     try {
       const cached = localStorage.getItem(ADMIN_SOUND_STORAGE_KEY);
       if (cached) {
@@ -59,15 +76,48 @@ export function AdminAlertsProvider({ children, enabled = true }: { children: Re
       // Ignore storage errors
     }
 
-    let sequence=0;
+    let sequence = 0;
     const fetchPendingCount = async () => {
       try {
-        const request=++sequence;
+        const request = ++sequence;
+        if (isNativeAndroidApp()) {
+          const res = await fetch('/api/notifications/active-alerts?scope=admin', {
+            cache: 'no-store',
+          });
+          if (res.ok && request === sequence) {
+            const payload = (await res.json()) as {
+              alerts?: ActiveAlertItem[];
+              config?: {
+                sound?: string;
+                defaultVolume?: number;
+                vibrationEnabled?: boolean;
+                intervalSec?: number;
+                ownerSec?: number;
+              };
+            };
+            const alerts = payload.alerts || [];
+            const pendingOrders = alerts.filter((a) => a.kind === 'pending-admin');
+            setPendingCount(pendingOrders.length);
+            if (soundEnabled) {
+              void syncNativeOrderAlarms(alerts, {
+                sound: payload.config?.sound,
+                volume: payload.config?.defaultVolume,
+                vibrate: payload.config?.vibrationEnabled,
+                repeatSec: payload.config?.intervalSec,
+                escalateSec: payload.config?.ownerSec,
+              });
+            } else {
+              void syncNativeOrderAlarms([]);
+            }
+            return;
+          }
+        }
+
         const { count, error } = await supabase
           .from('orders')
           .select('id', { count: 'exact', head: true })
           .eq('status', 'pending');
-        if (request===sequence && !error && count !== null) {
+        if (request === sequence && !error && count !== null) {
           setPendingCount(count);
         }
       } catch (err) {
@@ -92,22 +142,32 @@ export function AdminAlertsProvider({ children, enabled = true }: { children: Re
       }
     };
 
-    fetchPendingCount();
-    fetchSoundSetting();
-    const refresh=()=>{ if (!document.hidden && navigator.onLine) void fetchPendingCount() }
-    const timer=setInterval(refresh,30000)
-    window.addEventListener('online',refresh)
-    document.addEventListener('visibilitychange',refresh)
+    void fetchPendingCount();
+    void fetchSoundSetting();
+    const refresh = () => {
+      if (!document.hidden && navigator.onLine) void fetchPendingCount();
+    };
+    const timer = setInterval(refresh, 20000);
+    window.addEventListener('online', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
 
     const ordersChannel = supabase
       .channel('admin-global-orders-alert')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        () => {
-          fetchPendingCount();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+        void fetchPendingCount();
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          void fetchPendingCount();
         }
-      )
+      });
+
+    const serviceChannel = supabase
+      .channel('admin-global-service-alert')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_service' }, () => {
+        if (isNativeAndroidApp()) void fetchPendingCount();
+      })
       .subscribe();
 
     const settingsChannel = supabase
@@ -146,16 +206,18 @@ export function AdminAlertsProvider({ children, enabled = true }: { children: Re
     }
 
     return () => {
-      clearInterval(timer)
-      sequence++
-      window.removeEventListener('online',refresh)
-      document.removeEventListener('visibilitychange',refresh)
-      ordersChannel.unsubscribe();
-      settingsChannel.unsubscribe();
+      clearInterval(timer);
+      sequence++;
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      void ordersChannel.unsubscribe();
+      void serviceChannel.unsubscribe();
+      void settingsChannel.unsubscribe();
       window.removeEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);
       soundChannel?.close();
     };
-  }, [enabled]);
+  }, [enabled, soundEnabled]);
 
   return (
     <AdminAlertsContext.Provider
@@ -168,6 +230,7 @@ export function AdminAlertsProvider({ children, enabled = true }: { children: Re
         hasUnlockedInSession,
         soundSetting,
         soundSettingReady,
+        isNativeAndroid,
       }}
     >
       {children}

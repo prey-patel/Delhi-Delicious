@@ -89,6 +89,9 @@ export async function confirmReservationAction(id: string, tableId?: string | nu
 
     // Trigger customer email notification
     await sendReservationConfirmedCustomerEmail(id);
+    import('@/lib/push/dispatch-order-push')
+      .then((m) => m.dispatchOrderAcknowledged?.(id, ['reservation']))
+      .catch(() => {});
 
     revalidatePath('/[locale]/reservations', 'layout');
     revalidatePath('/admin/reservations', 'layout');
@@ -134,6 +137,9 @@ export async function rejectReservationAction(id: string, reason?: string | null
 
     // Trigger customer email notification
     await sendReservationRejectedCustomerEmail(id);
+    import('@/lib/push/dispatch-order-push')
+      .then((m) => m.dispatchOrderAcknowledged?.(id, ['reservation']))
+      .catch(() => {});
 
     revalidatePath('/[locale]/reservations', 'layout');
     revalidatePath('/admin/reservations', 'layout');
@@ -179,6 +185,9 @@ export async function cancelReservationAction(id: string, reason?: string | null
 
     // Trigger customer email notification
     await sendReservationCancelledCustomerEmail(id);
+    import('@/lib/push/dispatch-order-push')
+      .then((m) => m.dispatchOrderAcknowledged?.(id, ['reservation']))
+      .catch(() => {});
 
     revalidatePath('/[locale]/reservations', 'layout');
     revalidatePath('/admin/reservations', 'layout');

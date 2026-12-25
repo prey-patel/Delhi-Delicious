@@ -32,6 +32,8 @@ type Props = {
   order?: KdsOrder;
   onStartPreparing: (id: string) => void;
   onMarkReady: (id: string) => void;
+  onAcknowledgeOrder?: (id: string) => void;
+  isOffline?: boolean;
   isPending?: boolean;
   pendingOrderIds?: Set<string>;
   newOrderIds?: Set<string>;
@@ -126,10 +128,12 @@ function RoundBlock({
   isDelivery,
   isDineIn,
   isPending,
+  isOffline,
   isNewRound,
   isUnseenRound,
   onStartPreparing,
   onMarkReady,
+  onAcknowledgeOrder,
 }: {
   round: KdsOrder;
   roundIndex: number;
@@ -143,10 +147,12 @@ function RoundBlock({
   isDelivery: boolean;
   isDineIn: boolean;
   isPending: boolean;
+  isOffline: boolean;
   isNewRound: boolean;
   isUnseenRound: boolean;
   onStartPreparing: (id: string) => void;
   onMarkReady: (id: string) => void;
+  onAcknowledgeOrder?: (id: string) => void;
 }) {
   const locale = useLocale();
   const t = useTranslations('kds');
@@ -287,12 +293,22 @@ function RoundBlock({
 
       {/* Action Button (instant optimistic per-round) */}
       {!isServed && (
-        <div className={`px-4 pb-4 pt-2 border-t ${borderClass}`}>
+        <div className={`px-4 pb-4 pt-2 border-t ${borderClass} space-y-2`}>
+          {isUnseenRound && onAcknowledgeOrder && (
+            <button
+              type="button"
+              onClick={() => onAcknowledgeOrder(round.id)}
+              className="w-full py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Check className="w-4 h-4" />
+              <span>{locale === 'pl' ? 'Potwierdź odbiór alertu' : 'Acknowledge Ticket Alert'}</span>
+            </button>
+          )}
           {round.status === 'approved' && (
             <button
               type="button"
               onClick={() => onStartPreparing(round.id)}
-              disabled={isPending}
+              disabled={isPending || isOffline}
               className={`kitchen-round-action w-full py-3.5 rounded-lg bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-black font-black text-sm uppercase tracking-widest transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 ${offsetRingClass}`}
               aria-label={`${t('startPreparing')} ${roundRef}`}
             >
@@ -307,7 +323,7 @@ function RoundBlock({
             <button
               type="button"
               onClick={() => onMarkReady(round.id)}
-              disabled={isPending}
+              disabled={isPending || isOffline}
               className={`kitchen-round-action w-full py-3.5 rounded-lg font-black text-sm uppercase tracking-widest transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 ${offsetRingClass} ${
                 isDelivery
                   ? 'bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white focus:ring-blue-400'
@@ -340,7 +356,9 @@ export default function KdsOrderCard({
   order: orderProp,
   onStartPreparing,
   onMarkReady,
+  onAcknowledgeOrder,
   isPending = false,
+  isOffline = false,
   pendingOrderIds,
   newOrderIds,
   unseenOrderIds,
@@ -502,10 +520,12 @@ export default function KdsOrderCard({
               isDelivery={isDelivery}
               isDineIn={isDineIn}
               isPending={isPending || Boolean(pendingOrderIds?.has(round.id))}
+              isOffline={isOffline}
               isNewRound={Boolean(newOrderIds?.has(round.id))}
               isUnseenRound={Boolean(unseenOrderIds?.has(round.id))}
               onStartPreparing={onStartPreparing}
               onMarkReady={onMarkReady}
+              onAcknowledgeOrder={onAcknowledgeOrder}
             />
           );
         })}

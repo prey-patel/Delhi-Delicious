@@ -300,9 +300,12 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       };
     }
 
-    // Trigger transactional email notifications
+    // Trigger transactional email & push notifications
     await sendReservationRequestReceivedCustomerEmail(newReservation.id);
     await sendReservationNewAdminEmail(newReservation.id);
+    import('@/lib/push/dispatch-order-push')
+      .then((m) => m.dispatchOrderPush(newReservation.id, 'reservation'))
+      .catch(() => {});
 
     await rememberTracking(newReservation);
     return {

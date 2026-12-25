@@ -4,15 +4,35 @@ import { loadKitchenBoardOrders } from '@/lib/admin/live-orders';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, CircleCheck, Bell, ChevronDown, LogOut, Layers, History } from 'lucide-react';
+import {
+  ArrowLeft,
+  CircleCheck,
+  Bell,
+  ChevronDown,
+  LogOut,
+  Layers,
+  History,
+  Lock,
+  Unlock,
+  WifiOff,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  RefreshCw,
+  Sun,
+  Moon,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import { logoutAdminAction } from '@/app/admin/actions';
 import AdminLanguageSwitcher from '@/components/admin/admin-language-switcher';
 import KdsOrderCard, { type KdsOrder } from './kds-order-card';
 import KdsHistoryPanel from './kds-history-panel';
+import KdsKioskModal from './kds-kiosk-modal';
 import { kdsStartPreparingAction, kdsMarkReadyAction } from '@/app/admin/kds/actions';
 import { useKdsAlerts, type KdsAlertControls } from '@/hooks/use-kds-alerts';
+import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import {
   KdsAudioState,
   KDS_REALTIME_POLL_DISCONNECTED_MS,
@@ -25,34 +45,34 @@ import {
   groupKitchenTickets,
   type KdsLane,
 } from '@/lib/kds/ticket-groups';
+import {
+  clearKdsTicketCache,
+  loadKdsTicketCache,
+  saveKdsTicketCache,
+} from '@/lib/kds/offline-cache';
+import {
+  disableNativeKdsMode,
+  enableNativeKdsMode,
+  isNativeAndroidApp,
+  syncNativeOrderAlarms,
+} from '@/lib/native/android-bridge';
+import type { ActiveAlertItem } from '@/app/api/notifications/active-alerts/route';
 import NotificationPermissionCard from '@/components/admin/alerts/notification-permission-card';
 import KdsAlertBanner from '@/components/admin/alerts/kds-alert-banner';
-import {
-  Wifi,
-  WifiOff,
-  Volume2,
-  VolumeX,
-  Maximize,
-  Minimize,
-  RefreshCw,
-  ChefHat,
-  Clock,
-
-  Sun,
-  Moon,
-} from 'lucide-react';
 
 type Props = {
   initialOrders: KdsOrder[];
   userRole: string;
 };
 
-const POLL_INTERVAL = 30000; // 30 seconds fallback
+const POLL_INTERVAL = 30000;
 
 export default function KdsBoard({ initialOrders, userRole }: Props) {
   const router = useRouter();
   const t = useTranslations('kds');
-  const pl=useLocale()==='pl';
+  const pl = useLocale() === 'pl';
+  const nativeAndroid = typeof window !== 'undefined' && isNativeAndroidApp();
+
   const [lane, setLane] = useState<KdsLane>('all');
   const [viewMode, setViewMode] = useState<'board' | 'history'>('board');
   const [groupByTable, setGroupByTable] = useState(true);
@@ -72,18 +92,30 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
 
   const [orders, setOrders] = useState<KdsOrder[]>(initialOrders);
   const [isConnected, setIsConnected] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+  const [cachedAt, setCachedAt] = useState<Date | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [kdsAudioState, setKdsAudioState] = useState<KdsAudioState>('suspended');
+  const [kioskActive, setKioskActive] = useState(false);
+  const [kioskLockTaskActive, setKioskLockTaskActive] = useState(false);
+  const [kioskModalOpen, setKioskModalOpen] = useState(false);
+  const [pendingPostUnlockAction, setPendingPostUnlockAction] = useState<
+    'none' | 'navigate_admin' | 'logout'
+  >('none');
+
+  const [kdsAudioState, setKdsAudioState] = useState<KdsAudioState>(
+    nativeAndroid ? 'running' : 'suspended'
+  );
   const [kdsAlarmUnackedCount, setKdsAlarmUnackedCount] = useState(0);
-  const [kdsAlertControlsRef] = useState<{ current: KdsAlertControls | null }>(() => ({ current: null }));
+  const [kdsAlertControlsRef] = useState<{ current: KdsAlertControls | null }>(() => ({
+    current: null,
+  }));
   const [incompleteRetryState] = useState(() => ({ signature: '', count: 0 }));
 
-  const {
-    soundEnabled,
-    toggleSound,
-    unlockAudio
-  } = useKdsAlerts(orders, {
+  // Single authoritative wake lock (native KdsKioskPlugin on Android, browser WakeLock on web)
+  useScreenWakeLock(!nativeAndroid);
+
+  const { soundEnabled, toggleSound, unlockAudio } = useKdsAlerts(orders, {
     onAudioStateChange: setKdsAudioState,
     onUnacknowledgedChange: setKdsAlarmUnackedCount,
     controlsRef: kdsAlertControlsRef,
@@ -93,11 +125,23 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [newOrderIds, setNewOrderIds] = useState<Set<string>>(new Set());
   const [unseenOrderIds, setUnseenOrderIds] = useState<Set<string>>(new Set());
+  const knownOrderIdsRef = useRef<Set<string>>(new Set(initialOrders.map((o) => o.id)));
 
-  // Track known order IDs to detect new arrivals
-  const knownOrderIdsRef = useRef<Set<string>>(new Set(initialOrders.map(o => o.id)));
+  // Enable Native Android KDS Always-On + Kiosk mode automatically on mount inside Android app
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+    let mounted = true;
+    void enableNativeKdsMode({ keepScreenOn: true, lockTask: true }).then((res) => {
+      if (!mounted || !res) return;
+      setKioskActive(res.active);
+      setKioskLockTaskActive(res.lockTaskActive);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
-  // Load preferences from localStorage
+  // Load preferences & seed initial offline cache
   useEffect(() => {
     setLastUpdated(new Date());
     const storedTheme = localStorage.getItem('kds_display_v2') as 'dark' | 'light';
@@ -108,7 +152,10 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     if (storedGroup === 'false') {
       setGroupByTable(false);
     }
-  }, []);
+    if (initialOrders.length > 0) {
+      void saveKdsTicketCache(initialOrders);
+    }
+  }, [initialOrders]);
 
   const toggleGroupByTable = () => {
     setGroupByTable((prev) => {
@@ -124,18 +171,32 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     localStorage.setItem('kds_display_v2', next);
     window.dispatchEvent(new CustomEvent('kds-theme-change', { detail: next }));
   };
-  const themeLabel = theme === 'dark'
-    ? (pl ? 'Tryb jasny' : 'Light mode')
-    : (pl ? 'Tryb ciemny' : 'Dark mode');
 
-  // Toggle fullscreen
+  const themeLabel =
+    theme === 'dark'
+      ? pl
+        ? 'Tryb jasny'
+        : 'Light mode'
+      : pl
+        ? 'Tryb ciemny'
+        : 'Dark mode';
+
   const toggleFullscreen = useCallback(() => {
-    setIsFullscreen(prev => !prev);
+    setIsFullscreen((prev) => !prev);
   }, []);
 
-  // Fetch latest orders from server
   const latestLoad = useRef(0);
   const fetchOrders = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOffline(true);
+      const cached = await loadKdsTicketCache();
+      if (cached) {
+        setOrders(cached.orders);
+        setCachedAt(new Date(cached.cachedAt));
+      }
+      return;
+    }
+
     const request = ++latestLoad.current;
     try {
       const supabase = createClient();
@@ -158,39 +219,102 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         };
       });
 
-      // Detect new approved orders for sound alert & visual highlight
       const newIds: string[] = [];
-      assembled.forEach(o => {
+      assembled.forEach((o) => {
         if (o.status === 'approved' && !knownOrderIdsRef.current.has(o.id)) {
           newIds.push(o.id);
         }
       });
 
       if (newIds.length > 0) {
-        setUnseenOrderIds(prev => {
+        setUnseenOrderIds((prev) => {
           const next = new Set(prev);
-          newIds.forEach(id => next.add(id));
+          newIds.forEach((id) => next.add(id));
           return next;
         });
 
         const newIdsSet = new Set(newIds);
         setNewOrderIds(newIdsSet);
-        // Clear "new" indicator after 5 seconds
         setTimeout(() => setNewOrderIds(new Set()), 5000);
       }
 
-      // Update known IDs
-      knownOrderIdsRef.current = new Set(assembled.map(o => o.id));
+      // Prune unseen IDs that are no longer approved
+      const activeApprovedIds = new Set(
+        assembled.filter((o) => o.status === 'approved').map((o) => o.id)
+      );
+      setUnseenOrderIds((prev) => {
+        let changed = false;
+        const next = new Set<string>();
+        prev.forEach((id) => {
+          if (activeApprovedIds.has(id)) next.add(id);
+          else changed = true;
+        });
+        return changed ? next : prev;
+      });
+
+      knownOrderIdsRef.current = new Set(assembled.map((o) => o.id));
       setOrders(assembled);
+      setIsOffline(false);
+      setCachedAt(null);
       setLastUpdated(new Date());
+      void saveKdsTicketCache(assembled);
     } catch (err) {
       console.error('KDS fetch error:', err);
+      setIsOffline(true);
+      const cached = await loadKdsTicketCache();
+      if (cached && request === latestLoad.current) {
+        setOrders(cached.orders);
+        setCachedAt(new Date(cached.cachedAt));
+      }
     }
   }, []);
 
-  // Follow-up sync for split order/item inserts, Screen Wake Lock, auth JWT & network recovery
+  // Native fallback alarm reconciliation while KDS is active on Android
   useEffect(() => {
-    if (!hasIncompleteActiveOrderItems(orders)) {
+    if (!isNativeAndroidApp()) return;
+    const reconcileNativeFallback = async () => {
+      if (!navigator.onLine || !soundEnabled) return;
+      try {
+        const res = await fetch('/api/notifications/active-alerts?scope=kds', {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as {
+          alerts?: ActiveAlertItem[];
+          config?: {
+            sound?: string;
+            defaultVolume?: number;
+            vibrationEnabled?: boolean;
+            kdsRepeatSec?: number;
+            ownerSec?: number;
+          };
+        };
+        const activeKdsAlerts = (body.alerts || []).filter((a) =>
+          unseenOrderIds.has(a.entityId)
+        );
+        if (activeKdsAlerts.length > 0) {
+          void syncNativeOrderAlarms(activeKdsAlerts, {
+            sound: body.config?.sound,
+            volume: body.config?.defaultVolume,
+            vibrate: body.config?.vibrationEnabled,
+            repeatSec: body.config?.kdsRepeatSec,
+            escalateSec: body.config?.ownerSec,
+          });
+        }
+      } catch {
+        // Fallback sync is best-effort
+      }
+    };
+
+    const timer = setInterval(() => {
+      if (!document.hidden) void reconcileNativeFallback();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [soundEnabled, unseenOrderIds]);
+
+  // Follow-up sync for split order/item inserts
+  useEffect(() => {
+    if (isOffline || !hasIncompleteActiveOrderItems(orders)) {
       incompleteRetryState.signature = '';
       incompleteRetryState.count = 0;
       return;
@@ -211,7 +335,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       void fetchOrders();
     }, 450);
     return () => clearTimeout(timer);
-  }, [orders, fetchOrders, incompleteRetryState]);
+  }, [orders, isOffline, fetchOrders, incompleteRetryState]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -225,7 +349,15 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     const syncNow = () => {
       if (!document.hidden) void fetchOrders();
     };
+    const markOffline = () => {
+      setIsOffline(true);
+      void loadKdsTicketCache().then((cached) => {
+        if (cached) setCachedAt(new Date(cached.cachedAt));
+      });
+    };
+
     window.addEventListener('online', syncNow);
+    window.addEventListener('offline', markOffline);
     window.addEventListener('focus', syncNow);
 
     let bc: BroadcastChannel | null = null;
@@ -240,34 +372,12 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       }
     }
 
-    let wakeSentinel: { release: () => Promise<void> } | null = null;
-    const requestWakeLock = async () => {
-      if (document.hidden || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
-      try {
-        const wl = (navigator as Navigator & {
-          wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
-        }).wakeLock;
-        if (wl) wakeSentinel = await wl.request('screen');
-      } catch {
-        // Wake lock is a progressive enhancement; battery saver / permissions may decline
-      }
-    };
-    void requestWakeLock();
-
-    const onVisibilityWake = () => {
-      if (!document.hidden && !wakeSentinel) {
-        void requestWakeLock();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityWake);
-
     return () => {
       authListener.subscription.unsubscribe();
       window.removeEventListener('online', syncNow);
+      window.removeEventListener('offline', markOffline);
       window.removeEventListener('focus', syncNow);
       if (bc) bc.close();
-      document.removeEventListener('visibilitychange', onVisibilityWake);
-      if (wakeSentinel) void wakeSentinel.release().catch(() => {});
     };
   }, [fetchOrders]);
 
@@ -284,9 +394,13 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     let pending: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       if (pending) return;
-      pending = setTimeout(() => { pending = undefined; runSync(); }, 120);
+      pending = setTimeout(() => {
+        pending = undefined;
+        runSync();
+      }, 120);
     };
-    const channel = supabase.channel('kds-orders')
+    const channel = supabase
+      .channel('kds-orders')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, schedule)
       .subscribe((status) => {
@@ -300,7 +414,6 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         }
       });
 
-    // Fast 5s polling when disconnected + 8s safety heartbeat while visible in case a socket stalls
     const pollInterval = setInterval(() => {
       if (document.hidden) return;
       if (!connected) {
@@ -322,23 +435,39 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     return () => {
       clearTimeout(pending);
       document.removeEventListener('visibilitychange', onVisibility);
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
       clearInterval(pollInterval);
     };
   }, [fetchOrders]);
 
-  // Manual refresh
   const handleRefresh = () => {
-    fetchOrders();
+    void fetchOrders();
   };
 
-  // Zero-latency 0ms optimistic action handlers (never freeze other cards on the board)
+  const handleAcknowledgeSingleOrder = useCallback((orderId: string) => {
+    kdsAlertControlsRef.current?.acknowledgeOrder(orderId);
+    setUnseenOrderIds((prev) => {
+      if (!prev.has(orderId)) return prev;
+      const next = new Set(prev);
+      next.delete(orderId);
+      return next;
+    });
+  }, [kdsAlertControlsRef]);
+
   const applyOptimisticStatus = useCallback(
     async (
       orderId: string,
       nextStatus: 'preparing' | 'ready_for_pickup',
       serverAction: (id: string) => Promise<{ success: boolean; error?: string }>
     ) => {
+      if (isOffline) {
+        setErrorMessage(
+          pl
+            ? 'Brak połączenia z internetem. Zapisywanie jest wstrzymane do odzyskania sieci.'
+            : 'Device is offline. Ticket updates will resume once connection returns.'
+        );
+        return;
+      }
       if (inFlightOrderIdsRef.current.has(orderId) || pendingOrderIds.has(orderId)) return;
       inFlightOrderIdsRef.current.add(orderId);
 
@@ -346,7 +475,6 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       const now = new Date().toISOString();
       const snapshot = orders.find((o) => o.id === orderId);
 
-      // Optimistic state update executes synchronously at 0ms
       optimisticOverridesRef.current.set(orderId, {
         status: nextStatus,
         preparing_at: nextStatus === 'preparing' ? now : snapshot?.preparing_at ?? null,
@@ -368,6 +496,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         )
       );
 
+      kdsAlertControlsRef.current?.acknowledgeOrder(orderId);
       setUnseenOrderIds((prev) => {
         if (!prev.has(orderId)) return prev;
         const next = new Set(prev);
@@ -393,7 +522,6 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
               // Ignore BroadcastChannel restriction in private browsing
             }
           }
-          // Gentle background reconciliation without blocking UI
           void fetchOrders();
         } else {
           optimisticOverridesRef.current.delete(orderId);
@@ -421,7 +549,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         });
       }
     },
-    [orders, pendingOrderIds, fetchOrders, t]
+    [orders, pendingOrderIds, fetchOrders, t, isOffline, pl, kdsAlertControlsRef]
   );
 
   const handleStartPreparing = useCallback(
@@ -438,7 +566,38 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     [applyOptimisticStatus]
   );
 
-  // Categorize orders cleanly into unified table cards or individual tickets
+  const requestKioskUnlock = (action: 'none' | 'navigate_admin' | 'logout') => {
+    setPendingPostUnlockAction(action);
+    setKioskModalOpen(true);
+  };
+
+  const handleKioskToggle = async () => {
+    if (kioskActive) {
+      requestKioskUnlock('none');
+      return;
+    }
+    const res = await enableNativeKdsMode({ keepScreenOn: true, lockTask: true });
+    if (res) {
+      setKioskActive(res.active);
+      setKioskLockTaskActive(res.lockTaskActive);
+    }
+  };
+
+  const handleKioskUnlocked = async () => {
+    setKioskModalOpen(false);
+    await disableNativeKdsMode();
+    setKioskActive(false);
+    setKioskLockTaskActive(false);
+
+    if (pendingPostUnlockAction === 'navigate_admin') {
+      router.push('/admin');
+    } else if (pendingPostUnlockAction === 'logout') {
+      await clearKdsTicketCache();
+      await logoutAdminAction();
+    }
+    setPendingPostUnlockAction('none');
+  };
+
   const allGroups = useMemo(
     () => groupKitchenTickets(orders, groupByTable),
     [orders, groupByTable]
@@ -466,12 +625,15 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     });
 
   return (
-    <div 
-      onClick={unlockAudio} data-night={theme==='dark'}
+    <div
+      onClick={unlockAudio}
+      data-night={theme === 'dark'}
       className={`cookboard notranslate ${
-        isFullscreen 
+        isFullscreen
           ? `fixed inset-0 z-50 overflow-auto p-6 transition-colors duration-300 ${
-              theme === 'light' ? 'admin-theme bg-background text-foreground' : 'bg-[#231711] text-white'
+              theme === 'light'
+                ? 'admin-theme bg-background text-foreground'
+                : 'bg-[#231711] text-white'
             }`
           : ''
       }`}
@@ -479,34 +641,96 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     >
       <header className="folio-title kitchen-heading">
         <div>
-          {userRole !== 'kitchen' && (
-            <Link href="/admin" aria-label={pl ? 'Panel' : 'Overview'}>
-              <ArrowLeft size={20} />
-            </Link>
-          )}
+          {userRole !== 'kitchen' &&
+            (kioskActive ? (
+              <button
+                type="button"
+                onClick={() => requestKioskUnlock('navigate_admin')}
+                aria-label={pl ? 'Odblokuj i wróć' : 'Unlock to exit KDS'}
+              >
+                <ArrowLeft size={20} />
+              </button>
+            ) : (
+              <Link href="/admin" aria-label={pl ? 'Panel' : 'Overview'}>
+                <ArrowLeft size={20} />
+              </Link>
+            ))}
           <h1>{pl ? 'Kuchnia' : 'Kitchen'}</h1>
-          <span className="folio-live" data-live={isConnected}>
-            {isConnected ? t('live') : t('reconnecting')}
+          <span className="folio-live" data-live={isConnected && !isOffline}>
+            {isOffline
+              ? pl
+                ? 'Offline (kopia)'
+                : 'Offline (Cached)'
+              : isConnected
+                ? t('live')
+                : t('reconnecting')}
           </span>
+          {nativeAndroid && (
+            <button
+              type="button"
+              onClick={() => void handleKioskToggle()}
+              className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border transition-colors ${
+                kioskActive
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-border bg-muted/50 text-muted-foreground'
+              }`}
+              title={
+                kioskActive
+                  ? pl
+                    ? 'Tryb kiosku aktywny — dotknij aby odblokować'
+                    : 'Kiosk lock active — tap to unlock'
+                  : pl
+                    ? 'Włącz tryb kiosku'
+                    : 'Enable Kiosk lock'
+              }
+            >
+              {kioskActive ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+              <span>
+                {kioskActive
+                  ? kioskLockTaskActive
+                    ? 'Kiosk Lock'
+                    : 'Always-On'
+                  : pl
+                    ? 'Odblokowany'
+                    : 'Unlocked'}
+              </span>
+            </button>
+          )}
         </div>
         <div>
           <small>
             {pl ? 'Aktualizacja' : 'Updated'} {lastUpdated ? formatTime(lastUpdated) : ''}
           </small>
           {userRole === 'kitchen' && <AdminLanguageSwitcher />}
-          {userRole === 'kitchen' && (
-            <form action={logoutAdminAction}>
+          {userRole === 'kitchen' &&
+            (kioskActive ? (
               <button
-                type="submit"
+                type="button"
+                onClick={() => requestKioskUnlock('logout')}
                 className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
                 aria-label={pl ? 'Wyloguj się' : 'Sign out'}
                 title={pl ? 'Wyloguj się' : 'Sign out'}
               >
                 <LogOut className="w-4 h-4" />
               </button>
-            </form>
-          )}
-          {/* Refresh */}
+            ) : (
+              <form
+                action={async () => {
+                  await clearKdsTicketCache();
+                  await logoutAdminAction();
+                }}
+              >
+                <button
+                  type="submit"
+                  className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
+                  aria-label={pl ? 'Wyloguj się' : 'Sign out'}
+                  title={pl ? 'Wyloguj się' : 'Sign out'}
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </form>
+            ))}
+
           <button
             onClick={handleRefresh}
             className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
@@ -514,10 +738,10 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
           >
             <RefreshCw className="w-4 h-4" />
           </button>
- 
-          {/* Sound Toggle */}
+
           <button
-            onClick={toggleSound} aria-pressed={soundEnabled}
+            onClick={toggleSound}
+            aria-pressed={soundEnabled}
             className={`p-2 rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-primary ${
               soundEnabled
                 ? 'border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400'
@@ -529,17 +753,19 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
 
-          {/* Theme Toggle */}
           <button
             onClick={toggleTheme}
             className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
             aria-label={themeLabel}
             title={themeLabel}
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-primary" />}
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-amber-500" />
+            ) : (
+              <Moon className="w-4 h-4 text-primary" />
+            )}
           </button>
- 
-          {/* Fullscreen Toggle */}
+
           <button
             onClick={toggleFullscreen}
             className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
@@ -547,17 +773,38 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
           >
             {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
           </button>
-        
         </div>
       </header>
+
+      {/* Offline Banner */}
+      {isOffline && (
+        <div
+          role="status"
+          className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-sm font-semibold text-amber-900 dark:text-amber-200"
+        >
+          <span className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>
+              {pl
+                ? `Tryb offline — wyświetlane są zapisane zlecenia${cachedAt ? ` (${formatTime(cachedAt)})` : ''}. Ponowna synchronizacja nastąpi automatycznie.`
+                : `Offline — showing cached kitchen tickets${cachedAt ? ` (synced ${formatTime(cachedAt)})` : ''}. Automatic reconciliation will run on reconnect.`}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="rounded-lg border border-amber-600/40 px-3 py-1 text-xs font-bold"
+          >
+            {t('refresh')}
+          </button>
+        </div>
+      )}
+
       {/* Error Alert */}
       {errorMessage && (
         <div className="kitchen-error" role="alert">
           {errorMessage}
-          <button
-            onClick={() => setErrorMessage(null)}
-            className="ml-3 underline hover:no-underline"
-          >
+          <button onClick={() => setErrorMessage(null)} className="ml-3 underline hover:no-underline">
             {t('dismiss')}
           </button>
         </div>
@@ -565,7 +812,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
 
       {/* Notifications / Alert Banners */}
       <div className={`mx-${isFullscreen ? '6' : '0'} mb-6 space-y-4`}>
-        {soundEnabled && kdsAudioState !== 'running' && (
+        {!nativeAndroid && soundEnabled && kdsAudioState !== 'running' && (
           <div className="kitchen-audio-unlock" role="status" aria-live="polite">
             <span className="flex items-center gap-2">
               <span aria-hidden="true">🔔</span>
@@ -584,24 +831,27 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
           </div>
         )}
 
-        {soundEnabled && kdsAudioState === 'running' && (
+        {soundEnabled && (nativeAndroid || kdsAudioState === 'running') && (
           <div className="kitchen-audio-bar">
             <span className="flex items-center gap-2">
               <span aria-hidden="true">🔊</span>
               <span>
-                {kdsAlarmUnackedCount > 0 ? t('alarmActive') : t('soundOn')}
+                {kdsAlarmUnackedCount > 0
+                  ? t('alarmActive')
+                  : nativeAndroid
+                    ? pl
+                      ? 'Natywny alarm KDS aktywny'
+                      : 'Native Always-On KDS Alarm Ready'
+                    : t('soundOn')}
               </span>
             </span>
-            <button
-              type="button"
-              onClick={() => void kdsAlertControlsRef.current?.testBell()}
-            >
+            <button type="button" onClick={() => void kdsAlertControlsRef.current?.testBell()}>
               {t('testSound')}
             </button>
           </div>
         )}
 
-        <KdsAlertBanner 
+        <KdsAlertBanner
           unseenCount={Math.max(unseenOrderIds.size, kdsAlarmUnackedCount)}
           onMarkSeen={() => {
             kdsAlertControlsRef.current?.acknowledgeAll();
@@ -610,10 +860,9 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         />
       </div>
 
-
       <div className="kitchen-queue">
         <div className="kitchen-controls">
-          <nav aria-label={pl?'Etap przygotowania':'Ticket stage'}>
+          <nav aria-label={pl ? 'Etap przygotowania' : 'Ticket stage'}>
             <button
               type="button"
               onClick={() => {
@@ -670,41 +919,83 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
             </button>
           )}
           <details>
-            <summary><Bell size={18}/>{pl?'D\u017awi\u0119k i powiadomienia':'Sound and notifications'}<ChevronDown size={18}/></summary>
-        <NotificationPermissionCard
-          soundEnabled={soundEnabled}
-          onToggleSound={toggleSound}
-          onUnlockAudio={unlockAudio}
-          alertType="kds"
-        />
-        
-        </details>
+            <summary>
+              <Bell size={18} />
+              {pl ? 'Dźwięk i powiadomienia' : 'Sound and notifications'}
+              <ChevronDown size={18} />
+            </summary>
+            <NotificationPermissionCard
+              soundEnabled={soundEnabled}
+              onToggleSound={toggleSound}
+              onUnlockAudio={unlockAudio}
+              alertType="kds"
+            />
+          </details>
         </div>
         <section>
           {viewMode === 'history' ? (
             <KdsHistoryPanel />
-          ) : visibleGroups.length===0?<div className="kitchen-clear" role="status">
-            {isConnected ? <CircleCheck size={52} strokeWidth={2}/> : <WifiOff size={52}/>}
-            <h2>{!isConnected?t('reconnecting'):lane==='all'?(pl?'Brak aktywnych zam\u00f3wie\u0144':'No active tickets'):lane==='preparing'?t('noPreparingOrders'):t('noNewOrders')}</h2>
-            {!isConnected ? <button onClick={handleRefresh}>{t('refresh')}</button> :
-              lane==='all' ? <p>{pl?'Potwierdzone zam\u00f3wienia pojawi\u0105 si\u0119 tutaj automatycznie.':'Confirmed orders appear here automatically.'}</p> :
-              <button onClick={()=>setLane('all')}>{pl?'Wszystkie zam\u00f3wienia':'View all tickets'}</button>}
-          </div>:<div className="folio-cards">
-            {visibleGroups.map(group=>(
-              <KdsOrderCard
-                key={group.groupKey}
-                group={group}
-                onStartPreparing={handleStartPreparing}
-                onMarkReady={handleMarkReady}
-                pendingOrderIds={pendingOrderIds}
-                newOrderIds={newOrderIds}
-                unseenOrderIds={unseenOrderIds}
-                theme={theme}
-              />
-            ))}
-          </div>}
+          ) : visibleGroups.length === 0 ? (
+            <div className="kitchen-clear" role="status">
+              {isConnected && !isOffline ? <CircleCheck size={52} strokeWidth={2} /> : <WifiOff size={52} />}
+              <h2>
+                {isOffline
+                  ? pl
+                    ? 'Brak zapisanych zleceń offline'
+                    : 'No cached tickets offline'
+                  : !isConnected
+                    ? t('reconnecting')
+                    : lane === 'all'
+                      ? pl
+                        ? 'Brak aktywnych zamówień'
+                        : 'No active tickets'
+                      : lane === 'preparing'
+                        ? t('noPreparingOrders')
+                        : t('noNewOrders')}
+              </h2>
+              {!isConnected ? (
+                <button onClick={handleRefresh}>{t('refresh')}</button>
+              ) : lane === 'all' ? (
+                <p>
+                  {pl
+                    ? 'Potwierdzone zamówienia pojawią się tutaj automatycznie.'
+                    : 'Confirmed orders appear here automatically.'}
+                </p>
+              ) : (
+                <button onClick={() => setLane('all')}>
+                  {pl ? 'Wszystkie zamówienia' : 'View all tickets'}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="folio-cards">
+              {visibleGroups.map((group) => (
+                <KdsOrderCard
+                  key={group.groupKey}
+                  group={group}
+                  onStartPreparing={handleStartPreparing}
+                  onMarkReady={handleMarkReady}
+                  onAcknowledgeOrder={handleAcknowledgeSingleOrder}
+                  isOffline={isOffline}
+                  pendingOrderIds={pendingOrderIds}
+                  newOrderIds={newOrderIds}
+                  unseenOrderIds={unseenOrderIds}
+                  theme={theme}
+                />
+              ))}
+            </div>
+          )}
         </section>
       </div>
+
+      <KdsKioskModal
+        open={kioskModalOpen}
+        onClose={() => {
+          setKioskModalOpen(false);
+          setPendingPostUnlockAction('none');
+        }}
+        onUnlocked={() => void handleKioskUnlocked()}
+      />
     </div>
   );
 }

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Connection Lost — Delhi Delicious</title>
+  <style>
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FAF9F5;color:#371b13;font-family:system-ui,-apple-system,sans-serif;padding:24px}
+    .box{max-width:420px;background:#fff;border:1px solid #e5d7ca;border-radius:18px;padding:28px;text-align:center;box-shadow:0 8px 30px rgba(55,27,19,.08)}
+    h1{font-size:20px;margin:0 0 10px;color:#963d14}
+    p{font-size:14px;line-height:1.5;margin:0 0 20px;color:#67483a}
+    button{background:#963d14;color:#fff;border:0;border-radius:12px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer;width:100%}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Connection Interrupted</h1>
+    <p>Delhi Delicious could not reach the restaurant server. Check Wi-Fi or mobile data — reconnecting automatically.</p>
+    <button type="button" onclick="window.location.replace('https://delhi-delicious.vercel.app/admin')">Retry Connection</button>
+  </div>
+  <script>
+    setInterval(function(){
+      if(navigator.onLine){
+        fetch('https://delhi-delicious.vercel.app/api/health',{mode:'no-cors',cache:'no-store'})
+          .then(function(){window.location.replace('https://delhi-delicious.vercel.app/admin')})
+          .catch(function(){});
+      }
+    }, 5000);
+  </script>
+</body>
+</html>

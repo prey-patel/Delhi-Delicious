@@ -23,6 +23,7 @@ import {
 import { closeTableSessionAction } from '@/app/admin/tables/actions';
 import { menuName } from '@/lib/admin/menu-name';
 import { playKitchenBellAlarm, playWakePulse } from '@/lib/kds/sound';
+import { isNativeAndroidApp } from '@/lib/native/android-bridge';
 import { createClient } from '@/lib/supabase/client';
 import { money, serviceLabels } from '@/lib/table-service';
 import { canSettleWaiterTable, type WaiterTableRow } from '@/lib/tables/waiter-board';
@@ -66,14 +67,14 @@ export default function ServiceBoard() {
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
 
   const unlockAudio = useCallback(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isNativeAndroidApp()) return;
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
       if (!audioCtxRef.current) {
         audioCtxRef.current = new AudioCtx();
       }
-      if (audioCtxRef.current.state === 'suspended') {
+      if (audioCtxRef.current.state === 'suspended' || (audioCtxRef.current.state as string) === 'interrupted') {
         void audioCtxRef.current.resume().then(() => {
           if (audioCtxRef.current) playWakePulse(audioCtxRef.current);
         });
@@ -84,7 +85,7 @@ export default function ServiceBoard() {
   }, []);
 
   const chimeWaiter = useCallback(() => {
-    if (!soundEnabled || !audioCtxRef.current) return;
+    if (isNativeAndroidApp() || !soundEnabled || !audioCtxRef.current) return;
     if (audioCtxRef.current.state !== 'running') {
       void audioCtxRef.current.resume().catch(() => {});
       return;

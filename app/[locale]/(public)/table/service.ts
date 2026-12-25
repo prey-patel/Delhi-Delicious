@@ -3,9 +3,8 @@ import {z} from 'zod'
 import {after} from 'next/server'
 import {headers} from 'next/headers'
 import {createAdminClient} from '@/lib/supabase/admin'
-import {calculateBill,serviceLabels} from '@/lib/table-service'
-import {getActiveSubscriptionsForRoles} from '@/lib/push/subscriptions'
-import {sendWebPush} from '@/lib/push/web-push'
+import {calculateBill} from '@/lib/table-service'
+import {dispatchOrderPush} from '@/lib/push/dispatch-order-push'
 import {hashRateLimitIdentifier,isRateLimited} from '@/lib/security/rate-limit'
 import {addDaysWarsaw,getDayOfWeekWarsaw,getWarsawParts,isTimeInWindow} from '@/lib/time/warsaw'
 
@@ -125,11 +124,7 @@ export async function sendService(raw:z.infer<typeof input>){
   if(error?.code==='23505') return kind!=='feedback'
   if(error||!data) return false
   if(kind!=='feedback') after(async()=>{
-    const targets=await getActiveSubscriptionsForRoles(['owner','manager','staff'])
-    await Promise.allSettled(targets.filter(s=>s.preferences?.orders!==false).map(s=>
-      sendWebPush({endpoint:s.endpoint,keys:{auth:s.auth,p256dh:s.p256dh}},
-        'Delhi Delicious · Stolik / Table '+table.table_number,serviceLabels[kind].join(' · '),
-        {clickPath:'/admin/tables',tag:'service-'+data.id,vibrate:s.preferences?.vibration!==false})))
+    await dispatchOrderPush(data.id,'table-service')
   })
   return true
 }

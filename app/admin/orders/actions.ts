@@ -81,12 +81,13 @@ export async function confirmOrderAction(id: string, etaMinutes: number) {
       return { success: false, error: 'Order status changed concurrently. Please refresh.' };
     }
 
-    // Trigger customer email notification
+    // Trigger customer email notification & cross-device alarm synchronization
     after(async () => { await sendOrderApprovedCustomerEmail(id); });
 
     after(async () => {
-      const { dispatchOrderPush } = await import('@/lib/push/dispatch-order-push');
-      await dispatchOrderPush(id, 'approved-kds');
+      const push = await import('@/lib/push/dispatch-order-push').catch(() => null);
+      await push?.dispatchOrderAcknowledged?.(id, ['pending-admin']);
+      await push?.dispatchOrderPush?.(id, 'approved-kds');
     });
 
     revalidatePath('/[locale]/order/status', 'layout');
@@ -140,6 +141,10 @@ export async function rejectOrderAction(id: string, reason?: string | null) {
 
     // Trigger customer email notification
     after(async () => { await sendOrderRejectedCustomerEmail(id); });
+    after(async () => {
+      const push = await import('@/lib/push/dispatch-order-push').catch(() => null);
+      await push?.dispatchOrderAcknowledged?.(id, ['pending-admin']);
+    });
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
@@ -190,6 +195,11 @@ export async function cancelOrderAction(id: string, reason?: string | null) {
     if (!updatedRow) {
       return { success: false, error: 'Order status changed concurrently. Please refresh.' };
     }
+
+    after(async () => {
+      const push = await import('@/lib/push/dispatch-order-push').catch(() => null);
+      await push?.dispatchOrderAcknowledged?.(id, ['pending-admin', 'approved-kds', 'delivery-ready']);
+    });
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
@@ -246,6 +256,14 @@ export async function markOrderReadyAction(id: string) {
     if (order.order_type === 'takeaway') {
       after(async () => { await sendOrderReadyForPickupCustomerEmail(id); });
     }
+
+    after(async () => {
+      const push = await import('@/lib/push/dispatch-order-push').catch(() => null);
+      await push?.dispatchOrderAcknowledged?.(id, ['approved-kds']);
+      if (order.order_type === 'delivery') {
+        await push?.dispatchOrderPush?.(id, 'delivery-ready');
+      }
+    });
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
@@ -305,6 +323,11 @@ export async function acceptDeliveryAction(id: string) {
     if (!updatedRow) {
       return { success: false, error: 'Order was already dispatched or changed concurrently.' };
     }
+
+    after(async () => {
+      const push = await import('@/lib/push/dispatch-order-push').catch(() => null);
+      await push?.dispatchOrderAcknowledged?.(id, ['delivery-ready']);
+    });
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
@@ -463,6 +486,11 @@ export async function startPreparingOrderAction(id: string) {
     if (!updatedRow) {
       return { success: false, error: 'Order status changed concurrently. Please refresh.' };
     }
+
+    after(async () => {
+      const push = await import('@/lib/push/dispatch-order-push').catch(() => null);
+      await push?.dispatchOrderAcknowledged?.(id, ['approved-kds']);
+    });
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
