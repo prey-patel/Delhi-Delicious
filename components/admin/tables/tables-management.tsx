@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import PremiumCard from '@/components/ui/premium-card';
 import GoldSpinner from '@/components/ui/gold-spinner';
 import StatusPill from '@/components/ui/status-pill';
-import { Plus, Trash2, Printer, RefreshCw, Layers, Users, ShieldAlert, X, Edit, Power, Check, ChefHat } from 'lucide-react';
+import { Plus, Trash2, Printer, RefreshCw, Layers, Users, ShieldAlert, X, Edit, Power, Check, ChefHat, ExternalLink } from 'lucide-react';
+import { resolveTrustedQrBaseUrl } from '@/lib/seo/site-url';
 import {
   createTableAction,
   updateTableAction,
@@ -94,6 +95,14 @@ export default function TablesManagement({
     return room==='all'||(room==='occupied'?busy:room==='active'?t.is_active:t.is_active&&!busy);
   });
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({});
+  const [qrBaseUrl, setQrBaseUrl] = useState<string>(siteUrl);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setQrBaseUrl(resolveTrustedQrBaseUrl(siteUrl, window.location.origin));
+    }
+  }, [siteUrl]);
+
   const [isPending, startTransition] = useTransition();
 
   // Dialog / Modal states
@@ -120,7 +129,7 @@ export default function TablesManagement({
       const codes: Record<string, string> = {};
       for (const t of tables) {
         if (t.qr_token) {
-          const plUrl = `${siteUrl}/pl/table/${t.qr_token}`;
+          const plUrl = `${qrBaseUrl}/pl/table/${t.qr_token}`;
           try {
             const dataUrl = await QRCode.toDataURL(plUrl, {
               width: 300,
@@ -140,7 +149,7 @@ export default function TablesManagement({
     };
     void generateQRs();
     return () => { cancelled = true; };
-  }, [tables, siteUrl]);
+  }, [tables, qrBaseUrl]);
 
   // Sync state with props
   useEffect(() => {
@@ -438,8 +447,21 @@ export default function TablesManagement({
                   </p>
                 </div>
                 {qrCodes[t.id] && (
-                  <div className="w-20 h-20 border border-border p-0.5 rounded bg-white flex-shrink-0 cursor-pointer" onClick={() => setPrintTable(t)} title="Click to view printable QR Card">
-                    <Image src={qrCodes[t.id]} alt={`Table ${t.table_number} QR`} width={80} height={80} unoptimized className="w-full h-full" />
+                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                    <div className="w-20 h-20 border border-border p-0.5 rounded bg-white cursor-pointer" onClick={() => setPrintTable(t)} title="Click to view printable QR Card">
+                      <Image src={qrCodes[t.id]} alt={`Table ${t.table_number} QR`} width={80} height={80} unoptimized className="w-full h-full" />
+                    </div>
+                    {t.qr_token && (
+                      <a
+                        href={`${qrBaseUrl}/pl/table/${t.qr_token}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline"
+                        title={`${qrBaseUrl}/pl/table/${t.qr_token}`}
+                      >
+                        Test link <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    )}
                   </div>
                 )}
               </div>

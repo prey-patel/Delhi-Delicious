@@ -10,10 +10,10 @@ export function getSiteUrl() {
 export function getCanonicalAppUrl(): string {
   const candidates = [
     process.env.APP_BASE_URL,
-    process.env.NEXT_PUBLIC_SITE_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : undefined,
+    process.env.NEXT_PUBLIC_SITE_URL,
     getSiteUrl(),
   ];
 
@@ -29,6 +29,29 @@ export function getCanonicalAppUrl(): string {
     }
   }
   return getSiteUrl();
+}
+
+const TRUSTED_QR_HOST_RE =
+  /^(?:(?:[a-z0-9-]+\.)?delhidelicious\.pl|delhi-delicious(?:-[a-z0-9-]+)?\.vercel\.app|localhost|127\.0\.0\.1)$/i;
+
+/**
+ * Resolves the QR base URL for authenticated admin table QR generation,
+ * preferring the active trusted browser origin when viewing preview/staging URLs
+ * before custom domain DNS cutover.
+ */
+export function resolveTrustedQrBaseUrl(fallbackUrl: string, browserOrigin?: string | null): string {
+  if (browserOrigin) {
+    try {
+      const parsed = new URL(browserOrigin);
+      const isHttp = parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      if (isHttp && TRUSTED_QR_HOST_RE.test(parsed.hostname)) {
+        return parsed.origin.replace(/\/+$/, '');
+      }
+    } catch {
+      // Ignore invalid origin
+    }
+  }
+  return fallbackUrl.replace(/\/+$/, '');
 }
 
 export function publicUrl(locale: string, path = '/') {

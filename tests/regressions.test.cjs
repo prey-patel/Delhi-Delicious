@@ -393,3 +393,19 @@ test('email layout and templates match warm cream, espresso and saffron brand co
   assert.equal(sample.html.includes('#2E1913'), true);
   assert.equal(sample.html.includes('#963D14'), true);
 });
+
+test('table QR base URL prefers active trusted Vercel/custom domain origin and blocks untrusted hosts', () => {
+  const siteUrl = loadModule('lib/seo/site-url.ts');
+  assert.equal(
+    siteUrl.resolveTrustedQrBaseUrl('https://delhidelicious.pl', 'https://delhi-delicious.vercel.app'),
+    'https://delhi-delicious.vercel.app'
+  );
+  assert.equal(
+    siteUrl.resolveTrustedQrBaseUrl('https://delhi-delicious.vercel.app', 'https://delhidelicious.pl'),
+    'https://delhidelicious.pl'
+  );
+  assert.equal(
+    siteUrl.resolveTrustedQrBaseUrl('https://delhidelicious.pl', 'https://evil-phishing.example'),
+    'https://delhidelicious.pl'
+  );
+});

@@ -3,7 +3,7 @@ import React from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
 import { DELIVERY_AND_SERVICE_ROLES } from '@/lib/auth/roles';
-import { getSiteUrl } from '@/lib/seo/site-url';
+import { getCanonicalAppUrl } from '@/lib/seo/site-url';
 import TablesManagement from '@/components/admin/tables/tables-management';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +13,7 @@ export default async function AdminTablesPage() {
   if (profile.role === 'staff') return <ServiceBoard />;
 
   const supabase = await createClient();
-  const siteUrl = getSiteUrl();
+  const siteUrl = getCanonicalAppUrl();
 
   // 2. Fetch dining tables
   const { data: tables } = await supabase
