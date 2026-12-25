@@ -21,7 +21,8 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
-    captureInput: true,
+    // Keep Capacitor's simplified BaseInputConnection disabled so Android IME/autofill fires standard WebView input events.
+    captureInput: false,
     webContentsDebuggingEnabled: process.env.CAPACITOR_DEBUG === 'true',
     backgroundColor: '#FAF9F5',
   },

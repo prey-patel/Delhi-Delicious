@@ -17,16 +17,34 @@ export default function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form = e.currentTarget;
+    const emailInput = form.elements.namedItem('email') as HTMLInputElement | null;
+    const passwordInput = form.elements.namedItem('password') as HTMLInputElement | null;
+    // Read DOM values directly so Android WebView IME / autofill entries never get wiped on re-render.
+    const resolvedEmail = (emailInput?.value ?? email).trim();
+    const resolvedPassword = passwordInput?.value ?? password;
+    if (resolvedEmail !== email) setEmail(resolvedEmail);
+    if (resolvedPassword !== password) setPassword(resolvedPassword);
+
+    if (!resolvedEmail || !resolvedPassword) {
+      setError(
+        pl
+          ? 'Wpisz adres e-mail i hasło.'
+          : 'Please enter both your email address and password.'
+      );
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
     try {
       const supabase = createClient();
       const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
+        email: resolvedEmail,
+        password: resolvedPassword,
       });
 
       if (authError) {
@@ -95,10 +113,18 @@ export default function LoginForm() {
           {pl?'Adres e-mail':'Email address'}
         </label>
         <input
-          id="email" autoComplete="username"
+          id="email"
+          name="email"
+          autoComplete="username"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           type="email"
-          value={email}
+          defaultValue=""
           onChange={(e) => setEmail(e.target.value)}
+          onInput={(e) => setEmail(e.currentTarget.value)}
+          onBlur={(e) => setEmail(e.currentTarget.value)}
           required
           placeholder="admin@example.com"
           className="w-full bg-background border border-border rounded px-3 py-2 text-sm text-foreground placeholder-muted-foreground/45 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-colors"
@@ -111,9 +137,16 @@ export default function LoginForm() {
         </label>
         <div className="relative"><input
           id="password"
-          type={visible?"text":"password"} autoComplete="current-password"
-          value={password}
+          name="password"
+          type={visible?"text":"password"}
+          autoComplete="current-password"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          defaultValue=""
           onChange={(e) => setPassword(e.target.value)}
+          onInput={(e) => setPassword(e.currentTarget.value)}
+          onBlur={(e) => setPassword(e.currentTarget.value)}
           required
           placeholder="••••••••"
           className="w-full bg-background border border-border rounded px-3 py-2 text-sm text-foreground placeholder-muted-foreground/45 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-colors"
