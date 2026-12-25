@@ -33,3 +33,86 @@ export function calculateBill(orders:Ticket[], bill:Bill) {
 export function tableState(active:boolean,reserved:boolean,bill:boolean,enabled:boolean):'disabled'|'payment'|'occupied'|'reserved'|'free'{
   return !enabled?'disabled':bill?'payment':active?'occupied':reserved?'reserved':'free'
 }
+
+export type ConsolidatedTableItem = {
+  key: string;
+  name: string;
+  quantity: number;
+  totalGrosz: number;
+};
+
+export type ConsolidatedTableSummary = {
+  items: ConsolidatedTableItem[];
+  totalItemsCount: number;
+  grandTotalGrosz: number;
+};
+
+type ConsolidatableOrderItem = {
+  id?: string;
+  menu_item_id?: string | null;
+  item_name_pl?: string | null;
+  item_name_en?: string | null;
+  quantity?: number | string | null;
+  unit_price?: number | string | null;
+};
+
+type ConsolidatableOrder = {
+  id?: string;
+  status: string;
+  created_at?: string | null;
+  total_amount?: number | string | null;
+  order_items?: ConsolidatableOrderItem[] | null;
+};
+
+/**
+ * Consolidates active dine-in orders chronologically so adding new orders never
+ * shifts earlier dish rows or drifts totals under floating-point arithmetic.
+ */
+export function consolidateTableOrders(
+  orders: ReadonlyArray<ConsolidatableOrder>,
+  isPl: boolean
+): ConsolidatedTableSummary {
+  const activeOrders = [...orders]
+    .filter((o) => o.status !== 'cancelled' && o.status !== 'rejected')
+    .sort((a, b) => {
+      const ta = a.created_at ? Date.parse(a.created_at) : 0;
+      const tb = b.created_at ? Date.parse(b.created_at) : 0;
+      return (Number.isFinite(ta) ? ta : 0) - (Number.isFinite(tb) ? tb : 0);
+    });
+
+  const byKey = new Map<string, ConsolidatedTableItem>();
+  let grandTotalGrosz = 0;
+  let totalItemsCount = 0;
+
+  for (const order of activeOrders) {
+    grandTotalGrosz += Math.round(Number(order.total_amount || 0) * 100);
+    if (!Array.isArray(order.order_items)) continue;
+
+    for (const oi of order.order_items) {
+      const name = (isPl ? oi.item_name_pl : oi.item_name_en) || oi.item_name_en || oi.item_name_pl || 'Dish';
+      const qty = Math.max(0, Number(oi.quantity || 0));
+      const unitGrosz = Math.round(Number(oi.unit_price || 0) * 100);
+      totalItemsCount += qty;
+
+      const key = oi.menu_item_id || `${oi.item_name_en || name}::${unitGrosz}`;
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.quantity += qty;
+        existing.totalGrosz += unitGrosz * qty;
+      } else {
+        byKey.set(key, {
+          key,
+          name,
+          quantity: qty,
+          totalGrosz: unitGrosz * qty,
+        });
+      }
+    }
+  }
+
+  return {
+    items: Array.from(byKey.values()),
+    totalItemsCount,
+    grandTotalGrosz,
+  };
+}

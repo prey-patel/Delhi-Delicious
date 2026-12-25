@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import TableService from './table-service';
 import {readVisit} from '@/app/[locale]/(public)/table/service';
+import { consolidateTableOrders } from '@/lib/table-service';
 import { Button } from '@/components/ui/button';
 import PremiumCard from '@/components/ui/premium-card';
 import GoldSpinner from '@/components/ui/gold-spinner';
@@ -512,14 +513,15 @@ export default function DineInOrderClient({
                       <div className="space-y-1 text-left flex-1 flex flex-col justify-between relative z-10">
                         <div>
                           <div className="flex justify-between items-start gap-2">
-                            <h4 
+                            <h4
+                              translate="no"
                               className="font-serif font-bold text-foreground text-sm sm:text-base line-clamp-1 cursor-pointer hover:text-primary transition-colors"
                               onClick={() => setLightboxItem(item)}
                             >
                               {isPl ? item.name_pl : item.name_en}
                             </h4>
-                            <span className="text-xs sm:text-sm text-primary font-mono font-black whitespace-nowrap">
-                              {item.price.toFixed(2)} PLN
+                            <span translate="no" className="text-xs sm:text-sm text-primary font-mono font-black whitespace-nowrap">
+                              {`${item.price.toFixed(2)} PLN`}
                             </span>
                           </div>
                           <p className="text-[10px] sm:text-xs text-muted-foreground/85 line-clamp-2 leading-relaxed font-light mt-1">
@@ -546,7 +548,7 @@ export default function DineInOrderClient({
                               >
                                 <Minus className="w-3 h-3" />
                               </button>
-                              <span className="px-2 text-xs font-bold text-foreground font-mono">
+                              <span translate="no" className="px-2 text-xs font-bold text-foreground font-mono">
                                 {basketQuantity}
                               </span>
                               <button
@@ -561,7 +563,7 @@ export default function DineInOrderClient({
                               onClick={() => handleAddToBasket(item)}
                               className="px-3.5 py-1.5 bg-[var(--orange)] hover:bg-[#ffad52] text-foreground rounded-full text-xs font-black uppercase tracking-wider shadow-sm hover:shadow-sm transition-all duration-300 cursor-pointer"
                             >
-                              {isPl ? 'Dodaj' : 'Add'}
+                              <span>{isPl ? 'Dodaj' : 'Add'}</span>
                             </button>
                           )}
                         </div>
@@ -645,11 +647,11 @@ export default function DineInOrderClient({
                                 )}
                                 <div className="space-y-1 text-left flex-1">
                                   <div className="flex justify-between items-start gap-2">
-                                    <h4 className="text-sm font-serif font-black tracking-wide text-foreground">
+                                    <h4 translate="no" className="text-sm font-serif font-black tracking-wide text-foreground">
                                       {isPl ? item.name_pl : item.name_en}
                                     </h4>
                                     {item.spiciness > 0 && (
-                                      <span className="text-[10px] text-red-500 font-mono tracking-widest font-black uppercase">
+                                      <span translate="no" className="text-[10px] text-red-500 font-mono tracking-widest font-black uppercase">
                                         {'🌶️'.repeat(item.spiciness)}
                                       </span>
                                     )}
@@ -661,8 +663,8 @@ export default function DineInOrderClient({
                               </div>
 
                               <div className="flex justify-between items-center mt-4 pt-3 border-t border-primary/5 relative z-10">
-                                <span className={`font-bold font-mono ${isSpotlight ? 'text-primary' : 'text-foreground'}`}>
-                                  {item.price.toFixed(2)} PLN
+                                <span translate="no" className={`font-bold font-mono ${isSpotlight ? 'text-primary' : 'text-foreground'}`}>
+                                  {`${item.price.toFixed(2)} PLN`}
                                 </span>
 
                                 {basketQuantity > 0 ? (
@@ -673,7 +675,7 @@ export default function DineInOrderClient({
                                     >
                                       <Minus className="w-3.5 h-3.5" />
                                     </button>
-                                    <span className="px-2.5 text-xs font-bold text-foreground font-mono">
+                                    <span translate="no" className="px-2.5 text-xs font-bold text-foreground font-mono">
                                       {basketQuantity}
                                     </span>
                                     <button
@@ -692,7 +694,7 @@ export default function DineInOrderClient({
                                         : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                                     }`}
                                   >
-                                    {isPl ? 'Dodaj' : 'Add'}
+                                    <span>{isPl ? 'Dodaj' : 'Add'}</span>
                                   </Button>
                                 )}
                               </div>
@@ -772,48 +774,33 @@ export default function DineInOrderClient({
                     </div>
                     <div className="space-y-1">
                       {order.order_items.map((oi: any) => (
-                        <div key={oi.id} className="flex justify-between">
-                          <span>{oi.quantity} x {isPl ? oi.item_name_pl : oi.item_name_en}</span>
-                          <span className="font-mono text-muted-foreground/75">{(oi.quantity * oi.unit_price).toFixed(2)} PLN</span>
+                        <div key={oi.id} className="flex justify-between gap-2">
+                          <span translate="no">
+                            <span>{`${oi.quantity} x `}</span>
+                            <span>{isPl ? oi.item_name_pl : oi.item_name_en}</span>
+                          </span>
+                          <span translate="no" className="font-mono text-muted-foreground/75 whitespace-nowrap">
+                            {`${(oi.quantity * oi.unit_price).toFixed(2)} PLN`}
+                          </span>
                         </div>
                       ))}
                     </div>
                     <div className="flex justify-between items-center pt-2 border-t border-primary/5 font-bold">
                       <span>{isPl ? 'Razem:' : 'Total:'}</span>
-                      <span className="text-primary font-mono">{Number(order.total_amount).toFixed(2)} PLN</span>
+                      <span translate="no" className="text-primary font-mono">
+                        {`${Number(order.total_amount).toFixed(2)} PLN`}
+                      </span>
                     </div>
                   </PremiumCard>
                 ))}
 
                 {/* Master Consolidated Table Summary (Group Payment View) */}
                 {(() => {
-                  const consolidatedMap = new Map<string, { name: string; quantity: number; totalPrice: number }>();
-                  let grandTotal = 0;
-                  let totalItemsCount = 0;
-
-                  existingOrders.forEach((order) => {
-                    if (order.status !== 'cancelled' && order.status !== 'rejected') {
-                      grandTotal += Number(order.total_amount || 0);
-                      if (Array.isArray(order.order_items)) {
-                        order.order_items.forEach((oi: any) => {
-                          const name = isPl ? oi.item_name_pl : oi.item_name_en;
-                          const qty = Number(oi.quantity || 0);
-                          const price = Number(oi.unit_price || 0) * qty;
-                          totalItemsCount += qty;
-
-                          const existing = consolidatedMap.get(name);
-                          if (existing) {
-                            existing.quantity += qty;
-                            existing.totalPrice += price;
-                          } else {
-                            consolidatedMap.set(name, { name, quantity: qty, totalPrice: price });
-                          }
-                        });
-                      }
-                    }
-                  });
-
-                  const consolidatedItems = Array.from(consolidatedMap.values());
+                  const {
+                    items: consolidatedItems,
+                    totalItemsCount,
+                    grandTotalGrosz,
+                  } = consolidateTableOrders(existingOrders, isPl);
                   if (consolidatedItems.length === 0) return null;
 
                   return (
@@ -825,11 +812,11 @@ export default function DineInOrderClient({
                         <div className="flex items-center gap-2">
                           <Users className="w-4 h-4 text-primary" />
                           <h4 className="font-serif font-bold tracking-tight text-[var(--wine)] text-lg">
-                            {isPl ? `Podsumowanie Całego Stolika #${table.table_number}` : `Table #${table.table_number} Group Summary`}
+                            <span>{isPl ? `Podsumowanie Całego Stolika #${table.table_number}` : `Table #${table.table_number} Group Summary`}</span>
                           </h4>
                         </div>
                         <span className="inline-flex items-center w-fit px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-primary border border-amber-500/20">
-                          {isPl ? 'Płatność Zbiorcza' : 'Group Payment'}
+                          <span>{isPl ? 'Płatność Zbiorcza' : 'Group Payment'}</span>
                         </span>
                       </div>
 
@@ -837,16 +824,16 @@ export default function DineInOrderClient({
                         {isPl ? 'Połączone pozycje ze wszystkich zamówień przy tym stoliku (do płatności razem):' : 'Consolidated items from all orders at this table (for group payment):'}
                       </p>
 
-                      {/* Consolidated Items List */}
-                      <div className="space-y-1.5 pt-1">
-                        {consolidatedItems.map((item, idx) => (
-                          <div key={idx} className="flex justify-between items-baseline gap-3 py-2 border-b border-border last:border-0 [&>span:last-child]:whitespace-nowrap">
+                      {/* Consolidated Items List (keyed strictly by stable item key) */}
+                      <div className="space-y-1.5 pt-1" translate="no">
+                        {consolidatedItems.map((item) => (
+                          <div key={item.key} className="flex justify-between items-baseline gap-3 py-2 border-b border-border last:border-0 [&>span:last-child]:whitespace-nowrap">
                             <span className="font-medium text-foreground">
-                              <span className="text-primary font-mono font-bold mr-1.5">{item.quantity} x</span>
-                              {item.name}
+                              <span className="text-primary font-mono font-bold mr-1.5">{`${item.quantity} x`}</span>
+                              <span>{item.name}</span>
                             </span>
                             <span className="font-mono font-bold text-foreground">
-                              {item.totalPrice.toFixed(2)} PLN
+                              {`${(item.totalGrosz / 100).toFixed(2)} PLN`}
                             </span>
                           </div>
                         ))}
@@ -858,16 +845,16 @@ export default function DineInOrderClient({
                           <span className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground">
                             {isPl ? 'Łącznie pozycji:' : 'Total items:'}
                           </span>
-                          <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
-                            {totalItemsCount} {isPl ? 'szt.' : 'items'}
+                          <span translate="no" className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                            {`${totalItemsCount} ${isPl ? 'szt.' : 'items'}`}
                           </span>
                         </div>
                         <div className="text-right">
                           <span className="text-[9px] uppercase tracking-widest text-muted-foreground block">
                             {isPl ? 'RAZEM CAŁY STOLIK' : 'TABLE GRAND TOTAL'}
                           </span>
-                          <span className="text-xl font-bold tabular-nums text-primary tracking-tight">
-                            {grandTotal.toFixed(2)} PLN
+                          <span translate="no" className="text-xl font-bold tabular-nums text-primary tracking-tight">
+                            {`${(grandTotalGrosz / 100).toFixed(2)} PLN`}
                           </span>
                         </div>
                       </div>
@@ -888,8 +875,8 @@ export default function DineInOrderClient({
             <span className="text-[9px] uppercase tracking-wider text-muted-foreground block">
               {isPl ? 'Twój koszyk' : 'Your Basket'}
             </span>
-            <span className="text-sm font-bold text-foreground font-mono">
-              {itemsSubtotal.toFixed(2)} PLN ({basket.reduce((sum, i) => sum + i.quantity, 0)} {isPl ? 'szt.' : 'items'})
+            <span translate="no" className="text-sm font-bold text-foreground font-mono">
+              {`${itemsSubtotal.toFixed(2)} PLN (${basket.reduce((sum, i) => sum + i.quantity, 0)} ${isPl ? 'szt.' : 'items'})`}
             </span>
           </div>
           <Button
@@ -897,7 +884,7 @@ export default function DineInOrderClient({
             className="bg-[var(--orange)] hover:bg-[#ffad52] text-foreground font-bold text-xs uppercase tracking-wider px-6 py-2.5 flex items-center gap-2"
           >
             <ShoppingCart className="w-4 h-4" />
-            {isPl ? 'Złóż Zamówienie' : 'Place Order'}
+            <span>{isPl ? 'Złóż Zamówienie' : 'Place Order'}</span>
           </Button>
         </div>
       )}
@@ -926,11 +913,11 @@ export default function DineInOrderClient({
               {basket.map((item) => (
                 <div key={item.menuItem.id} className="p-3 bg-card border border-primary/5 rounded space-y-2 text-xs">
                   <div className="flex justify-between items-start gap-4">
-                    <span className="font-semibold text-foreground font-sans">
+                    <span translate="no" className="font-semibold text-foreground font-sans">
                       {isPl ? item.menuItem.name_pl : item.menuItem.name_en}
                     </span>
-                    <span className="font-bold text-foreground font-mono">
-                      {(item.menuItem.price * item.quantity).toFixed(2)} PLN
+                    <span translate="no" className="font-bold text-foreground font-mono whitespace-nowrap">
+                      {`${(item.menuItem.price * item.quantity).toFixed(2)} PLN`}
                     </span>
                   </div>
 
@@ -1027,7 +1014,7 @@ export default function DineInOrderClient({
             <div className="border-t border-primary/10 pt-4 space-y-4">
               <div className="flex justify-between items-center text-sm font-bold">
                 <span>{isPl ? 'Suma częściowa:' : 'Subtotal:'}</span>
-                <span className="text-primary font-mono text-lg">{itemsSubtotal.toFixed(2)} PLN</span>
+                <span translate="no" className="text-primary font-mono text-lg">{`${itemsSubtotal.toFixed(2)} PLN`}</span>
               </div>
 
               <Button

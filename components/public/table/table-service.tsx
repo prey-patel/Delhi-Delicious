@@ -92,7 +92,7 @@ export default function TableService({token,id,pl,orders,update,more}:Props){
     {(panel==='waiter'||panel==='water')&&!pending(panel)&&<button disabled={busy} className={submit} onClick={()=>send(panel)}>{t('Confirm','Potwierdź')} · {serviceLabels[panel][pl?1:0]}</button>}
     {feedback}
     {panel==='bill'&&!pending('bill')&&<div className="space-y-4 rounded-xl bg-white p-4">
-      <h3 className="font-serif text-xl">{t('Amount due','Do zapłaty')} · {money(check.total)}</h3>
+      <h3 className="font-serif text-xl">{t('Amount due','Do zapłaty')} · <span translate="no">{money(check.total)}</span></h3>
       <div className="flex flex-wrap gap-2">
         {(['together','equal','items'] as const).map((mode,i)=><button key={mode} disabled={mode==='items'&&!check.byItem}
           className={button+' aria-pressed:ring-2 aria-pressed:ring-primary'} aria-pressed={bill.mode===mode}
@@ -101,11 +101,11 @@ export default function TableService({token,id,pl,orders,update,more}:Props){
       </div>
       {bill.mode!=='together'&&<label>{t('Guests','Goście')} <select className={button} value={bill.people} onChange={e=>setBill({...bill,people:+e.target.value,seats:{}})}>{Array.from({length:29},(_,i)=><option key={i}>{i+2}</option>)}</select></label>}
       {bill.mode==='items'&&check.units.map(u=><label key={u.key} className="flex items-center justify-between gap-2 border-b pb-2">
-        <span>{pl?u.pl:u.en} · {money(u.price)}</span>
+        <span translate="no">{pl?u.pl:u.en} · {money(u.price)}</span>
         <select className={button} value={u.seat} onChange={e=>setBill({...bill,seats:{...bill.seats,[u.key]:+e.target.value}})}>
           {check.shares.map((_,i)=><option value={i} key={i}>{t('Guest','Osoba')} {i+1}</option>)}
         </select></label>)}
-      {bill.mode!=='together'&&check.shares.map((v,i)=><p key={i}>{t('Guest','Osoba')} {i+1} · <strong>{money(v)}</strong></p>)}
+      {bill.mode!=='together'&&check.shares.map((v,i)=><p key={i}>{t('Guest','Osoba')} {i+1} · <strong translate="no">{money(v)}</strong></p>)}
       {!check.valid&&<p>{t('Assign at least one dish to each guest.','Przypisz każdej osobie przynajmniej jedno danie.')}</p>}
       <p>{t('Pay with the waiter. New orders pause until staff clear the request.','Zapłać u kelnera. Domówienia będą dostępne po obsłużeniu prośby.')}</p>
       <button className={submit} disabled={busy||!check.valid} onClick={()=>send('bill')}>{t('Send bill request','Wyślij prośbę o rachunek')}</button>

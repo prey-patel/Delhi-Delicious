@@ -36,13 +36,17 @@ export default function DomSafetyPatch() {
     const originalInsertBefore = Node.prototype.insertBefore;
     Node.prototype.insertBefore = function <T extends Node>(newNode: T, referenceNode: Node | null): T {
       if (referenceNode && referenceNode.parentNode !== this) {
+        let directRef: Node | null = referenceNode.parentNode;
+        while (directRef && directRef.parentNode !== this) {
+          directRef = directRef.parentNode;
+        }
         if (process.env.NODE_ENV === 'development') {
           console.warn(
-            '[DomSafetyPatch] Suppressed insertBefore error — reference node is not a direct descendant.',
-            'This is typically caused by a browser extension modifying the DOM.'
+            '[DomSafetyPatch] Redirected insertBefore — reference node was moved inside a wrapper.',
+            'This is typically caused by browser translation or an extension modifying the DOM.'
           );
         }
-        return newNode;
+        return originalInsertBefore.call(this, newNode, directRef ?? null) as T;
       }
       return originalInsertBefore.call(this, newNode, referenceNode) as T;
     };

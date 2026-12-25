@@ -27,7 +27,7 @@ async function tableFor(token:string){
 }
 async function tickets(id:string){
   const {data,error}=await createAdminClient().from('orders')
-    .select('id,reference_code,status,created_at,total_amount,payment_method,payment_status,order_items(id,item_name_pl,item_name_en,quantity,unit_price)')
+    .select('id,reference_code,status,created_at,total_amount,payment_method,payment_status,order_items(id,menu_item_id,item_name_pl,item_name_en,quantity,unit_price)')
     .eq('table_session_id',id).order('created_at',{ascending:false})
   if(error) throw error
   return data

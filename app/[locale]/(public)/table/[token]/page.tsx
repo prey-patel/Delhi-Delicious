@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
@@ -147,6 +148,7 @@ export default async function TableOrderingPage({ params }: Props) {
         payment_method,
         order_items (
           id,
+          menu_item_id,
           item_name_pl,
           item_name_en,
           quantity,
@@ -173,6 +175,20 @@ export default async function TableOrderingPage({ params }: Props) {
                 {locale === 'pl' ? `Sala: ${table.section}` : `Section: ${table.section}`}
               </span>
             )}
+            <span className="inline-flex items-center rounded-full border border-primary/20 bg-white p-0.5 text-[11px] font-bold" translate="no">
+              <Link
+                href={`/pl/table/${encodeURIComponent(token)}`}
+                className={`px-2.5 py-0.5 rounded-full transition-colors ${locale === 'pl' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                PL
+              </Link>
+              <Link
+                href={`/en/table/${encodeURIComponent(token)}`}
+                className={`px-2.5 py-0.5 rounded-full transition-colors ${locale === 'en' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                EN
+              </Link>
+            </span>
           </div>
 
           {/* Title */}

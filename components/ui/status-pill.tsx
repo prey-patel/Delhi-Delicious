@@ -23,7 +23,7 @@ export default function StatusPill({ status, label, className = '' }: StatusPill
       className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-sans font-bold tracking-widest uppercase border ${styles[status]} ${className}`}
     >
       <span className="w-1.5 h-1.5 rounded-full bg-current mr-1.5" />
-      {label}
+      <span>{label}</span>
     </span>
   );
 }

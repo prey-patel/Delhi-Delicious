@@ -521,3 +521,49 @@ test('KDS alert logic enables sound by default, handles TIMED_OUT reconnects, an
     false
   );
 });
+
+test('consolidateTableOrders preserves chronological order, uses stable dish keys and exact grosz totals', () => {
+  const ts = loadModule('lib/table-service.ts');
+  const summary = ts.consolidateTableOrders(
+    [
+      {
+        id: 'order-2',
+        status: 'approved',
+        created_at: '2026-12-25T13:40:34.503Z',
+        total_amount: 76,
+        order_items: [
+          { id: 'oi-3', menu_item_id: 'chicken-makhani', item_name_pl: 'Chicken Makhani', item_name_en: 'Chicken Makhani', quantity: 1, unit_price: 36 },
+          { id: 'oi-4', menu_item_id: 'lamb-makhani', item_name_pl: 'Lamb Makhani', item_name_en: 'Lamb Makhani', quantity: 1, unit_price: 40 },
+        ],
+      },
+      {
+        id: 'order-1',
+        status: 'ready_for_pickup',
+        created_at: '2026-12-25T13:37:10.177Z',
+        total_amount: 50,
+        order_items: [
+          { id: 'oi-1', menu_item_id: 'chicken-makhani', item_name_pl: 'Chicken Makhani', item_name_en: 'Chicken Makhani', quantity: 1, unit_price: 36 },
+          { id: 'oi-2', menu_item_id: 'garlic-naan', item_name_pl: 'Garlic Naan', item_name_en: 'Garlic Naan', quantity: 1, unit_price: 14 },
+        ],
+      },
+      {
+        id: 'order-cancelled',
+        status: 'cancelled',
+        created_at: '2026-12-25T13:42:00.000Z',
+        total_amount: 99,
+        order_items: [
+          { id: 'oi-x', menu_item_id: 'garlic-naan', item_name_pl: 'Garlic Naan', item_name_en: 'Garlic Naan', quantity: 1, unit_price: 99 },
+        ],
+      },
+    ],
+    false
+  );
+
+  assert.equal(summary.totalItemsCount, 4);
+  assert.equal(summary.grandTotalGrosz, 12600);
+  assert.deepEqual(summary.items, [
+    { key: 'chicken-makhani', name: 'Chicken Makhani', quantity: 2, totalGrosz: 7200 },
+    { key: 'garlic-naan', name: 'Garlic Naan', quantity: 1, totalGrosz: 1400 },
+    { key: 'lamb-makhani', name: 'Lamb Makhani', quantity: 1, totalGrosz: 4000 },
+  ]);
+});
