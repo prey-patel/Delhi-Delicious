@@ -458,10 +458,12 @@ export function UpdateEtaModal({ isOpen, onClose, orderType, onSubmit }: UpdateE
 
 // 5. Complete Order Modal (Payment received confirmation)
 interface CompleteOrderModalProps extends BaseModalProps {
+  orderType?: string;
   onSubmit: (paymentReceived: boolean) => void;
 }
 
-export function CompleteOrderModal({ isOpen, onClose, onSubmit }: CompleteOrderModalProps) {
+export function CompleteOrderModal({ isOpen, onClose, orderType, onSubmit }: CompleteOrderModalProps) {
+  const isDineIn = orderType === 'dine_in';
   const [paymentReceived, setPaymentReceived] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
 
@@ -500,7 +502,7 @@ export function CompleteOrderModal({ isOpen, onClose, onSubmit }: CompleteOrderM
         <div className="flex justify-between items-center border-b border-green-500/10 pb-3">
           <h3 id="complete-modal-title" className="text-lg font-serif font-bold text-green-600 [.admin-theme_&]:text-green-800 dark:text-green-400 flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-green-500 [.admin-theme_&]:text-green-700 dark:text-green-400" />
-            Complete Order
+            {isDineIn ? 'Mark Order Served' : 'Complete Order'}
           </h3>
           <button 
             type="button" 
@@ -514,23 +516,33 @@ export function CompleteOrderModal({ isOpen, onClose, onSubmit }: CompleteOrderM
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <p className="text-xs text-muted-foreground/90 leading-relaxed font-light">
-            You are marking this order request as completed. This moves the order into its final archive state.
+            {isDineIn
+              ? 'This marks the dishes as delivered to the table. Leave payment unchecked to keep the table check open until settled in Waiter & Tables.'
+              : 'You are marking this order request as completed. This moves the order into its final archive state.'}
           </p>
 
-          <label className="flex items-center gap-3 p-3.5 bg-background border border-border rounded cursor-pointer hover:border-primary select-none transition-colors">
+          <label className={`flex items-start gap-3 p-3.5 border rounded cursor-pointer select-none transition-colors ${
+            isDineIn
+              ? 'bg-amber-50/60 border-amber-300 hover:border-amber-500'
+              : 'bg-background border-border hover:border-primary'
+          }`}>
             <input
               type="checkbox"
               checked={paymentReceived}
               onChange={(e) => setPaymentReceived(e.target.checked)}
-              className="h-4 w-4 border-border bg-background text-primary focus:ring-primary rounded cursor-pointer"
+              className="mt-0.5 h-4 w-4 border-border bg-background text-primary focus:ring-primary rounded cursor-pointer"
             />
-            <span className="text-xs font-semibold text-foreground">
-              Confirm payment was received (Marks payment status as paid)
+            <span className="text-xs font-semibold text-foreground leading-snug">
+              {isDineIn
+                ? 'Guest already paid this single round early (removes it from Request Bill)'
+                : 'Confirm payment was received (Marks payment status as paid)'}
             </span>
           </label>
 
-          <p className="text-[10px] text-muted-foreground/50 leading-relaxed font-light">
-            * If unchecked, the order payment status will remain pending.
+          <p className="text-[10px] text-muted-foreground/70 leading-relaxed font-light">
+            {isDineIn
+              ? '* Recommended: leave unchecked and collect the whole table together under Waiter & Tables -> Paid & Close Table.'
+              : '* If unchecked, the order payment status will remain pending.'}
           </p>
 
           <div className="flex justify-end gap-2.5 pt-2 border-t border-border">
@@ -545,7 +557,7 @@ export function CompleteOrderModal({ isOpen, onClose, onSubmit }: CompleteOrderM
               type="submit"
               className="px-5 py-2 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-bold text-xs uppercase tracking-wider rounded shadow transition-all"
             >
-              Complete Order
+              {isDineIn ? 'Mark Served' : 'Complete Order'}
             </button>
           </div>
         </form>

@@ -38,7 +38,7 @@ const groups = [
   ]},
   {title:['Restaurant','Restauracja'],items:[
     {href:a.menu,icon:BookOpen,label:['Menu','Menu']},
-    {href:a.tables,icon:Layers,label:['Tables & QR','Stoliki i QR']},
+    {href:a.tables,icon:Layers,label:['Waiter & Tables','Kelner i stoliki']},
     {href:a.inquiries,icon:Mail,label:['Messages','Wiadomości']},
     {href:a.reviews,icon:Star,label:['Reviews','Opinie']},
   ]},

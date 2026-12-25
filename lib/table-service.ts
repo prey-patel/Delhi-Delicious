@@ -45,6 +45,8 @@ export type ConsolidatedTableSummary = {
   items: ConsolidatedTableItem[];
   totalItemsCount: number;
   grandTotalGrosz: number;
+  paidTotalGrosz: number;
+  balanceDueGrosz: number;
 };
 
 type ConsolidatableOrderItem = {
@@ -59,6 +61,7 @@ type ConsolidatableOrderItem = {
 type ConsolidatableOrder = {
   id?: string;
   status: string;
+  payment_status?: string | null;
   created_at?: string | null;
   total_amount?: number | string | null;
   order_items?: ConsolidatableOrderItem[] | null;
@@ -82,10 +85,15 @@ export function consolidateTableOrders(
 
   const byKey = new Map<string, ConsolidatedTableItem>();
   let grandTotalGrosz = 0;
+  let paidTotalGrosz = 0;
   let totalItemsCount = 0;
 
   for (const order of activeOrders) {
-    grandTotalGrosz += Math.round(Number(order.total_amount || 0) * 100);
+    const orderGrosz = Math.round(Number(order.total_amount || 0) * 100);
+    grandTotalGrosz += orderGrosz;
+    if (order.payment_status === 'paid') {
+      paidTotalGrosz += orderGrosz;
+    }
     if (!Array.isArray(order.order_items)) continue;
 
     for (const oi of order.order_items) {
@@ -114,5 +122,7 @@ export function consolidateTableOrders(
     items: Array.from(byKey.values()),
     totalItemsCount,
     grandTotalGrosz,
+    paidTotalGrosz,
+    balanceDueGrosz: Math.max(0, grandTotalGrosz - paidTotalGrosz),
   };
 }

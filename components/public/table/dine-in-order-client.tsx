@@ -759,18 +759,28 @@ export default function DineInOrderClient({
               <div className="space-y-3">
                 {existingOrders.map((order) => (
                   <PremiumCard key={order.id} hoverable={false} className="bg-card border-primary/5 p-4 text-xs text-left space-y-3">
-                    <div className="flex justify-between items-center border-b border-primary/5 pb-2">
+                    <div className="flex justify-between items-center border-b border-primary/5 pb-2 gap-2">
                       <span className="font-mono text-muted-foreground/60 select-all">
                         <TrackingCode code={order.reference_code} pl={isPl}/>
                       </span>
-                      <StatusPill 
-                        status={
-                          order.status === 'completed' || order.status === 'delivered' || order.status === 'ready_for_pickup' || order.status === 'approved' ? 'success' :
-                          order.status === 'rejected' ? 'error' :
-                          order.status === 'cancelled' ? 'warning' : 'info'
-                        } 
-                        label={getDineInStatusLabel(order.status, isPl)} 
-                      />
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {order.payment_status === 'paid' && (
+                          <span
+                            translate="no"
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300"
+                          >
+                            {isPl ? 'Opłacone ✓' : 'Paid ✓'}
+                          </span>
+                        )}
+                        <StatusPill 
+                          status={
+                            order.status === 'completed' || order.status === 'delivered' || order.status === 'ready_for_pickup' || order.status === 'approved' ? 'success' :
+                            order.status === 'rejected' ? 'error' :
+                            order.status === 'cancelled' ? 'warning' : 'info'
+                          } 
+                          label={getDineInStatusLabel(order.status, isPl)} 
+                        />
+                      </div>
                     </div>
                     <div className="space-y-1">
                       {order.order_items.map((oi: any) => (
@@ -800,6 +810,8 @@ export default function DineInOrderClient({
                     items: consolidatedItems,
                     totalItemsCount,
                     grandTotalGrosz,
+                    paidTotalGrosz,
+                    balanceDueGrosz,
                   } = consolidateTableOrders(existingOrders, isPl);
                   if (consolidatedItems.length === 0) return null;
 
@@ -840,22 +852,42 @@ export default function DineInOrderClient({
                       </div>
 
                       {/* Footer Totals */}
-                      <div className="flex flex-wrap justify-between gap-3 items-center pt-4 border-t border-primary/20 mt-3 text-sm">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground">
-                            {isPl ? 'Łącznie pozycji:' : 'Total items:'}
-                          </span>
-                          <span translate="no" className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
-                            {`${totalItemsCount} ${isPl ? 'szt.' : 'items'}`}
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-[9px] uppercase tracking-widest text-muted-foreground block">
-                            {isPl ? 'RAZEM CAŁY STOLIK' : 'TABLE GRAND TOTAL'}
-                          </span>
-                          <span translate="no" className="text-xl font-bold tabular-nums text-primary tracking-tight">
-                            {`${(grandTotalGrosz / 100).toFixed(2)} PLN`}
-                          </span>
+                      <div className="space-y-2.5 pt-4 border-t border-primary/20 mt-3 text-sm">
+                        {paidTotalGrosz > 0 && (
+                          <div className="space-y-1 rounded-lg bg-background/70 border border-border px-3 py-2 text-xs">
+                            <div className="flex justify-between text-muted-foreground">
+                              <span>{isPl ? 'Łącznie zamówiono:' : 'Total ordered:'}</span>
+                              <span translate="no" className="font-mono font-semibold text-foreground">
+                                {`${(grandTotalGrosz / 100).toFixed(2)} PLN`}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-emerald-700 font-semibold">
+                              <span>{isPl ? 'Już opłacono:' : 'Already paid:'}</span>
+                              <span translate="no" className="font-mono">
+                                {`-${(paidTotalGrosz / 100).toFixed(2)} PLN`}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap justify-between gap-3 items-center">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground">
+                              {isPl ? 'Łącznie pozycji:' : 'Total items:'}
+                            </span>
+                            <span translate="no" className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                              {`${totalItemsCount} ${isPl ? 'szt.' : 'items'}`}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[9px] uppercase tracking-widest text-muted-foreground block">
+                              {paidTotalGrosz > 0
+                                ? (isPl ? 'POZOSTAŁO DO ZAPŁATY' : 'REMAINING DUE')
+                                : (isPl ? 'RAZEM CAŁY STOLIK' : 'TABLE GRAND TOTAL')}
+                            </span>
+                            <span translate="no" className="text-xl font-bold tabular-nums text-primary tracking-tight">
+                              {`${(balanceDueGrosz / 100).toFixed(2)} PLN`}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </PremiumCard>

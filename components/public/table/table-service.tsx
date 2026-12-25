@@ -22,6 +22,9 @@ export default function TableService({token,id,pl,orders,update,more}:Props){
   const [message,setMessage]=useState('')
   const t=(en:string,pol:string)=>pl?pol:en
   const check=calculateBill(orders,bill)
+  const paidPrior=orders
+    .filter(o=>!['cancelled','rejected'].includes(o.status)&&o.payment_status==='paid')
+    .reduce((sum,o)=>sum+Math.round(Number(o.total_amount)*100),0)
   const pending=(k:ServiceKind)=>requests.find(r=>r.kind===k&&(r.state!=='done'||k==='feedback'))
   useEffect(()=>{
     let stopped=false,loading=false
@@ -93,6 +96,9 @@ export default function TableService({token,id,pl,orders,update,more}:Props){
     {feedback}
     {panel==='bill'&&!pending('bill')&&<div className="space-y-4 rounded-xl bg-white p-4">
       <h3 className="font-serif text-xl">{t('Amount due','Do zapłaty')} · <span translate="no">{money(check.total)}</span></h3>
+      {paidPrior>0&&<p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+        {t(`Already paid earlier: ${money(paidPrior)} (excluded from this bill request).`,`Wcześniej opłacono: ${money(paidPrior)} (pominięto w tym rachunku).`)}
+      </p>}
       <div className="flex flex-wrap gap-2">
         {(['together','equal','items'] as const).map((mode,i)=><button key={mode} disabled={mode==='items'&&!check.byItem}
           className={button+' aria-pressed:ring-2 aria-pressed:ring-primary'} aria-pressed={bill.mode===mode}

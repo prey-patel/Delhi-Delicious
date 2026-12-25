@@ -1280,7 +1280,7 @@ export default function OrderDetailsClient({
                   disabled={isPending}
                   className="bg-green-600 hover:bg-green-700 text-white font-bold text-[10px] uppercase tracking-wider px-4 py-2"
                 >
-                  {t('completeButton')}
+                  {order.order_type === 'dine_in' ? (locale === 'pl' ? 'Podano' : 'Mark Served') : t('completeButton')}
                 </Button>
               )}
 
@@ -1701,6 +1701,7 @@ export default function OrderDetailsClient({
         <CompleteOrderModal
           isOpen={true}
           onClose={() => setModalType(null)}
+          orderType={order.order_type}
           onSubmit={handleModalSubmit}
         />
       )}

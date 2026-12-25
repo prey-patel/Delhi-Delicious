@@ -788,7 +788,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
                               disabled={isPending}
                               className="bg-green-600 hover:bg-green-700 text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                             >
-                              {t('completeButton')}
+                              {order.order_type === 'dine_in' ? (pl ? 'Podano' : 'Mark Served') : t('completeButton')}
                             </Button>
                           )}
 
@@ -997,7 +997,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
                         disabled={isPending}
                         className="bg-green-600 hover:bg-green-700 text-white font-bold text-[10px] uppercase tracking-wider px-2.5 py-1"
                       >
-                        {t('completeButton')}
+                        {order.order_type === 'dine_in' ? (pl ? 'Podano' : 'Mark Served') : t('completeButton')}
                       </Button>
                     )}
 
@@ -1080,6 +1080,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
         <CompleteOrderModal
           isOpen={true}
           onClose={handleCloseModal}
+          orderType={selectedOrder.order_type}
           onSubmit={handleModalSubmit}
         />
       )}

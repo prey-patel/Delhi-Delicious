@@ -4,13 +4,19 @@ import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
 import { DELIVERY_AND_SERVICE_ROLES } from '@/lib/auth/roles';
 import { getCanonicalAppUrl } from '@/lib/seo/site-url';
-import TablesManagement from '@/components/admin/tables/tables-management';
+import TablesWorkspaceShell from '@/components/admin/tables/tables-workspace-shell';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminTablesPage() {
   const profile = await requireAdminPageRoles(DELIVERY_AND_SERVICE_ROLES);
-  if (profile.role === 'staff') return <ServiceBoard />;
+  if (profile.role === 'staff') {
+    return (
+      <div className="space-y-6 text-left">
+        <ServiceBoard />
+      </div>
+    );
+  }
 
   const supabase = await createClient();
   const siteUrl = getCanonicalAppUrl();
@@ -54,8 +60,7 @@ export default async function AdminTablesPage() {
         </div>
       </div>
 
-      <ServiceBoard />
-      <TablesManagement
+      <TablesWorkspaceShell
         initialTables={tables || []}
         initialSessions={activeSessions || []}
         initialOrders={activeOrders || []}
