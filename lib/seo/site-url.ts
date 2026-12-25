@@ -1,10 +1,31 @@
-// Search and social links always point to the public domain, including on previews.
-export function getSiteUrl() {
-  return 'https://delhidelicious.pl';
+const DEFAULT_LIVE_APP_URL = 'https://delhi-delicious.vercel.app';
+
+function normalizeHttpOrigin(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    if (url.protocol === 'https:' || url.protocol === 'http:') {
+      return url.origin.replace(/\/+$/, '');
+    }
+  } catch {
+    // Skip malformed URL candidates
+  }
+  return null;
 }
 
 /**
- * Trusted server-side origin for transactional emails and QR links.
+ * Trusted server-side origin for transactional emails, QR links, SEO canonicals,
+ * sitemaps, robots.txt, Open Graph tags, and structured data.
+ *
+ * Resolution order:
+ * 1. Explicit APP_BASE_URL (when set in environment)
+ * 2. Vercel's automatic VERCEL_PROJECT_PRODUCTION_URL (currently delhi-delicious.vercel.app;
+ *    automatically switches to delhidelicious.pl once set as primary domain in Vercel)
+ * 3. Explicit NEXT_PUBLIC_SITE_URL
+ * 4. Safe live fallback (https://delhi-delicious.vercel.app) until delhidelicious.pl is cut over
+ *
  * Never derives origins from untrusted HTTP Host headers.
  */
 export function getCanonicalAppUrl(): string {
@@ -14,21 +35,22 @@ export function getCanonicalAppUrl(): string {
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : undefined,
     process.env.NEXT_PUBLIC_SITE_URL,
-    getSiteUrl(),
+    DEFAULT_LIVE_APP_URL,
   ];
 
   for (const raw of candidates) {
-    if (!raw) continue;
-    try {
-      const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
-      if (url.protocol === 'https:' || url.protocol === 'http:') {
-        return url.toString().replace(/\/+$/, '');
-      }
-    } catch {
-      // Skip malformed URL candidates
-    }
+    const normalized = normalizeHttpOrigin(raw);
+    if (normalized) return normalized;
   }
-  return getSiteUrl();
+  return DEFAULT_LIVE_APP_URL;
+}
+
+/**
+ * Active public site URL used for canonicals, sitemap, robots.txt, Open Graph images, and JSON-LD.
+ * Uses the active live deployment origin so links and images never 404 on Hostinger prior to DNS cutover.
+ */
+export function getSiteUrl(): string {
+  return getCanonicalAppUrl();
 }
 
 const TRUSTED_QR_HOST_RE =
@@ -40,18 +62,18 @@ const TRUSTED_QR_HOST_RE =
  * before custom domain DNS cutover.
  */
 export function resolveTrustedQrBaseUrl(fallbackUrl: string, browserOrigin?: string | null): string {
+  const cleanFallback = normalizeHttpOrigin(fallbackUrl) ?? DEFAULT_LIVE_APP_URL;
   if (browserOrigin) {
-    try {
-      const parsed = new URL(browserOrigin);
-      const isHttp = parsed.protocol === 'https:' || parsed.protocol === 'http:';
-      if (isHttp && TRUSTED_QR_HOST_RE.test(parsed.hostname)) {
-        return parsed.origin.replace(/\/+$/, '');
+    const normalizedBrowser = normalizeHttpOrigin(browserOrigin);
+    if (normalizedBrowser) {
+      const browserHost = new URL(normalizedBrowser).hostname;
+      const fallbackHost = new URL(cleanFallback).hostname;
+      if (browserHost === fallbackHost || TRUSTED_QR_HOST_RE.test(browserHost)) {
+        return normalizedBrowser;
       }
-    } catch {
-      // Ignore invalid origin
     }
   }
-  return fallbackUrl.replace(/\/+$/, '');
+  return cleanFallback;
 }
 
 export function publicUrl(locale: string, path = '/') {

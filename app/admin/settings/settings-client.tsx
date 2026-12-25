@@ -64,6 +64,7 @@ type SettingsClientProps = {
   deliveryRules: any[];
   packagingFees: any[];
   holidayClosures: any[];
+  defaultSiteUrl?: string;
   galleryImages: {
     id: string;
     file_path: string;
@@ -83,6 +84,7 @@ export default function SettingsClient({
   deliveryRules: initialRules,
   packagingFees: initialFees,
   holidayClosures: initialClosures,
+  defaultSiteUrl = 'https://delhi-delicious.vercel.app',
   galleryImages
 }: SettingsClientProps) {
   const [activeTab, setActiveTab] = useState<TabType>('profile');
@@ -126,7 +128,10 @@ export default function SettingsClient({
     restaurant_country: systemSettings.restaurant_country || 'Poland',
     restaurant_phone: systemSettings.restaurant_phone || restaurant.phone,
     restaurant_email: systemSettings.restaurant_email || restaurant.email,
-    site_url: systemSettings.site_url || 'http://localhost:3000',
+    site_url:
+      systemSettings.site_url && !/^https?:\/\/localhost(?::\d+)?(?:\/|$)/i.test(String(systemSettings.site_url))
+        ? systemSettings.site_url
+        : defaultSiteUrl,
     google_maps_link: systemSettings.google_maps_link || '',
     short_description: systemSettings.short_description || ''
   });

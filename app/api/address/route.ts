@@ -1,5 +1,6 @@
 import {NextRequest, NextResponse} from 'next/server'
 import {isRateLimited, hashRateLimitIdentifier} from '@/lib/security/rate-limit'
+import {getCanonicalAppUrl} from '@/lib/seo/site-url'
 import {z} from 'zod'
 
 const requestSchema=z.union([z.object({
@@ -40,7 +41,7 @@ async function reversePin(latitude:number,longitude:number){
   // Use native OSM names. Photon rejects unsupported explicit language codes.
   const params=new URLSearchParams({lat:latitude.toFixed(5),lon:longitude.toFixed(5),radius:'1',limit:'12'})
   const res=await fetch('https://photon.komoot.io/reverse?'+params,{
-    cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'User-Agent':'DelhiDelicious/1.0 (https://delhidelicious.pl)'}
+    cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'User-Agent':`DelhiDelicious/1.0 (${getCanonicalAppUrl()})`}
   })
   if(!res.ok)return reply({},503)
   const data=await res.json()

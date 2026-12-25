@@ -408,4 +408,48 @@ test('table QR base URL prefers active trusted Vercel/custom domain origin and b
     siteUrl.resolveTrustedQrBaseUrl('https://delhidelicious.pl', 'https://evil-phishing.example'),
     'https://delhidelicious.pl'
   );
+  assert.equal(
+    siteUrl.resolveTrustedQrBaseUrl('https://custom-staging.example', 'https://custom-staging.example'),
+    'https://custom-staging.example'
+  );
+});
+
+test('getSiteUrl and getCanonicalAppUrl follow active Vercel/env domain instead of hardcoding unmigrated domain', () => {
+  const defaultMod = loadModule('lib/seo/site-url.ts', {}, {
+    APP_BASE_URL: '',
+    NEXT_PUBLIC_SITE_URL: '',
+    VERCEL_PROJECT_PRODUCTION_URL: '',
+  });
+  assert.equal(defaultMod.getSiteUrl(), 'https://delhi-delicious.vercel.app');
+  assert.equal(defaultMod.publicUrl('pl', '/menu'), 'https://delhi-delicious.vercel.app/pl/menu');
+  assert.equal(defaultMod.alternateUrls('/').en, 'https://delhi-delicious.vercel.app/en');
+
+  const vercelMod = loadModule('lib/seo/site-url.ts', {}, {
+    APP_BASE_URL: '',
+    NEXT_PUBLIC_SITE_URL: 'https://delhidelicious.pl',
+    VERCEL_PROJECT_PRODUCTION_URL: 'delhi-delicious.vercel.app',
+  });
+  assert.equal(vercelMod.getSiteUrl(), 'https://delhi-delicious.vercel.app');
+
+  const cutoverMod = loadModule('lib/seo/site-url.ts', {}, {
+    APP_BASE_URL: '',
+    NEXT_PUBLIC_SITE_URL: '',
+    VERCEL_PROJECT_PRODUCTION_URL: 'delhidelicious.pl',
+  });
+  assert.equal(cutoverMod.getSiteUrl(), 'https://delhidelicious.pl');
+  assert.equal(cutoverMod.publicUrl('en', '/order'), 'https://delhidelicious.pl/en/order');
+
+  const overrideMod = loadModule('lib/seo/site-url.ts', {}, {
+    APP_BASE_URL: 'https://delhidelicious.pl/trailing/',
+    NEXT_PUBLIC_SITE_URL: '',
+    VERCEL_PROJECT_PRODUCTION_URL: 'delhi-delicious.vercel.app',
+  });
+  assert.equal(overrideMod.getCanonicalAppUrl(), 'https://delhidelicious.pl');
+
+  const invalidMod = loadModule('lib/seo/site-url.ts', {}, {
+    APP_BASE_URL: 'javascript:alert(1)',
+    NEXT_PUBLIC_SITE_URL: 'not a url',
+    VERCEL_PROJECT_PRODUCTION_URL: 'delhi-delicious.vercel.app',
+  });
+  assert.equal(invalidMod.getSiteUrl(), 'https://delhi-delicious.vercel.app');
 });

@@ -47,7 +47,8 @@ test('Google predictions and details use the same session, reject malformed inpu
   let fail=false
   const {POST}=load('app/api/address/route.ts',{
     'next/server':{NextResponse:{json:(body,{status})=>({body,status})}},
-    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited:false}),hashRateLimitIdentifier:(...a)=>a.join(':')}
+    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited:false}),hashRateLimitIdentifier:(...a)=>a.join(':')},
+    '@/lib/seo/site-url':{getCanonicalAppUrl:()=>'https://delhi-delicious.vercel.app'}
   },async(url,options)=>{
     calls.push({url,options})
     return {ok:!fail,json:async()=>options.method==='POST'?{suggestions:[{placePrediction:{placeId:'abcdef',text:{text:'Test 1'}}}]}:{
@@ -74,7 +75,8 @@ test('location lookup validates coordinates and returns only nearby Polish addre
   const location={lat:52.29,lng:21.11}
   const {POST}=load('app/api/address/route.ts',{
     'next/server':{NextResponse:{json:(body,{status})=>({body,status})}},
-    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited}),hashRateLimitIdentifier:(...a)=>a.join(':')}
+    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited}),hashRateLimitIdentifier:(...a)=>a.join(':')},
+    '@/lib/seo/site-url':{getCanonicalAppUrl:()=>'https://delhi-delicious.vercel.app'}
   },async(url,options)=>{
     calls++
     assert.equal(options.cache,'no-store')
@@ -107,7 +109,8 @@ test('pin search only uses Photon and ranks nearby Polish buildings by distance'
   let features=[building(52.29,'5','DE'),building(52.291,'1'),building(52.2902,'2'),building(52.29,undefined)]
   const {POST}=load('app/api/address/route.ts',{
     'next/server':{NextResponse:{json:(body,{status})=>({body,status})}},
-    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited:false}),hashRateLimitIdentifier:(...a)=>a.join(':')}
+    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited:false}),hashRateLimitIdentifier:(...a)=>a.join(':')},
+    '@/lib/seo/site-url':{getCanonicalAppUrl:()=>'https://delhi-delicious.vercel.app'}
   },async(url,options)=>{
     assert.equal(new URL(url).origin,'https://photon.komoot.io')
     assert.equal(new URL(url).searchParams.has('lang'),false)

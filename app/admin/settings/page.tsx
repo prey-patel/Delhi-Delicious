@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
 import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
+import { getCanonicalAppUrl } from '@/lib/seo/site-url';
 import SettingsClient from './settings-client';
 
 export const dynamic = 'force-dynamic';
@@ -74,6 +75,7 @@ export default async function AdminSettingsPage() {
       packagingFees={packagingFeesRes.data || []}
       holidayClosures={holidayClosuresRes.data || []}
       galleryImages={galleryImages}
+      defaultSiteUrl={getCanonicalAppUrl()}
     />
   );
 }

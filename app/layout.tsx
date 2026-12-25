@@ -1,25 +1,30 @@
 import { headers } from 'next/headers';
 import { ReactNode } from 'react';
+import type { Metadata } from 'next';
+import { getSiteUrl } from '@/lib/seo/site-url';
 import './typography.css';
 import PwaRegister from '@/components/pwa-register';
 import DomSafetyPatch from '@/components/common/dom-safety-patch';
 import './globals.css';
 
-export const metadata = {
-  icons: {
-    icon: '/icon-192.png',
-    shortcut: '/icon-192.png',
-    apple: '/icon-192.png',
-  },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'default',
-    title: 'Delhi Delicious',
-  },
-  formatDetection: {
-    telephone: false,
-  },
-};
+export function generateMetadata(): Metadata {
+  return {
+    metadataBase: new URL(getSiteUrl()),
+    icons: {
+      icon: '/icon-192.png',
+      shortcut: '/icon-192.png',
+      apple: '/icon-192.png',
+    },
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: 'default',
+      title: 'Delhi Delicious',
+    },
+    formatDetection: {
+      telephone: false,
+    },
+  };
+}
 
 export const viewport = {
   themeColor: '#ff962f',

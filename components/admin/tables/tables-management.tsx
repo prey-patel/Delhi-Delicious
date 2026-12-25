@@ -311,6 +311,9 @@ export default function TablesManagement({
             <span className="text-[9px] text-gray-500 uppercase tracking-widest block mt-0.5">
               Section: {printTable.section}
             </span>
+            <span className="text-[9px] text-gray-500 font-mono block mt-1">
+              {qrBaseUrl.replace(/^https?:\/\//i, '')}
+            </span>
           </div>
         </div>
 
@@ -363,6 +366,9 @@ export default function TablesManagement({
               <div className="border-t border-[#271610] pt-2 w-full">
                 <span className="text-xl font-serif font-black tracking-wider block">
                   TABLE / STOLIK {t.table_number}
+                </span>
+                <span className="text-[9px] text-gray-500 font-mono block mt-1">
+                  {qrBaseUrl.replace(/^https?:\/\//i, '')}
                 </span>
               </div>
             </div>
