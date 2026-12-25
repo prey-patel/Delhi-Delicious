@@ -640,7 +640,14 @@
     "testSound": "Testuj dzwonek",
     "alarmActive": "Alarm aktywny",
     "volumeLabel": "Głośność",
-    "acknowledge": "Potwierdź"
+    "acknowledge": "Potwierdź",
+    "groupByTable": "Grupuj wg stolika",
+    "separateTickets": "Osobne bilety",
+    "roundLabel": "Runda",
+    "roundsCount": "rund",
+    "addOnRound": "+ DOMÓWIENIE",
+    "servedLabel": "Wydano / Gotowe",
+    "previousServedSummary": "Wcześniej wydane"
   },
   "openingHours": {
     "todaysHours": "Dzisiejsze godziny",

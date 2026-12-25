@@ -567,3 +567,115 @@ test('consolidateTableOrders preserves chronological order, uses stable dish key
     { key: 'lamb-makhani', name: 'Lamb Makhani', quantity: 1, totalGrosz: 4000 },
   ]);
 });
+
+test('groupKitchenTickets unifies active table rounds with served history and filters cleanly by lane', () => {
+  const tg = loadModule('lib/kds/ticket-groups.ts');
+
+  const orders = [
+    {
+      id: 'r3',
+      reference_code: 'Q-333333',
+      status: 'approved',
+      order_type: 'dine_in',
+      table_session_id: 'sess-1',
+      table_number: 1,
+      customer_first_name: 'Anna',
+      customer_notes: null,
+      estimated_time: null,
+      payment_method: 'card_at_table',
+      created_at: '2026-12-25T14:10:00Z',
+      approved_at: '2026-12-25T14:10:00Z',
+      preparing_at: null,
+      ready_at: null,
+      dispatched_at: null,
+      items: [],
+    },
+    {
+      id: 'r1',
+      reference_code: 'Q-111111',
+      status: 'ready_for_pickup',
+      order_type: 'dine_in',
+      table_session_id: 'sess-1',
+      table_number: 1,
+      customer_first_name: 'Anna',
+      customer_notes: null,
+      estimated_time: null,
+      payment_method: 'card_at_table',
+      created_at: '2026-12-25T14:00:00Z',
+      approved_at: '2026-12-25T14:00:00Z',
+      preparing_at: '2026-12-25T14:01:00Z',
+      ready_at: '2026-12-25T14:05:00Z',
+      dispatched_at: null,
+      items: [],
+    },
+    {
+      id: 'r2',
+      reference_code: 'Q-222222',
+      status: 'preparing',
+      order_type: 'dine_in',
+      table_session_id: 'sess-1',
+      table_number: 1,
+      customer_first_name: 'Anna',
+      customer_notes: null,
+      estimated_time: null,
+      payment_method: 'card_at_table',
+      created_at: '2026-12-25T14:06:00Z',
+      approved_at: '2026-12-25T14:06:00Z',
+      preparing_at: '2026-12-25T14:07:00Z',
+      ready_at: null,
+      dispatched_at: null,
+      items: [],
+    },
+    {
+      id: 'old-served-table',
+      reference_code: 'Q-999999',
+      status: 'ready_for_pickup',
+      order_type: 'dine_in',
+      table_session_id: 'sess-closed',
+      table_number: 2,
+      customer_first_name: 'Bob',
+      customer_notes: null,
+      estimated_time: null,
+      payment_method: 'cash_at_table',
+      created_at: '2026-12-25T13:00:00Z',
+      approved_at: '2026-12-25T13:00:00Z',
+      preparing_at: '2026-12-25T13:01:00Z',
+      ready_at: '2026-12-25T13:10:00Z',
+      dispatched_at: null,
+      items: [],
+    },
+    {
+      id: 'take-1',
+      reference_code: 'T-444444',
+      status: 'approved',
+      order_type: 'takeaway',
+      table_session_id: null,
+      table_number: null,
+      customer_first_name: 'Piotr',
+      customer_notes: null,
+      estimated_time: null,
+      payment_method: 'cash_on_pickup',
+      created_at: '2026-12-25T14:12:00Z',
+      approved_at: '2026-12-25T14:12:00Z',
+      preparing_at: null,
+      ready_at: null,
+      dispatched_at: null,
+      items: [],
+    },
+  ];
+
+  const grouped = tg.groupKitchenTickets(orders, true);
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].groupKey, 'session:sess-1');
+  assert.deepEqual(grouped[0].rounds.map((r) => r.id), ['r1', 'r2', 'r3']);
+  assert.deepEqual(grouped[0].servedRounds.map((r) => r.id), ['r1']);
+  assert.deepEqual(grouped[0].activeRounds.map((r) => r.id), ['r2', 'r3']);
+  assert.equal(grouped[0].hasNew, true);
+  assert.equal(grouped[0].hasPreparing, true);
+
+  assert.equal(tg.filterKitchenTicketGroups(grouped, 'new').length, 2);
+  assert.equal(tg.filterKitchenTicketGroups(grouped, 'preparing').length, 1);
+
+  const separated = tg.groupKitchenTickets(orders, false);
+  assert.deepEqual(separated.map((g) => g.groupKey), ['order:r2', 'order:r3', 'order:take-1']);
+});

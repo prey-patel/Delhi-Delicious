@@ -63,11 +63,13 @@ export async function kdsStartPreparingAction(orderId: string) {
       return { success: false, error: 'Order status changed concurrently. Refreshing board.' };
     }
 
-    revalidatePath('/admin/kds', 'layout');
-    revalidatePath('/admin/orders', 'layout');
-    revalidatePath('/admin/delivery', 'layout');
-    revalidatePath('/admin/tables', 'layout');
-    revalidatePath('/[locale]/order/status', 'layout');
+    after(() => {
+      revalidatePath('/admin/kds', 'layout');
+      revalidatePath('/admin/orders', 'layout');
+      revalidatePath('/admin/delivery', 'layout');
+      revalidatePath('/admin/tables', 'layout');
+      revalidatePath('/[locale]/order/status', 'layout');
+    });
     return { success: true };
   } catch (err: any) {
     console.error('kdsStartPreparingAction error:', err);
@@ -137,14 +139,16 @@ export async function kdsMarkReadyAction(orderId: string) {
       return { success: false, error: 'Order status changed concurrently. Refreshing board.' };
     }
 
-    if (order.order_type === 'takeaway') {
-      after(async () => { await sendOrderReadyForPickupCustomerEmail(orderId); });
-    }
-    revalidatePath('/admin/kds', 'layout');
-    revalidatePath('/admin/orders', 'layout');
-    revalidatePath('/admin/delivery', 'layout');
-    revalidatePath('/admin/tables', 'layout');
-    revalidatePath('/[locale]/order/status', 'layout');
+    after(async () => {
+      if (order.order_type === 'takeaway') {
+        await sendOrderReadyForPickupCustomerEmail(orderId);
+      }
+      revalidatePath('/admin/kds', 'layout');
+      revalidatePath('/admin/orders', 'layout');
+      revalidatePath('/admin/delivery', 'layout');
+      revalidatePath('/admin/tables', 'layout');
+      revalidatePath('/[locale]/order/status', 'layout');
+    });
     return { success: true };
   } catch (err: any) {
     console.error('kdsMarkReadyAction error:', err);

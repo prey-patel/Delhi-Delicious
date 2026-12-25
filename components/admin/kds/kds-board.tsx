@@ -1,10 +1,10 @@
 'use client';
 
-import { loadKitchenOrders } from '@/lib/admin/live-orders';
-import React, { useState, useEffect, useCallback, useRef, useTransition } from 'react';
+import { loadKitchenBoardOrders } from '@/lib/admin/live-orders';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, CircleCheck, Bell, ChevronDown, LogOut } from 'lucide-react';
+import { ArrowLeft, CircleCheck, Bell, ChevronDown, LogOut, Layers } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import { logoutAdminAction } from '@/app/admin/actions';
@@ -19,6 +19,11 @@ import {
   hasIncompleteActiveOrderItems,
   isRealtimeDisconnectedStatus,
 } from '@/lib/kds/alert-logic';
+import {
+  filterKitchenTicketGroups,
+  groupKitchenTickets,
+  type KdsLane,
+} from '@/lib/kds/ticket-groups';
 import NotificationPermissionCard from '@/components/admin/alerts/notification-permission-card';
 import KdsAlertBanner from '@/components/admin/alerts/kds-alert-banner';
 import {
@@ -47,8 +52,21 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   const router = useRouter();
   const t = useTranslations('kds');
   const pl=useLocale()==='pl';
-  const [lane,setLane]=useState<'all'|'new'|'preparing'>('all');
-  const [isPending, startTransition] = useTransition();
+  const [lane, setLane] = useState<KdsLane>('all');
+  const [groupByTable, setGroupByTable] = useState(true);
+  const [pendingOrderIds, setPendingOrderIds] = useState<Set<string>>(() => new Set());
+  const inFlightOrderIdsRef = useRef<Set<string>>(new Set());
+  const optimisticOverridesRef = useRef<
+    Map<
+      string,
+      {
+        status: string;
+        preparing_at?: string | null;
+        ready_at?: string | null;
+        expiresAt: number;
+      }
+    >
+  >(new Map());
 
   const [orders, setOrders] = useState<KdsOrder[]>(initialOrders);
   const [isConnected, setIsConnected] = useState(false);
@@ -84,7 +102,19 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     if (storedTheme) {
       setTheme(storedTheme);
     }
+    const storedGroup = localStorage.getItem('kds_group_by_table');
+    if (storedGroup === 'false') {
+      setGroupByTable(false);
+    }
   }, []);
+
+  const toggleGroupByTable = () => {
+    setGroupByTable((prev) => {
+      const next = !prev;
+      localStorage.setItem('kds_group_by_table', String(next));
+      return next;
+    });
+  };
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -107,8 +137,24 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     const request = ++latestLoad.current;
     try {
       const supabase = createClient();
-      const assembled = await loadKitchenOrders(supabase);
+      const rawAssembled = await loadKitchenBoardOrders(supabase);
       if (request !== latestLoad.current) return;
+
+      const nowMs = Date.now();
+      const assembled = rawAssembled.map((order) => {
+        const override = optimisticOverridesRef.current.get(order.id);
+        if (!override) return order;
+        if (override.expiresAt <= nowMs || order.status === override.status) {
+          optimisticOverridesRef.current.delete(order.id);
+          return order;
+        }
+        return {
+          ...order,
+          status: override.status,
+          preparing_at: override.preparing_at ?? order.preparing_at,
+          ready_at: override.ready_at ?? order.ready_at,
+        };
+      });
 
       // Detect new approved orders for sound alert & visual highlight
       const newIds: string[] = [];
@@ -284,45 +330,129 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     fetchOrders();
   };
 
-  // Action handlers
-  const handleStartPreparing = (orderId: string) => {
-    setErrorMessage(null);
-    startTransition(async () => {
-      const res = await kdsStartPreparingAction(orderId);
-      if (res.success) {
-        setUnseenOrderIds(prev => {
+  // Zero-latency 0ms optimistic action handlers (never freeze other cards on the board)
+  const applyOptimisticStatus = useCallback(
+    async (
+      orderId: string,
+      nextStatus: 'preparing' | 'ready_for_pickup',
+      serverAction: (id: string) => Promise<{ success: boolean; error?: string }>
+    ) => {
+      if (inFlightOrderIdsRef.current.has(orderId) || pendingOrderIds.has(orderId)) return;
+      inFlightOrderIdsRef.current.add(orderId);
+
+      setErrorMessage(null);
+      const now = new Date().toISOString();
+      const snapshot = orders.find((o) => o.id === orderId);
+
+      // Optimistic state update executes synchronously at 0ms
+      optimisticOverridesRef.current.set(orderId, {
+        status: nextStatus,
+        preparing_at: nextStatus === 'preparing' ? now : snapshot?.preparing_at ?? null,
+        ready_at: nextStatus === 'ready_for_pickup' ? now : snapshot?.ready_at ?? null,
+        expiresAt: Date.now() + 6000,
+      });
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                status: nextStatus,
+                preparing_at: nextStatus === 'preparing' ? now : o.preparing_at,
+                ready_at: nextStatus === 'ready_for_pickup' ? now : o.ready_at,
+                updated_at: now,
+              }
+            : o
+        )
+      );
+
+      setUnseenOrderIds((prev) => {
+        if (!prev.has(orderId)) return prev;
+        const next = new Set(prev);
+        next.delete(orderId);
+        return next;
+      });
+
+      setPendingOrderIds((prev) => {
+        const next = new Set(prev);
+        next.add(orderId);
+        return next;
+      });
+
+      try {
+        const res = await serverAction(orderId);
+        if (res.success) {
+          if (typeof BroadcastChannel !== 'undefined') {
+            try {
+              const bc = new BroadcastChannel('dd-kds-sync');
+              bc.postMessage({ type: 'order-updated', orderId, status: nextStatus });
+              bc.close();
+            } catch {
+              // Ignore BroadcastChannel restriction in private browsing
+            }
+          }
+          // Gentle background reconciliation without blocking UI
+          void fetchOrders();
+        } else {
+          optimisticOverridesRef.current.delete(orderId);
+          if (snapshot) {
+            setOrders((prev) => prev.map((o) => (o.id === orderId ? snapshot : o)));
+          } else {
+            void fetchOrders();
+          }
+          setErrorMessage(res.error || t('errorGeneric'));
+        }
+      } catch (err: any) {
+        optimisticOverridesRef.current.delete(orderId);
+        if (snapshot) {
+          setOrders((prev) => prev.map((o) => (o.id === orderId ? snapshot : o)));
+        } else {
+          void fetchOrders();
+        }
+        setErrorMessage(err?.message || t('errorGeneric'));
+      } finally {
+        inFlightOrderIdsRef.current.delete(orderId);
+        setPendingOrderIds((prev) => {
           const next = new Set(prev);
           next.delete(orderId);
           return next;
         });
-        fetchOrders();
-      } else {
-        setErrorMessage(res.error || t('errorGeneric'));
       }
-    });
-  };
+    },
+    [orders, pendingOrderIds, fetchOrders, t]
+  );
 
-  const handleMarkReady = (orderId: string) => {
-    setErrorMessage(null);
-    startTransition(async () => {
-      const res = await kdsMarkReadyAction(orderId);
-      if (res.success) {
-        setUnseenOrderIds(prev => {
-          const next = new Set(prev);
-          next.delete(orderId);
-          return next;
-        });
-        fetchOrders();
-      } else {
-        setErrorMessage(res.error || t('errorGeneric'));
-      }
-    });
-  };
+  const handleStartPreparing = useCallback(
+    (orderId: string) => {
+      void applyOptimisticStatus(orderId, 'preparing', kdsStartPreparingAction);
+    },
+    [applyOptimisticStatus]
+  );
 
-  // Categorize orders into columns
-  const newOrders = orders.filter(o => o.status === 'approved');
-  const preparingOrders = orders.filter(o => o.status === 'preparing');
-  const tickets=lane==='all'?[...newOrders,...preparingOrders]:lane==='new'?newOrders:preparingOrders;
+  const handleMarkReady = useCallback(
+    (orderId: string) => {
+      void applyOptimisticStatus(orderId, 'ready_for_pickup', kdsMarkReadyAction);
+    },
+    [applyOptimisticStatus]
+  );
+
+  // Categorize orders cleanly into unified table cards or individual tickets
+  const allGroups = useMemo(
+    () => groupKitchenTickets(orders, groupByTable),
+    [orders, groupByTable]
+  );
+  const newGroups = useMemo(
+    () => filterKitchenTicketGroups(allGroups, 'new'),
+    [allGroups]
+  );
+  const preparingGroups = useMemo(
+    () => filterKitchenTicketGroups(allGroups, 'preparing'),
+    [allGroups]
+  );
+  const visibleGroups = useMemo(
+    () => filterKitchenTicketGroups(allGroups, lane),
+    [allGroups, lane]
+  );
 
   const formatTime = (d: Date) =>
     d.toLocaleTimeString('en-GB', {
@@ -482,10 +612,19 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       <div className="kitchen-queue">
         <div className="kitchen-controls">
           <nav aria-label={pl?'Etap przygotowania':'Ticket stage'}>
-            <button onClick={()=>setLane('all')} aria-pressed={lane==='all'}>{pl?'Wszystkie':'All tickets'}<strong>{newOrders.length+preparingOrders.length}</strong></button>
-            <button onClick={()=>setLane('new')} aria-pressed={lane==='new'}>{pl?'Nowe':'New'}<strong>{newOrders.length}</strong></button>
-            <button onClick={()=>setLane('preparing')} aria-pressed={lane==='preparing'}>{t('columnPreparing')}<strong>{preparingOrders.length}</strong></button>
+            <button onClick={()=>setLane('all')} aria-pressed={lane==='all'}>{pl?'Wszystkie':'All tickets'}<strong>{allGroups.length}</strong></button>
+            <button onClick={()=>setLane('new')} aria-pressed={lane==='new'}>{pl?'Nowe':'New'}<strong>{newGroups.length}</strong></button>
+            <button onClick={()=>setLane('preparing')} aria-pressed={lane==='preparing'}>{t('columnPreparing')}<strong>{preparingGroups.length}</strong></button>
           </nav>
+          <button
+            type="button"
+            className="kitchen-group-toggle"
+            aria-pressed={groupByTable}
+            onClick={toggleGroupByTable}
+          >
+            <Layers size={17} />
+            <span>{groupByTable ? t('groupByTable') : t('separateTickets')}</span>
+          </button>
           <details>
             <summary><Bell size={18}/>{pl?'D\u017awi\u0119k i powiadomienia':'Sound and notifications'}<ChevronDown size={18}/></summary>
         <NotificationPermissionCard
@@ -498,14 +637,25 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         </details>
         </div>
         <section>
-          {tickets.length===0?<div className="kitchen-clear" role="status">
+          {visibleGroups.length===0?<div className="kitchen-clear" role="status">
             {isConnected ? <CircleCheck size={52} strokeWidth={2}/> : <WifiOff size={52}/>}
             <h2>{!isConnected?t('reconnecting'):lane==='all'?(pl?'Brak aktywnych zam\u00f3wie\u0144':'No active tickets'):lane==='preparing'?t('noPreparingOrders'):t('noNewOrders')}</h2>
             {!isConnected ? <button onClick={handleRefresh}>{t('refresh')}</button> :
               lane==='all' ? <p>{pl?'Potwierdzone zam\u00f3wienia pojawi\u0105 si\u0119 tutaj automatycznie.':'Confirmed orders appear here automatically.'}</p> :
               <button onClick={()=>setLane('all')}>{pl?'Wszystkie zam\u00f3wienia':'View all tickets'}</button>}
           </div>:<div className="folio-cards">
-            {tickets.map(order=><KdsOrderCard key={order.id} order={order} onStartPreparing={handleStartPreparing} onMarkReady={handleMarkReady} isPending={isPending} isNew={newOrderIds.has(order.id)} isUnseen={unseenOrderIds.has(order.id)} theme={theme}/>)}
+            {visibleGroups.map(group=>(
+              <KdsOrderCard
+                key={group.groupKey}
+                group={group}
+                onStartPreparing={handleStartPreparing}
+                onMarkReady={handleMarkReady}
+                pendingOrderIds={pendingOrderIds}
+                newOrderIds={newOrderIds}
+                unseenOrderIds={unseenOrderIds}
+                theme={theme}
+              />
+            ))}
           </div>}
         </section>
       </div>

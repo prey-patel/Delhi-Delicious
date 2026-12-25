@@ -1,4 +1,4 @@
-import { loadKitchenOrders } from '@/lib/admin/live-orders';
+import { loadKitchenBoardOrders } from '@/lib/admin/live-orders';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
 import { KITCHEN_ROLES } from '@/lib/auth/roles';
@@ -20,7 +20,7 @@ export default async function KdsPage() {
   const profile = await requireAdminPageRoles(KITCHEN_ROLES);
   const supabase = await createClient();
 
-  const kdsOrders = await loadKitchenOrders(supabase)
+  const kdsOrders = await loadKitchenBoardOrders(supabase)
 
   return (
     <KdsBoard

@@ -640,7 +640,14 @@
     "testSound": "Test Bell",
     "alarmActive": "Alarm ringing",
     "volumeLabel": "Volume",
-    "acknowledge": "Acknowledge"
+    "acknowledge": "Acknowledge",
+    "groupByTable": "Group by Table",
+    "separateTickets": "Separate Tickets",
+    "roundLabel": "Round",
+    "roundsCount": "rounds",
+    "addOnRound": "+ ADD-ON",
+    "servedLabel": "Served / Ready",
+    "previousServedSummary": "Previously served"
   },
   "openingHours": {
     "todaysHours": "Today's Hours",

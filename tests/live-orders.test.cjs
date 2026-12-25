@@ -63,3 +63,70 @@ test('kitchen loads table, dishes and live tickets together', async () => {
   assert.equal(row.table_number,7)
   assert.equal(row.items[0].quantity,2)
 })
+
+test('kitchen board loads active tickets plus served rounds for active dine-in sessions only', async () => {
+  const calls = []
+  const db = {
+    from(table) {
+      assert.equal(table, 'orders')
+      const req = { filters: {}, sort: [] }
+      return {
+        select(columns) { req.columns = columns; return this },
+        eq(k, v) { req.filters[k] = v; return this },
+        in(k, v) { req.filters[k] = v; return this },
+        order(k) { req.sort.push(k); return this },
+        then(resolve) {
+          calls.push(req)
+          if (calls.length === 1) {
+            resolve({
+              data: [
+                {
+                  id: 'r2',
+                  reference_code: 'Q-222222',
+                  status: 'approved',
+                  order_type: 'dine_in',
+                  table_session_id: 'sess-1',
+                  customer_name: 'Anna Nowak',
+                  dining_tables: { table_number: 1 },
+                  items: [],
+                },
+                {
+                  id: 'del-1',
+                  reference_code: 'D-333333',
+                  status: 'preparing',
+                  order_type: 'delivery',
+                  table_session_id: null,
+                  customer_name: 'Jan',
+                  dining_tables: null,
+                  items: [],
+                },
+              ],
+            })
+          } else {
+            resolve({
+              data: [
+                {
+                  id: 'r1',
+                  reference_code: 'Q-111111',
+                  status: 'ready_for_pickup',
+                  order_type: 'dine_in',
+                  table_session_id: 'sess-1',
+                  customer_name: 'Anna Nowak',
+                  dining_tables: { table_number: 1 },
+                  items: [],
+                },
+              ],
+            })
+          }
+        },
+      }
+    },
+  }
+
+  const rows = await api.loadKitchenBoardOrders(db)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1].filters.order_type, 'dine_in')
+  assert.deepEqual(calls[1].filters.table_session_id, ['sess-1'])
+  assert.deepEqual(calls[1].filters.status, ['ready_for_pickup', 'completed'])
+  assert.deepEqual(rows.map((r) => r.id), ['r1', 'r2', 'del-1'])
+})
