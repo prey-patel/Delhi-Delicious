@@ -1,6 +1,6 @@
 import { restaurant } from "@/config/restaurant";
 import { escapeHtml, escapeHtmlMultiline, sanitizeEmailHeaderText, sanitizeHttpUrl } from "@/lib/security/html";
-import { getCanonicalAppUrl } from "@/lib/seo/site-url";
+import { renderEmailLayout, type EmailRestaurantContact } from "./layout";
 import "server-only";
 
 export interface OrderItemEmailData {
@@ -31,213 +31,7 @@ export interface OrderEmailData {
   repeatUrl?: string;
   logoUrl?: string;
   lang?: "pl" | "en";
-  restaurantContact?: {
-    name: string;
-    address: string;
-    phone: string;
-    email: string;
-  };
-}
-
-/**
- * Reusable HTML wrapper with Delhi Delicious premium light branding.
- */
-function getEmailLayout(
-  title: string,
-  bodyContentHtml: string,
-  contact?: { name: string; address: string; phone: string; email: string },
-  customLogoUrl?: string
-): string {
-  const name = escapeHtml(contact?.name || restaurant.name);
-  const address = escapeHtml(contact?.address || restaurant.address);
-  const phone = escapeHtml(contact?.phone || restaurant.phone || "+48 739 683 485");
-  const email = escapeHtml(contact?.email || restaurant.email);
-  const siteUrl = getCanonicalAppUrl();
-  const logoUrl = sanitizeHttpUrl(customLogoUrl || `${siteUrl}/images/logo.png`);
-  const safeTitle = escapeHtml(title);
-  return `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${safeTitle}</title>
-  <style>
-    body {
-      background-color: #FAF9F5;
-      color: #121826;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      margin: 0;
-      padding: 0;
-      -webkit-font-smoothing: antialiased;
-    }
-    .container {
-      max-width: 600px;
-      margin: 40px auto;
-      background: #FFFFFF;
-      border: 1px solid #EAE3D2;
-      border-radius: 8px;
-      overflow: hidden;
-      box-shadow: 0 4px 12px rgba(18, 24, 38, 0.03);
-    }
-    .header {
-      background-color: #121826;
-      padding: 30px 40px;
-      text-align: center;
-      border-bottom: 3px solid #9E690A;
-    }
-    .header h1 {
-      color: #BF953F;
-      font-family: "Georgia", serif;
-      font-size: 24px;
-      font-weight: bold;
-      letter-spacing: 0.15em;
-      margin: 0;
-      text-transform: uppercase;
-    }
-    .header p {
-      color: #EAE3D2;
-      font-size: 10px;
-      letter-spacing: 0.2em;
-      margin: 5px 0 0 0;
-      text-transform: uppercase;
-    }
-    .content {
-      padding: 40px;
-      line-height: 1.6;
-      font-size: 14px;
-    }
-    .content h2 {
-      font-family: "Georgia", serif;
-      font-size: 18px;
-      color: #121826;
-      margin-top: 0;
-      margin-bottom: 20px;
-      border-bottom: 1px solid #EAE3D2;
-      padding-bottom: 10px;
-    }
-    .details-table {
-      width: 100%;
-      margin: 20px 0;
-      border-collapse: collapse;
-      background: #FAF9F5;
-      border: 1px solid #EAE3D2;
-      border-radius: 4px;
-    }
-    .details-table td {
-      padding: 12px 16px;
-      border-bottom: 1px solid #EAE3D2;
-    }
-    .details-table tr:last-child td {
-      border-bottom: none;
-    }
-    .label {
-      font-weight: bold;
-      color: #718096;
-      width: 40%;
-      text-transform: uppercase;
-      font-size: 11px;
-      letter-spacing: 0.05em;
-    }
-    .value {
-      color: #121826;
-      font-weight: 600;
-    }
-    .items-list {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 20px 0;
-    }
-    .items-list th {
-      text-align: left;
-      padding: 10px 12px;
-      background: #121826;
-      color: #FFFFFF;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .items-list td {
-      padding: 12px;
-      border-bottom: 1px solid #EAE3D2;
-      font-size: 13px;
-    }
-    .pricing-summary {
-      width: 50%;
-      margin-left: auto;
-      margin-top: 20px;
-      border-collapse: collapse;
-    }
-    .pricing-summary td {
-      padding: 6px 12px;
-      font-size: 13px;
-    }
-    .pricing-summary .total-row td {
-      border-top: 2px solid #9E690A;
-      font-weight: bold;
-      font-size: 15px;
-      padding-top: 10px;
-    }
-    .btn {
-      display: inline-block;
-      background-color: #9E690A;
-      color: #FFFFFF !important;
-      padding: 12px 24px;
-      text-decoration: none;
-      border-radius: 4px;
-      font-weight: bold;
-      font-size: 12px;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      text-align: center;
-      margin: 15px 0;
-    }
-    .btn-secondary {
-      background-color: #121826;
-    }
-    .btn-danger {
-      background-color: #A52A2A;
-    }
-    .footer {
-      background-color: #FAF9F5;
-      padding: 30px 40px;
-      text-align: center;
-      border-top: 1px solid #EAE3D2;
-      font-size: 11px;
-      color: #718096;
-    }
-    .footer p {
-      margin: 5px 0;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="header" style="text-align: left; padding: 25px 30px;">
-      <table border="0" cellpadding="0" cellspacing="0" width="100%">
-        <tr>
-          <td width="70" valign="middle" style="padding-right: 15px;">
-            <img src="${logoUrl}" alt="Delhi Delicious Logo" width="60" height="60" style="display: block; border-radius: 50%; border: 2px solid #BF953F;" />
-          </td>
-          <td valign="middle" style="text-align: left;">
-            <h1 style="color: #BF953F; font-family: 'Georgia', serif; font-size: 24px; font-weight: bold; letter-spacing: 0.15em; margin: 0; text-transform: uppercase; line-height: 1.1;">Delhi Delicious</h1>
-            <p style="color: #EAE3D2; font-size: 10px; letter-spacing: 0.2em; margin: 4px 0 0 0; text-transform: uppercase; line-height: 1;">Indian Restaurant</p>
-          </td>
-        </tr>
-      </table>
-    </div>
-    <div class="content">
-      ${bodyContentHtml}
-    </div>
-    <div class="footer">
-      <p><strong>${name}</strong></p>
-      <p>${address}</p>
-      <p>Phone: ${phone} | Email: ${email}</p>
-    </div>
-  </div>
-</body>
-</html>
-  `.trim();
+  restaurantContact?: EmailRestaurantContact;
 }
 
 /**
@@ -271,10 +65,10 @@ function renderItemsTable(items: OrderItemEmailData[], lang: "pl" | "en"): strin
   return `
     <table class="items-list">
       <thead>
-        <tr>
-          <th>${isPl ? "Danie" : "Dish"}</th>
-          <th style="text-align: center; width: 80px;">${isPl ? "Ilość" : "Qty"}</th>
-          <th style="text-align: right; width: 100px;">${isPl ? "Suma" : "Total"}</th>
+        <tr style="background-color: #963D14; color: #FFFFFF;">
+          <th style="background-color: #963D14; color: #FFFFFF;">${isPl ? "Danie" : "Dish"}</th>
+          <th style="background-color: #963D14; color: #FFFFFF; text-align: center; width: 80px;">${isPl ? "Ilość" : "Qty"}</th>
+          <th style="background-color: #963D14; color: #FFFFFF; text-align: right; width: 100px;">${isPl ? "Suma" : "Total"}</th>
         </tr>
       </thead>
       <tbody>
@@ -302,24 +96,24 @@ function renderPricingSummary(data: OrderEmailData, lang: "pl" | "en"): string {
   return `
     <table class="pricing-summary">
       <tr>
-        <td style="color: #718096;">Subtotal:</td>
+        <td style="color: #785E52;">Subtotal:</td>
         <td style="text-align: right; font-weight: 500;">${Number(data.subtotal).toFixed(2)} zł</td>
       </tr>
       <tr>
-        <td style="color: #718096;">${isPl ? "Opakowania" : "Packaging"}:</td>
+        <td style="color: #785E52;">${isPl ? "Opakowania" : "Packaging"}:</td>
         <td style="text-align: right; font-weight: 500;">${Number(data.packagingTotal).toFixed(2)} zł</td>
       </tr>
       ${
         data.orderType === "delivery"
           ? `<tr>
-              <td style="color: #718096;">${isPl ? "Dostawa" : "Delivery"}:</td>
+              <td style="color: #785E52;">${isPl ? "Dostawa" : "Delivery"}:</td>
               <td style="text-align: right; font-weight: 500;">${Number(data.deliveryFee).toFixed(2)} zł</td>
              </tr>`
           : ""
       }
       <tr class="total-row">
         <td>Total:</td>
-        <td style="text-align: right; color: #9E690A;">${Number(data.totalAmount).toFixed(2)} zł</td>
+        <td style="text-align: right; color: #963D14;">${Number(data.totalAmount).toFixed(2)} zł</td>
       </tr>
     </table>
   `;
@@ -332,15 +126,15 @@ function getOrderTrackingSectionHtml(data: OrderEmailData): string {
   const shortId = escapeHtml(data.referenceCode);
   const safeViewUrl = sanitizeHttpUrl(data.viewUrl);
   return `
-    <div style="background-color: #FAF9F5; border: 1px solid #EAE3D2; border-radius: 8px; padding: 20px; margin: 25px 0; text-align: center;">
-      <p style="margin: 0 0 10px 0; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.1em; color: #D4AF37;">
+    <div style="background-color: #FAF5EC; border: 1px solid #E8DFD1; border-radius: 8px; padding: 20px; margin: 25px 0; text-align: center;">
+      <p style="margin: 0 0 10px 0; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.1em; color: #963D14;">
         ${isPl ? "Śledzenie statusu zamówienia" : "Order Status Tracking"}
       </p>
-      <p style="margin: 0 0 15px 0; font-size: 13px; color: #4A5568;">
+      <p style="margin: 0 0 15px 0; font-size: 13px; color: #5C453B;">
         ${isPl ? "Twój kod referencyjny:" : "Your reference code:"} <br />
-        <strong style="font-family: monospace; font-size: 14px; background-color: #EDF2F7; padding: 4px 10px; border-radius: 4px; display: inline-block; margin-top: 6px; border: 1px solid #CBD5E0; color: #1A202C;">#${shortId}</strong>
+        <strong style="font-family: monospace; font-size: 14px; background-color: #F3EBDD; padding: 4px 10px; border-radius: 4px; display: inline-block; margin-top: 6px; border: 1px solid #DFD2BE; color: #2E1913;">#${shortId}</strong>
       </p>
-      <a href="${safeViewUrl}" style="background-color: #D4AF37; color: #000000; font-weight: bold; font-size: 11px; text-decoration: none; padding: 10px 20px; border-radius: 6px; display: inline-block; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 5px;">
+      <a href="${safeViewUrl}" style="background-color: #BF4A08; color: #FFFFFF; font-weight: bold; font-size: 11px; text-decoration: none; padding: 10px 20px; border-radius: 6px; display: inline-block; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 5px;">
         ${isPl ? "Sprawdź Status Zamówienia" : "Check Order Status"}
       </a>
     </div>
@@ -392,7 +186,7 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
     ${safeRepeatUrl && safeRepeatUrl !== "#" ? `<p style="text-align:center"><a style="display:inline-block;background:#963d14;color:#fff;padding:12px 20px;border-radius:28px" href="${safeRepeatUrl}">${isPl ? "Zamów ponownie" : "Order again"}</a></p>` : ""}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject, html: renderEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -429,7 +223,7 @@ export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subjec
         : `Dear ${safeName}, your order #${shortIdHtml} has been validated and is now being prepared.`
     }</p>
 
-    <div style="background-color: #FAF9F5; border-left: 4px solid #9E690A; padding: 15px; margin: 20px 0; font-size: 14px;">
+    <div style="background-color: #FAF5EC; border-left: 4px solid #BF4A08; padding: 15px; margin: 20px 0; font-size: 14px;">
       ${etaText ? `<p style="margin: 0 0 10px 0;">${etaText}</p>` : ""}
       <p style="margin: 0;">${instructions}</p>
     </div>
@@ -440,7 +234,7 @@ export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subjec
     ${getOrderTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject, html: renderEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -466,7 +260,7 @@ export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subjec
 
     ${
       safeReason
-        ? `<div style="background-color: #FAF9F5; border-left: 4px solid #A52A2A; padding: 15px; margin: 20px 0; font-size: 13px;">
+        ? `<div style="background-color: #FAF5EC; border-left: 4px solid #B83227; padding: 15px; margin: 20px 0; font-size: 13px;">
             <strong>${isPl ? "Powód odmowy / Reason:" : "Reason:"}</strong> ${safeReason}
            </div>`
         : ""
@@ -480,7 +274,7 @@ export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subjec
     ${getOrderTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject, html: renderEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -505,11 +299,11 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
         : `Dear ${safeName}, your order #${shortIdHtml} is ready. You can now collect it from the counter.`
     }</p>
 
-    <div style="background-color: #FAF9F5; border: 1px dashed #BF953F; padding: 15px; margin: 20px 0; text-align: center; border-radius: 4px;">
-      <p style="margin: 0; font-weight: bold; color: #9E690A; font-size: 15px;">
+    <div style="background-color: #FAF5EC; border: 1px dashed #BF4A08; padding: 15px; margin: 20px 0; text-align: center; border-radius: 6px;">
+      <p style="margin: 0; font-weight: bold; color: #963D14; font-size: 15px;">
         ${isPl ? "Zapraszamy po odbiór!" : "Ready for collection!"}
       </p>
-      <p style="margin: 5px 0 0 0; font-size: 12px; color: #718096;">
+      <p style="margin: 5px 0 0 0; font-size: 12px; color: #785E52;">
         ${pickupAddr} | Tel: ${pickupPhone}
       </p>
     </div>
@@ -522,7 +316,7 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
     ${getOrderTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject, html: renderEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -545,13 +339,13 @@ export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subje
         : `Dear ${safeName}, your order #${shortIdHtml} has been successfully delivered. We hope you enjoyed your meal!`
     }</p>
 
-    <p style="font-size: 15px; font-weight: bold; color: #9E690A; text-align: center; margin: 35px 0 20px 0;">
+    <p style="font-size: 15px; font-weight: bold; color: #963D14; text-align: center; margin: 35px 0 20px 0;">
       Smacznego! / Bon Appétit!
     </p>
 
     <div class="divider"></div>
 
-    <p style="font-size: 11px; text-align: center; color: #718096; line-height: 1.4; margin-bottom: 20px;">
+    <p style="font-size: 11px; text-align: center; color: #785E52; line-height: 1.4; margin-bottom: 20px;">
       ${
         isPl 
           ? "Jeśli masz jakiekolwiek uwagi do swojego zamówienia, podziel się nimi dzwoniąc do nas bezpośrednio." 
@@ -561,7 +355,7 @@ export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subje
     ${getOrderTrackingSectionHtml(data)}
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject, html: renderEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }
 
 /**
@@ -604,7 +398,7 @@ export function getOrderNewAdminTemplate(data: OrderEmailData): { subject: strin
       </tr>
       <tr>
         <td class="label">Order Type</td>
-        <td class="value" style="font-weight: bold; color: #9E690A;">${escapeHtml(typeLabel)}</td>
+        <td class="value" style="font-weight: bold; color: #963D14;">${escapeHtml(typeLabel)}</td>
       </tr>
       <tr>
         <td class="label">Payment Method</td>
@@ -645,5 +439,5 @@ export function getOrderNewAdminTemplate(data: OrderEmailData): { subject: strin
     </div>
   `;
 
-  return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
+  return { subject, html: renderEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
 }

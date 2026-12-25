@@ -360,3 +360,36 @@ test('admin order detail and order summary queries never select non-existent del
     }
   }
 });
+
+test('email layout and templates match warm cream, espresso and saffron brand colors without dark navy', () => {
+  const htmlHelpers = loadModule('lib/security/html.ts');
+  const siteUrl = loadModule('lib/seo/site-url.ts');
+  const restaurantMock = { restaurant: { name: 'Delhi', address: 'Test', phone: '123', email: 'test@example.com' } };
+  const layout = loadModule('lib/email/templates/layout.ts', {
+    '@/lib/security/html': htmlHelpers,
+    '@/lib/seo/site-url': siteUrl,
+    '@/config/restaurant': restaurantMock,
+  });
+  const orders = loadModule('lib/email/templates/orders.ts', {
+    'server-only': {},
+    './layout': layout,
+    '@/lib/security/html': htmlHelpers,
+    '@/config/restaurant': restaurantMock,
+  });
+  const sample = orders.getOrderNewAdminTemplate({
+    referenceCode: 'D-7K4M92',
+    customerName: 'Guest',
+    customerPhone: '123',
+    customerEmail: 'g@example.com',
+    orderType: 'delivery',
+    paymentMethod: 'cash_on_delivery',
+    items: [{ name: 'Butter Chicken', quantity: 1, totalPrice: 45 }],
+    subtotal: 45,
+    packagingTotal: 0,
+    deliveryFee: 10,
+    totalAmount: 55,
+  });
+  assert.equal(sample.html.includes('#121826'), false);
+  assert.equal(sample.html.includes('#2E1913'), true);
+  assert.equal(sample.html.includes('#963D14'), true);
+});

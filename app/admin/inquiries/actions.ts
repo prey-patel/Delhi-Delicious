@@ -64,20 +64,20 @@ export async function replyToInquiryAction(id: string, replyText: string) {
     const safeSubject = sanitizeEmailHeaderText(inquiry.subject || 'Inquiry', 160);
     const emailSubject = `Re: ${safeSubject}`;
     const emailHtml = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eaeaea; border-radius: 12px; background-color: #ffffff;">
-        <h2 style="color: #963d14; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 0;">Reply from Delhi Delicious</h2>
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E8DFD1; border-radius: 12px; background-color: #FFFFFF; color: #2E1913;">
+        <h2 style="color: #963D14; border-bottom: 2px solid #BF4A08; padding-bottom: 10px; margin-top: 0;">Reply from Delhi Delicious</h2>
         <p>Dear ${escapeHtml(inquiry.name)},</p>
         
-        <div style="background-color: #fafafa; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #eaeaea; color: #333; line-height: 1.6;">${escapeHtmlMultiline(validatedReplyText)}</div>
+        <div style="background-color: #FAF5EC; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #E8DFD1; color: #2E1913; line-height: 1.6;">${escapeHtmlMultiline(validatedReplyText)}</div>
 
-        <hr style="border: 0; border-top: 1px solid #eaeaea; margin: 25px 0;" />
+        <hr style="border: 0; border-top: 1px solid #E8DFD1; margin: 25px 0;" />
         
-        <p style="font-size: 12px; color: #777;"><strong>Original Message:</strong></p>
-        <blockquote style="font-size: 12px; color: #555; background-color: #f9f9f9; padding: 12px; border-left: 3px solid #ccc; margin: 10px 0; font-style: italic;">
+        <p style="font-size: 12px; color: #785E52;"><strong>Original Message:</strong></p>
+        <blockquote style="font-size: 12px; color: #5C453B; background-color: #FAF5EC; padding: 12px; border-left: 3px solid #BF4A08; margin: 10px 0; font-style: italic;">
           ${escapeHtmlMultiline(inquiry.message)}
         </blockquote>
         
-        <p style="font-size: 12px; color: #777; margin-top: 25px;">
+        <p style="font-size: 12px; color: #785E52; margin-top: 25px;">
           Best regards,<br />
           <strong>${escapeHtml(settings.restaurant_name || restaurant.name)} Team</strong><br />
           ${escapeHtml(signatureAddress)}<br />
