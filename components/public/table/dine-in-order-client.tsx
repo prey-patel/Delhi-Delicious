@@ -4,7 +4,8 @@ import TrackingCode from '@/components/public/tracking-code';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
-import { createClient } from '@/lib/supabase/client';
+import TableService from './table-service';
+import {readVisit} from '@/app/[locale]/(public)/table/service';
 import { Button } from '@/components/ui/button';
 import PremiumCard from '@/components/ui/premium-card';
 import GoldSpinner from '@/components/ui/gold-spinner';
@@ -142,7 +143,7 @@ export default function DineInOrderClient({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [lightboxItem]);
 
-  // 4. Initialize Session from Props or LocalStorage
+  // 4. Initialize Session from server
   useEffect(() => {
     if (initialSession) {
       setSession({
@@ -151,20 +152,14 @@ export default function DineInOrderClient({
       });
       setCustomerName(initialSession.customerName);
       setIsSettingName(false);
-    } else {
-      const storedSession = localStorage.getItem(`delhi_delicious_table_session_${table.id}`);
-      if (storedSession) {
-        try {
-          const parsed = JSON.parse(storedSession);
-          setSession(parsed);
-          setCustomerName(parsed.customerName);
-          setIsSettingName(false);
-        } catch (e) {
-          localStorage.removeItem(`delhi_delicious_table_session_${table.id}`);
-        }
-      }
+      if (!initialSession.customerName) setIsSettingName(true);
     }
   }, [initialSession, table.id]);
+
+  const syncVisit = useCallback((visit:NonNullable<Awaited<ReturnType<typeof readVisit>>>) => {
+    setSession(prev => prev?.id === visit.id ? prev : {id:visit.id,customerName:''});
+    setExistingOrders(visit.orders);
+  },[]);
 
   // Set default category
   useEffect(() => {
@@ -269,34 +264,9 @@ export default function DineInOrderClient({
           id: res.tableSessionId || '',
           customerName
         };
-        localStorage.setItem(`delhi_delicious_table_session_${table.id}`, JSON.stringify(newSession));
         setSession(newSession);
-
-        // Fetch refreshed orders for this session
-        const supabase = createClient();
-        const { data: refreshedOrders } = await supabase
-          .from('orders')
-          .select(`
-            id, reference_code,
-            status,
-            created_at,
-            total_amount,
-            payment_status,
-            payment_method,
-            order_items (
-              id,
-              item_name_pl,
-              item_name_en,
-              quantity,
-              unit_price
-            )
-          `)
-          .eq('table_session_id', newSession.id)
-          .order('created_at', { ascending: false });
-
-        if (refreshedOrders) {
-          setExistingOrders(refreshedOrders);
-        }
+        // Refresh through the QR-scoped server action, even with anonymous database reads disabled.
+        void readVisit(table.qr_token,newSession.id).then(visit=>{if(visit)syncVisit(visit)}).catch(()=>{});
 
         // Reset basket and show success
         setBasket([]);
@@ -334,10 +304,14 @@ export default function DineInOrderClient({
     );
   }
 
+  const service = <TableService token={table.qr_token} id={session?.id || initialSession?.id || null} pl={isPl} orders={existingOrders}
+    update={syncVisit} more={()=>{setActiveTab('menu');window.scrollTo({top:0,behavior:'smooth'})}} />;
+
   // Session onboarding/Name entry screen
   if (isSettingName) {
     return (
-      <div className="max-w-md mx-auto py-12 px-4 animate-fade-in">
+      <div className="max-w-md mx-auto py-3 px-4 space-y-4 animate-fade-in">
+        {service}
         <PremiumCard className="border-primary/20 bg-card p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-2">
             <User className="w-10 h-10 text-primary mx-auto" />
@@ -385,6 +359,8 @@ export default function DineInOrderClient({
   return (
     <div className="max-w-6xl mx-auto flex flex-col space-y-6">
       <TableOrderStatus tableSessionId={session?.id || ''} initialOrders={existingOrders} onOrdersUpdate={setExistingOrders} />
+
+      {service}
 
       {/* Mode Switch Tabs (Mobile Only) */}
       <div className="flex border-b border-primary/10 lg:hidden">

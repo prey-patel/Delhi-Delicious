@@ -173,58 +173,12 @@ export async function createDineInOrderAction(rawData: any) {
     }
 
     // 6. Manage Active Table Session
-    let tableSessionId = data.table_session_id;
-
-    if (tableSessionId) {
-      // Validate that session exists and is active for this table
-      const { data: existingSession } = await adminClient
-        .from('table_sessions')
-        .select('id')
-        .eq('id', tableSessionId)
-        .eq('table_id', table.id)
-        .eq('status', 'active')
-        .maybeSingle();
-
-      if (!existingSession) {
-        tableSessionId = null;
-      }
-    }
-
-    if (!tableSessionId) {
-      // Find current active session for this table
-      const { data: currentSession } = await adminClient
-        .from('table_sessions')
-        .select('id')
-        .eq('table_id', table.id)
-        .eq('status', 'active')
-        .maybeSingle();
-
-      if (currentSession) {
-        tableSessionId = currentSession.id;
-      } else {
-        // Create new active table session
-        const { data: newSession, error: newSessionError } = await adminClient
-          .from('table_sessions')
-          .insert({
-            table_id: table.id,
-            customer_name: data.customer_name,
-            status: 'active'
-          })
-          .select('id')
-          .single();
-
-        if (newSessionError || !newSession) {
-          console.error('Failed to create table session:', newSessionError);
-          return {
-            success: false,
-            error: data.source_language === 'pl'
-              ? 'Błąd podczas tworzenia sesji stolika.'
-              : 'Failed to initialize table session.'
-          };
-        }
-        tableSessionId = newSession.id;
-      }
-    }
+    const { data: tableSessionId, error: visitError } = await adminClient.rpc('join_dining_visit', {
+      p_table: table.id, p_token: data.table_qr_token,
+      p_expected: data.table_session_id || null, p_name: data.customer_name
+    });
+    if (visitError || !tableSessionId) return { success: false, error: data.source_language === 'pl'
+      ? 'Sprawdź sesję stolika. Zeskanuj kod ponownie.' : 'Check your table session. Please scan the QR code again.' };
 
     // 7. Server-side Pricing Recalculation
     const pricingResult = await calculateOrderTotalServerSide(
@@ -269,6 +223,8 @@ export async function createDineInOrderAction(rawData: any) {
       .single();
 
     if (orderError || !newOrder) {
+      if (orderError?.message.includes('Bill requested')) return {success:false,error:data.source_language==='pl'
+        ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'};
       if (orderError?.code === '23505' && data.idempotency_key) {
         const { data: existingOrder } = await adminClient
           .from('orders')
@@ -280,7 +236,7 @@ export async function createDineInOrderAction(rawData: any) {
           await rememberTracking(existingOrder);
           return {
             success: true,
-            id: existingOrder.id,
+            id: existingOrder.id, tableSessionId,
             referenceCode: existingOrder.reference_code,
             token: existingOrder.token,
             itemsSubtotal: Number(existingOrder.items_subtotal),

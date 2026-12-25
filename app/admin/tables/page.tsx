@@ -1,3 +1,4 @@
+import ServiceBoard from '@/components/admin/tables/service-board';
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -26,6 +27,7 @@ export default async function AdminTablesPage() {
     .eq('id', user.id)
     .single();
 
+  if (profile?.is_active && profile.role === 'staff') return <ServiceBoard />;
   if (!profile || !profile.is_active || (profile.role !== 'owner' && profile.role !== 'manager')) {
     redirect(ROUTES.admin.dashboard);
   }
@@ -64,6 +66,7 @@ export default async function AdminTablesPage() {
         </div>
       </div>
 
+      <ServiceBoard />
       <TablesManagement
         initialTables={tables || []}
         initialSessions={activeSessions || []}

@@ -1,5 +1,6 @@
 'use server';
 
+import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import crypto from 'crypto';
@@ -140,39 +141,8 @@ export async function regenerateQrTokenAction(id: string) {
 export async function closeTableSessionAction(sessionId: string) {
   try {
     await validateAdminAccess();
-    const supabase = await createClient();
-
-    const now = new Date().toISOString();
-
-    const { error: sessionError } = await supabase
-      .from('table_sessions')
-      .update({
-        status: 'closed',
-        closed_at: now
-      })
-      .eq('id', sessionId);
-
-    if (sessionError) {
-      console.error('Database error closing table session:', sessionError);
-      return { success: false, error: sessionError.message };
-    }
-
-    // Mark all active orders for this session as completed
-    const { error: ordersError } = await supabase
-      .from('orders')
-      .update({
-        status: 'completed',
-        completed_at: now,
-        payment_status: 'paid', // Auto mark as paid on session close
-        updated_at: now
-      })
-      .eq('table_session_id', sessionId)
-      .in('status', ['pending', 'approved', 'preparing', 'ready_for_pickup']);
-
-    if (ordersError) {
-      console.error('Error completing orders for closed session:', ordersError);
-    }
-
+    const { error } = await createAdminClient().rpc('settle_dining_visit',{p_visit:sessionId});
+    if (error) return { success: false, error: 'Could not settle table' };
     revalidatePath('/admin/tables', 'layout');
     revalidatePath('/admin/orders', 'layout');
     return { success: true };

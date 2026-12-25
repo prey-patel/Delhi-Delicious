@@ -236,12 +236,12 @@ export default function TablesManagement({
 
   const handleCloseSession = (sessionId: string, tableNumber: number) => {
     showConfirm({
-      title: 'Close Table Session',
-      message: `Close the active session for Table #${tableNumber}? This will mark all active orders for this session as completed and vacate the table.`,
-      confirmText: 'Close Session',
+      title: pl ? 'Potwierdź płatność' : 'Confirm payment',
+      message: pl ? 'Czy wszystkie zamówienia przy stoliku #'+tableNumber+' zostały opłacone? Zamkniesz sesję i oznaczysz zamówienia jako opłacone.' : 'Payment received for every order at table #'+tableNumber+'? This closes the session and marks orders paid.',
+      confirmText: pl ? 'Opłacono · zamknij' : 'Paid · close table',
       variant: 'primary',
       onConfirm: async () => {
-        await closeTableSessionAction(sessionId);
+        const result=await closeTableSessionAction(sessionId); if(!result.success)setError(result.error || 'Please retry');
       }
     });
   };
