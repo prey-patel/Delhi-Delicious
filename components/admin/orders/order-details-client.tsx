@@ -62,7 +62,7 @@ type Order = {
   delivery_address: string | null;
   delivery_postal_code: string | null;
   delivery_city: string | null;
-  delivery_apartment: string | null;
+  delivery_apartment?: string | null;
   delivery_fee: number;
   items_subtotal: number;
   packaging_total: number;
@@ -183,7 +183,7 @@ export default function OrderDetailsClient({
         const { data: orderData, error: orderErr } = await supabase
           .from('orders')
           .select(
-            'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_apartment, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at'
+            'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at'
           )
           .eq('id', activePastOrderId)
           .single();

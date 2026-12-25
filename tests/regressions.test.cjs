@@ -345,3 +345,18 @@ test('gallery loader propagates Next.js control-flow errors instead of swallowin
 
   await assert.rejects(gallery.getPublicGalleryImages(), (err) => err?.digest === 'DYNAMIC_SERVER_USAGE');
 });
+
+test('admin order detail and order summary queries never select non-existent delivery_apartment column', () => {
+  for (const rel of [
+    'app/admin/orders/[id]/page.tsx',
+    'app/admin/order-summary/page.tsx',
+    'components/admin/orders/order-details-client.tsx',
+    'components/admin/order-summary/order-summary-dashboard.tsx',
+  ]) {
+    const content = fs.readFileSync(rel, 'utf8');
+    const selectMatches = [...content.matchAll(/\.select\(\s*(['"`])([\s\S]*?)\1/g)];
+    for (const m of selectMatches) {
+      assert.equal(m[2].includes('delivery_apartment'), false, `${rel} selects nonexistent delivery_apartment`);
+    }
+  }
+});

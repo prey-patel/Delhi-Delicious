@@ -83,7 +83,7 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
   let qb = supabase
     .from('orders')
     .select(
-      'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_apartment, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, payment_status, payment_method, customer_notes, rejection_reason, cancellation_reason, estimated_time, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_distance_car_meters'
+      'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, payment_status, payment_method, customer_notes, rejection_reason, cancellation_reason, estimated_time, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_distance_car_meters'
     )
     .order('created_at', { ascending: false })
     .limit(500); // reasonable cap — prevents huge SSR payloads
