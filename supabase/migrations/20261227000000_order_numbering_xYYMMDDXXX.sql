@@ -33,14 +33,15 @@ begin
   yymmdd := to_char(coalesce(p_ts, now()) at time zone 'Europe/Warsaw', 'YYMMDD');
 
   while length(suffix) < 3 loop
-    entropy := extensions.gen_random_bytes(8);
+    -- Built-in pg_catalog CSPRNG bytes; skip UUIDv4 version/variant bytes at positions 6 and 8
+    entropy := uuid_send(gen_random_uuid());
     idx := 0;
-    while idx < 8 and length(suffix) < 3 loop
+    while idx < 16 and length(suffix) < 3 loop
       b := get_byte(entropy, idx);
-      idx := idx + 1;
-      if b < max_valid_byte then
+      if idx <> 6 and idx <> 8 and b < max_valid_byte then
         suffix := suffix || substr(alphabet, 1 + (b % alpha_len), 1);
       end if;
+      idx := idx + 1;
     end loop;
   end loop;
 
