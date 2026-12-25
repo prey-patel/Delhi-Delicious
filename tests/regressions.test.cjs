@@ -679,3 +679,44 @@ test('groupKitchenTickets unifies active table rounds with served history and fi
   const separated = tg.groupKitchenTickets(orders, false);
   assert.deepEqual(separated.map((g) => g.groupKey), ['order:r2', 'order:r3', 'order:take-1']);
 });
+
+test('executeWithReferenceRetry retries unique reference_code collisions and leaves idempotency collisions untouched', async () => {
+  const tracking = loadModule('lib/tracking.ts');
+  const attempted = [];
+  let seq = 0;
+
+  assert.equal(
+    tracking.isReferenceConflictError({
+      code: '23505',
+      message: 'duplicate key value violates unique constraint "orders_reference_code_key"',
+    }),
+    true
+  );
+  assert.equal(
+    tracking.isReferenceConflictError({
+      code: '23505',
+      message: 'duplicate key value violates unique constraint "orders_idempotency_key_key"',
+    }),
+    false
+  );
+
+  const result = await tracking.executeWithReferenceRetry({
+    generate: () => ['D261225AAA', 'D261225BBB', 'D261225CCC'][seq++] || 'D261225ZZZ',
+    attempt: async (code) => {
+      attempted.push(code);
+      if (attempted.length < 3) {
+        return {
+          result: { ok: false },
+          retryReferenceConflict: tracking.isReferenceConflictError({
+            code: '23505',
+            message: 'duplicate key value violates unique constraint "orders_reference_code_key"',
+          }),
+        };
+      }
+      return { result: { ok: true, referenceCode: code } };
+    },
+  });
+
+  assert.deepEqual(attempted, ['D261225AAA', 'D261225BBB', 'D261225CCC']);
+  assert.deepEqual(result, { ok: true, referenceCode: 'D261225CCC' });
+});

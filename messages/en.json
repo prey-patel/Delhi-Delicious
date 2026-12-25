@@ -27,6 +27,7 @@
     "call": "Phone Call",
     "walkIn": "Walk-in Customer",
     "admin": "Admin Panel",
+    "catering": "Catering",
     "basket": "Basket",
     "lineTotal": "PLN (Subtotal)",
     "itemNotes": "Item-level notes (e.g. no onion, extra spicy)",

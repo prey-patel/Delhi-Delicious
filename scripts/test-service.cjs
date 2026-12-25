@@ -198,6 +198,7 @@ async function test() {
   const pickup = { ...customer, order_type: 'takeaway', payment_method: 'cash_on_pickup', items }
   const create = site('order').createOrderRequestAction
   const { id } = await ok(create(pickup))
+  assert.match(rows.orders[0].reference_code, /^T[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   assert.equal(rows.orders[0].total_amount, 54)
   assert.equal(rows.order_items[0].line_total, 54)
   await ok(o.confirmOrderAction(id, 30))
@@ -219,6 +220,7 @@ async function test() {
 
   const { orderId } = await ok(admin('orders/new').createManualOrderAction({ ...customer, items, customer_language: 'en', order_type: 'delivery', delivery_address: 'Test 12', delivery_postal_code: '05-091', delivery_city: 'Zabki', delivery_fee: 5, payment_method: 'cash_on_delivery', status: 'pending', source: 'phone' }))
   const delivery = rows.orders[2]
+  assert.match(delivery.reference_code, /^P[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   assert.equal(delivery.total_amount, 59)
   assert.equal(delivery.customer_language, 'en')
   await ok(o.confirmOrderAction(orderId, 35))
@@ -235,6 +237,7 @@ async function test() {
   const booking = { ...customer, reservation_date: new Date(Date.now() + 172800000).toISOString().slice(0, 10), reservation_time: '17:00', guests_count: 3, privacy_policy_version: '1' }
   await ok(site('reservations').createReservationRequestAction(booking))
   const reservation = rows.reservations[0]
+  assert.match(reservation.reference_code, /^R[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   await ok(r.confirmReservationAction(reservation.id, table.id))
   assert.equal(reservation.table_id, table.id)
   await ok(r.completeReservationAction(reservation.id))
@@ -246,6 +249,7 @@ async function test() {
   await ok(tables.regenerateQrTokenAction(table.id))
   assert.equal((await dine(qr)).success, false)
   const session = await ok(dine({ ...qr, table_qr_token: table.qr_token }))
+  assert.match(session.referenceCode, /^Q[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   assert.equal(session.tableNumber, 7)
 
   // Unfinished dine-in order (auto-approved) cannot be accidentally closed/settled early
@@ -274,6 +278,12 @@ async function test() {
   assert.equal(dupOrderRow.total_amount, 135)
   assert.equal(dupOrderItems.length, 2)
   assert.deepEqual(dupOrderItems.map(oi => oi.customer_notes), ['Mild', 'Extra spicy'])
+
+  // Verify Manual (M) and Catering (C) prefixes as well
+  const manualRes = await ok(admin('orders/new').createManualOrderAction({ ...customer, items, customer_language: 'pl', order_type: 'takeaway', payment_method: 'cash_on_pickup', status: 'pending', source: 'walk_in' }))
+  assert.match(manualRes.referenceCode, /^M[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
+  const cateringRes = await ok(admin('orders/new').createManualOrderAction({ ...customer, items, customer_language: 'pl', order_type: 'takeaway', payment_method: 'cash_on_pickup', status: 'pending', source: 'catering' }))
+  assert.match(cateringRes.referenceCode, /^C[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
 
   const pricing = load('@/lib/orders/pricing')
   await assert.rejects(pricing.calculateOrderTotalServerSide([

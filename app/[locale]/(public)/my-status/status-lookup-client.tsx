@@ -100,7 +100,7 @@ export default function StatusLookupClient({ locale,recent }: Props) {
             required
             value={tokenInput}
             onChange={(e) => handleTokenChange(e.target.value)}
-            placeholder={locale === 'pl' ? 'np. D-7K4M92' : 'e.g. D-7K4M92'}
+            placeholder={locale === 'pl' ? 'np. D261225X4R' : 'e.g. D261225X4R'}
             disabled={isPending}
             autoComplete="off"
             spellCheck={false}

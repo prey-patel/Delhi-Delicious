@@ -1,6 +1,7 @@
 'use server';
 
 import {rememberTracking} from '@/lib/recent-tracking';
+import { executeWithReferenceRetry, generateOrderReference, isReferenceConflictError } from '@/lib/tracking';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -236,26 +237,40 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
 
     const userAgent = headersList.get('user-agent') || 'unknown';
 
-    const { data: newReservation, error: insertError } = await adminClient
-      .from('reservations')
-      .insert({
-        customer_name: data.customer_name,
-        customer_email: data.customer_email,
-        customer_phone: data.customer_phone,
-        reservation_start_at: startAt,
-        reservation_end_at: endAt,
-        guests_count: data.guests_count,
-        status: 'pending', // Strictly pending
-        source: 'website',
-        customer_notes: combinedNotes,
-        consent_accepted_at: new Date().toISOString(),
-        privacy_policy_version: data.privacy_policy_version,
-        // Save metadata like source language & user-agent (no raw IP)
-        admin_notes: `Language: ${data.source_language}. Browser: ${userAgent.substring(0, 100)}`,
-        idempotency_key: data.idempotency_key || null
-      })
-      .select('id, reference_code, token')
-      .single();
+    const insertOutcome = await executeWithReferenceRetry({
+      generate: () => generateOrderReference({ kind: 'reservation' }),
+      attempt: async (referenceCode) => {
+        const { data: insertedRes, error } = await adminClient
+          .from('reservations')
+          .insert({
+            reference_code: referenceCode,
+            customer_name: data.customer_name,
+            customer_email: data.customer_email,
+            customer_phone: data.customer_phone,
+            reservation_start_at: startAt,
+            reservation_end_at: endAt,
+            guests_count: data.guests_count,
+            status: 'pending', // Strictly pending
+            source: 'website',
+            customer_notes: combinedNotes,
+            consent_accepted_at: new Date().toISOString(),
+            privacy_policy_version: data.privacy_policy_version,
+            // Save metadata like source language & user-agent (no raw IP)
+            admin_notes: `Language: ${data.source_language}. Browser: ${userAgent.substring(0, 100)}`,
+            idempotency_key: data.idempotency_key || null
+          })
+          .select('id, reference_code, token')
+          .single();
+
+        if (isReferenceConflictError(error)) {
+          return { result: { row: null, error }, retryReferenceConflict: true };
+        }
+        return { result: { row: insertedRes, error } };
+      },
+    });
+
+    const newReservation = insertOutcome.row;
+    const insertError = insertOutcome.error;
 
     if (insertError || !newReservation) {
       if (insertError?.code === '23505' && data.idempotency_key) {

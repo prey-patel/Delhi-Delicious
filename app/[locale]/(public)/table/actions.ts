@@ -1,6 +1,7 @@
 'use server';
 
 import {rememberTracking} from '@/lib/recent-tracking';
+import { executeWithReferenceRetry, generateOrderReference, isReferenceConflictError } from '@/lib/tracking';
 import { after } from 'next/server';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
@@ -257,83 +258,130 @@ export async function createDineInOrderAction(rawData: any) {
     });
 
     let newOrder: { id: string; reference_code: string; token: string } | null = null;
-    const { data: rpcOrder, error: rpcError } = await adminClient.rpc('create_order_atomic', {
-      p_order: orderInsertPayload,
-      p_items: orderItemsPayload,
-      p_charges: []
-    });
+    const outcome = await executeWithReferenceRetry<{
+      order: { id: string; reference_code: string; token: string } | null;
+      earlyReturn: any;
+    }>({
+      generate: () =>
+        generateOrderReference({ kind: 'order', orderType: 'dine_in', source: 'qr' }),
+      attempt: async (referenceCode) => {
+        const payloadWithRef = { ...orderInsertPayload, reference_code: referenceCode };
+        const { data: rpcOrder, error: rpcError } = await adminClient.rpc('create_order_atomic', {
+          p_order: payloadWithRef,
+          p_items: orderItemsPayload,
+          p_charges: []
+        });
 
-    if (!rpcError && rpcOrder) {
-      newOrder = Array.isArray(rpcOrder) ? rpcOrder[0] : rpcOrder;
-    } else if (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic')) {
-      const { data: insertedOrder, error: orderError } = await adminClient
-        .from('orders')
-        .insert(orderInsertPayload)
-        .select('id, reference_code, token')
-        .single();
-
-      if (orderError || !insertedOrder) {
-        if (orderError?.message.includes('Bill requested')) return {success:false,error:data.source_language==='pl'
-          ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'};
-        if (orderError?.code === '23505' && data.idempotency_key) {
-          const { data: existingOrder } = await adminClient
-            .from('orders')
-            .select('id, reference_code, token, items_subtotal, total_amount, order_type')
-            .eq('idempotency_key', data.idempotency_key)
-            .maybeSingle();
-
-          if (existingOrder) {
-            await rememberTracking(existingOrder);
-            return {
-              success: true,
-              id: existingOrder.id, tableSessionId,
-              referenceCode: existingOrder.reference_code,
-              token: existingOrder.token,
-              itemsSubtotal: Number(existingOrder.items_subtotal),
-              packagingTotal: 0,
-              deliveryFee: 0,
-              totalAmount: Number(existingOrder.total_amount),
-              orderType: existingOrder.order_type,
-              deliveryZoneAction: null
-            };
-          }
+        if (!rpcError && rpcOrder) {
+          return {
+            result: { order: (Array.isArray(rpcOrder) ? rpcOrder[0] : rpcOrder) as { id: string; reference_code: string; token: string }, earlyReturn: null as any },
+          };
         }
 
-        console.error('Database dine-in order insert error:', orderError);
+        if (isReferenceConflictError(rpcError)) {
+          return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
+        }
+
+        if (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic')) {
+          const { data: insertedOrder, error: orderError } = await adminClient
+            .from('orders')
+            .insert(payloadWithRef)
+            .select('id, reference_code, token')
+            .single();
+
+          if (isReferenceConflictError(orderError)) {
+            return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
+          }
+
+          if (orderError || !insertedOrder) {
+            if (orderError?.message.includes('Bill requested')) return { result: { order: null, earlyReturn: {success:false,error:data.source_language==='pl'
+              ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'} } };
+            if (orderError?.code === '23505' && data.idempotency_key) {
+              const { data: existingOrder } = await adminClient
+                .from('orders')
+                .select('id, reference_code, token, items_subtotal, total_amount, order_type')
+                .eq('idempotency_key', data.idempotency_key)
+                .maybeSingle();
+
+              if (existingOrder) {
+                await rememberTracking(existingOrder);
+                return {
+                  result: {
+                    order: null,
+                    earlyReturn: {
+                      success: true,
+                      id: existingOrder.id, tableSessionId,
+                      referenceCode: existingOrder.reference_code,
+                      token: existingOrder.token,
+                      itemsSubtotal: Number(existingOrder.items_subtotal),
+                      packagingTotal: 0,
+                      deliveryFee: 0,
+                      totalAmount: Number(existingOrder.total_amount),
+                      orderType: existingOrder.order_type,
+                      deliveryZoneAction: null
+                    }
+                  }
+                };
+              }
+            }
+
+            console.error('Database dine-in order insert error:', orderError);
+            return {
+              result: {
+                order: null,
+                earlyReturn: {
+                  success: false,
+                  error: data.source_language === 'pl'
+                    ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+                    : 'Failed to save order. Please try again.'
+                }
+              }
+            };
+          }
+
+          const { error: itemsError } = await adminClient
+            .from('order_items')
+            .insert(orderItemsPayload.map(item => ({ ...item, order_id: insertedOrder.id })));
+
+          if (itemsError) {
+            console.error('Database order items insert error:', itemsError);
+            await adminClient.from('orders').delete().eq('id', insertedOrder.id);
+            return {
+              result: {
+                order: null,
+                earlyReturn: {
+                  success: false,
+                  error: data.source_language === 'pl'
+                    ? 'Błąd podczas zapisywania pozycji zamówienia.'
+                    : 'Failed to save order items.'
+                }
+              }
+            };
+          }
+          return { result: { order: insertedOrder, earlyReturn: null } };
+        }
+
+        if (rpcError?.message?.includes('Bill requested')) return { result: { order: null, earlyReturn: {success:false,error:data.source_language==='pl'
+          ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'} } };
+        console.error('Database dine-in atomic order error:', rpcError);
         return {
-          success: false,
-          error: data.source_language === 'pl'
-            ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
-            : 'Failed to save order. Please try again.'
+          result: {
+            order: null,
+            earlyReturn: {
+              success: false,
+              error: data.source_language === 'pl'
+                ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+                : 'Failed to save order. Please try again.'
+            }
+          }
         };
       }
+    });
 
-      const { error: itemsError } = await adminClient
-        .from('order_items')
-        .insert(orderItemsPayload.map(item => ({ ...item, order_id: insertedOrder.id })));
-
-      if (itemsError) {
-        console.error('Database order items insert error:', itemsError);
-        await adminClient.from('orders').delete().eq('id', insertedOrder.id);
-        return {
-          success: false,
-          error: data.source_language === 'pl'
-            ? 'Błąd podczas zapisywania pozycji zamówienia.'
-            : 'Failed to save order items.'
-        };
-      }
-      newOrder = insertedOrder;
-    } else {
-      if (rpcError?.message?.includes('Bill requested')) return {success:false,error:data.source_language==='pl'
-        ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'};
-      console.error('Database dine-in atomic order error:', rpcError);
-      return {
-        success: false,
-        error: data.source_language === 'pl'
-          ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
-          : 'Failed to save order. Please try again.'
-      };
+    if (outcome.earlyReturn) {
+      return outcome.earlyReturn;
     }
+    newOrder = outcome.order;
 
     if (!newOrder) {
       return {

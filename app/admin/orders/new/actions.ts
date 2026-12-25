@@ -7,6 +7,7 @@ import { calculateOrderTotalServerSide } from "@/lib/orders/pricing";
 import { sendOrderApprovedCustomerEmail } from "@/lib/email/send-order-emails";
 import { revalidatePath } from "next/cache";
 import { calculateDeliveryDistance } from "@/lib/delivery/distance";
+import { executeWithReferenceRetry, generateOrderReference, isReferenceConflictError } from "@/lib/tracking";
 
 // 1. Zod validation schemas
 const manualOrderItemSchema = z.object({
@@ -24,7 +25,7 @@ const manualOrderRequestSchema = z.object({
     .max(20, "Phone number must not exceed 20 characters")
     .regex(/^[\d\s+\-()]+$/, "Invalid phone number format"),
   order_type: z.enum(["delivery", "takeaway"]),
-  source: z.enum(["phone", "walk_in", "admin"]),
+  source: z.enum(["phone", "walk_in", "admin", "catering"]),
   customer_notes: z.string().max(500, "Notes must not exceed 500 characters").optional().nullable(),
   admin_notes: z.string().max(500, "Notes must not exceed 500 characters").optional().nullable(),
   payment_method: z.enum([
@@ -226,11 +227,29 @@ export async function createManualOrderAction(rawData: any) {
       orderPayload.delivery_city = data.delivery_city;
     }
 
-    const { data: newOrder, error: orderError } = await adminClient
-      .from("orders")
-      .insert(orderPayload)
-      .select("id")
-      .single();
+    const insertOutcome = await executeWithReferenceRetry({
+      generate: () =>
+        generateOrderReference({
+          kind: "order",
+          orderType: data.order_type,
+          source: data.source,
+        }),
+      attempt: async (referenceCode) => {
+        const { data: insertedOrder, error: insertError } = await adminClient
+          .from("orders")
+          .insert({ ...orderPayload, reference_code: referenceCode })
+          .select("id, reference_code")
+          .single();
+
+        if (isReferenceConflictError(insertError)) {
+          return { result: { order: null, error: insertError }, retryReferenceConflict: true };
+        }
+        return { result: { order: insertedOrder, error: insertError } };
+      },
+    });
+
+    const newOrder = insertOutcome.order;
+    const orderError = insertOutcome.error;
 
     if (orderError || !newOrder) {
       console.error("Manual order creation failed:", orderError);
@@ -301,7 +320,7 @@ export async function createManualOrderAction(rawData: any) {
     revalidatePath("/admin/orders", "layout");
     revalidatePath("/admin/kds", "layout");
 
-    return { success: true, orderId: newOrder.id };
+    return { success: true, orderId: newOrder.id, referenceCode: newOrder.reference_code };
   } catch (err: any) {
     console.error("createManualOrderAction error:", err);
     return { success: false, error: err.message || "An unexpected error occurred." };

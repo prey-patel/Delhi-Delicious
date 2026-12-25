@@ -66,7 +66,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
 
   // 2. Order Settings State
   const [orderType, setOrderType] = useState<"takeaway" | "delivery">("takeaway");
-  const [orderSource, setOrderSource] = useState<"phone" | "walk_in" | "admin">("phone");
+  const [orderSource, setOrderSource] = useState<"phone" | "walk_in" | "admin" | "catering">("phone");
   const [customerNotes, setCustomerNotes] = useState("");
   const [adminNotes, setAdminNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cash_on_pickup" | "card_on_pickup" | "cash_on_delivery" | "card_on_delivery">("cash_on_pickup");
@@ -379,7 +379,8 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
     startTransition(async () => {
       const res = await createManualOrderAction(payload);
       if (res.success) {
-        setSuccessMsg(t('success'));
+        const refSuffix = 'referenceCode' in res && res.referenceCode ? ` (#${res.referenceCode})` : '';
+        setSuccessMsg(`${t('success')}${refSuffix}`);
         setBasket([]);
         setTimeout(() => {
           router.push("/admin/orders");
@@ -643,6 +644,7 @@ export default function ManualOrderForm({ menuItems, categories }: Props) {
                   <option value="phone">{t('call')}</option>
                   <option value="walk_in">{t('walkIn')}</option>
                   <option value="admin">{t('admin')}</option>
+                  <option value="catering">{t('catering')}</option>
                 </select>
               </div>
             </div>

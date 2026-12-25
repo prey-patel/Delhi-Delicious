@@ -1,6 +1,6 @@
 'use server';
 
-import {normalizeReference} from '@/lib/tracking';
+import {isReservationReference, normalizeReference} from '@/lib/tracking';
 import {recentTracking} from '@/lib/recent-tracking';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
@@ -45,8 +45,8 @@ export async function lookupStatusAction(
       return {
         success: false,
         error: locale === 'pl' 
-          ? 'Wprowadź poprawny numer referencyjny (np. D-7K4M92).' 
-          : 'Please enter a valid reference number (e.g. D-7K4M92).'
+          ? 'Wprowadź poprawny numer referencyjny (np. D261225X4R).' 
+          : 'Please enter a valid reference number (e.g. D261225X4R).'
       };
     }
 
@@ -63,7 +63,8 @@ export async function lookupStatusAction(
           : 'Server configuration error.'
       };
     }
-    const bucket = reference?.startsWith('R-') ? 'reservation_status_lookup' : 'order_status_lookup';
+    const isReservation = isReservationReference(reference);
+    const bucket = isReservation ? 'reservation_status_lookup' : 'order_status_lookup';
     const ipHash = hashRateLimitIdentifier(bucket, secret, ip);
     const rateCheck = await isRateLimited(ipHash, bucket, 30, 60, { failClosed: false });
       if (rateCheck.limited) {
@@ -82,7 +83,7 @@ export async function lookupStatusAction(
       return {success:false,requiresVerification:true};
     }
     const tables:('orders'|'reservations')[]=reference
-      ? [reference.startsWith('R-')?'reservations':'orders'] : ['orders','reservations'];
+      ? [isReservation?'reservations':'orders'] : ['orders','reservations'];
     for(const table of tables){
       const query=adminClient.from(table).select('id, token, customer_email, customer_phone');
       if(reference)query.eq('reference_code',reference);
