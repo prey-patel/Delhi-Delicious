@@ -135,7 +135,7 @@ export async function calculateSuggestedDeliveryFee(
   // 1. Try distance-based rules
   const { data: rules, error: rulesError } = await adminClient
     .from("delivery_fee_rules")
-    .select("*")
+    .select("fee_amount, min_distance_km, max_distance_km, rule_action")
     .eq("is_active", true)
     .order("min_distance_km", { ascending: true });
 
@@ -155,15 +155,16 @@ export async function calculateSuggestedDeliveryFee(
   if (postalCode) {
     const { data: pcData, error: pcError } = await adminClient
       .from("delivery_postal_codes")
-      .select("*, delivery_zones(*)")
+      .select("delivery_fee_override, delivery_zones(delivery_fee)")
       .eq("postal_code", postalCode)
       .eq("is_active", true)
       .maybeSingle();
 
     if (!pcError && pcData) {
+      const zone = pcData.delivery_zones as { delivery_fee?: number | string | null } | null;
       const fee = pcData.delivery_fee_override !== null
         ? Number(pcData.delivery_fee_override)
-        : (pcData.delivery_zones ? Number(pcData.delivery_zones.delivery_fee) : 0);
+        : (zone ? Number(zone.delivery_fee) : 0);
       return Math.round(fee * 100);
     }
   }
@@ -190,7 +191,7 @@ export async function calculateDeliveryDistance(orderId: string, priced?: Priced
   // 1. Fetch order
   const { data: order, error: orderError } = await adminClient
     .from("orders")
-    .select("*")
+    .select("id, order_type, delivery_address, delivery_postal_code, delivery_city")
     .eq("id", orderId)
     .single();
 

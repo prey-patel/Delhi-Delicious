@@ -7,18 +7,19 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { reservationRequestSchema } from '@/lib/validation/reservations';
 import { z } from 'zod';
 
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
 import {
   sendReservationRequestReceivedCustomerEmail,
   sendReservationNewAdminEmail
 } from '@/lib/email/send-reservation-emails';
-
-
-function addTwoHours(timeStr: string): string {
-  const [h, m] = timeStr.split(':').map(Number);
-  const nh = (h + 2) % 24;
-  return `${nh.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-}
+import {
+  getDayOfWeekWarsaw,
+  getWarsawDateStr,
+  addDaysWarsaw,
+  isTimeInWindow,
+  parseTimeToMinutes,
+  warsawLocalToUtcDate,
+} from '@/lib/time/warsaw';
 
 export async function createReservationRequestAction(rawData: z.infer<typeof reservationRequestSchema>) {
   try {
@@ -38,10 +39,10 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
           : 'Server configuration error. Please try again later.'
       };
     }
-    const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
+    const ipHash = hashRateLimitIdentifier('reservation', secret, ip);
 
     try {
-      const rateCheck = await isRateLimited(ipHash, 'reservation', 3, 3600); // 3 requests per hour (3600s)
+      const rateCheck = await isRateLimited(ipHash, 'reservation', 8, 3600); // 8 requests per hour (supports restaurant/shared Wi-Fi)
       if (rateCheck.limited) {
         return {
           success: false,
@@ -60,11 +61,22 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       };
     }
 
-    // 3. Past Date / Time Validation
-    // Compare target reservation date & time against current local time in Europe/Warsaw
-    const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-    const targetDateTime = new Date(`${data.reservation_date}T${data.reservation_time}:00`);
-    if (targetDateTime < nowInWarsaw) {
+    const adminClient = createAdminClient();
+
+    // 3. Past Date / Time, Min Lead Time & Max Days Ahead Verification in Europe/Warsaw
+    const nowUtc = new Date();
+    const todayWarsawStr = getWarsawDateStr(nowUtc);
+    const targetStartUtc = warsawLocalToUtcDate(data.reservation_date, data.reservation_time);
+    if (Number.isNaN(targetStartUtc.getTime())) {
+      return {
+        success: false,
+        error: data.source_language === 'pl'
+          ? 'Nieprawidłowa data lub godzina rezerwacji.'
+          : 'Invalid reservation date or time.'
+      };
+    }
+
+    if (targetStartUtc.getTime() < nowUtc.getTime()) {
       return {
         success: false,
         error: data.source_language === 'pl'
@@ -73,15 +85,31 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       };
     }
 
-    const adminClient = createAdminClient();
-
-    // 3.5. Dynamic Guest Limit Verification
-    const { data: maxGuestsSetting } = await adminClient
+    // 3.5. Dynamic Reservation Rules & Limits Verification
+    const { data: reservationSettingsRows } = await adminClient
       .from('system_settings')
-      .select('value')
-      .eq('key', 'reservation_max_guests')
-      .maybeSingle();
-    const maxGuests = maxGuestsSetting ? Number(maxGuestsSetting.value) : 8;
+      .select('key, value')
+      .in('key', [
+        'reservation_max_guests',
+        'reservation_min_lead_time_hours',
+        'reservation_max_days_ahead'
+      ]);
+
+    const resSettingsMap: Record<string, any> = {};
+    (reservationSettingsRows || []).forEach((row: any) => {
+      resSettingsMap[row.key] = row.value;
+    });
+
+    const maxGuests = resSettingsMap.reservation_max_guests !== undefined
+      ? Number(resSettingsMap.reservation_max_guests)
+      : 8;
+    const minLeadHours = resSettingsMap.reservation_min_lead_time_hours !== undefined
+      ? Number(resSettingsMap.reservation_min_lead_time_hours)
+      : 0;
+    const maxDaysAhead = resSettingsMap.reservation_max_days_ahead !== undefined
+      ? Number(resSettingsMap.reservation_max_days_ahead)
+      : 90;
+
     if (data.guests_count > maxGuests) {
       return {
         success: false,
@@ -89,6 +117,30 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
           ? `Maksymalna liczba gości dla rezerwacji online to ${maxGuests}.`
           : `Maximum allowed guests per online booking is ${maxGuests}.`
       };
+    }
+
+    if (minLeadHours > 0) {
+      const diffMs = targetStartUtc.getTime() - nowUtc.getTime();
+      if (diffMs < minLeadHours * 3600 * 1000) {
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? `Rezerwacje należy składać z co najmniej ${minLeadHours}-godzinnym wyprzedzeniem.`
+            : `Reservations must be submitted at least ${minLeadHours} hours in advance.`
+        };
+      }
+    }
+
+    if (maxDaysAhead > 0) {
+      const maxDateStr = addDaysWarsaw(todayWarsawStr, maxDaysAhead);
+      if (data.reservation_date > maxDateStr) {
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? `Rezerwacje można składać maksymalnie ${maxDaysAhead} dni naprzód.`
+            : `Reservations can be booked up to ${maxDaysAhead} days in advance.`
+        };
+      }
     }
 
     // 4. Operational Settings Verification
@@ -106,15 +158,15 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       };
     }
 
-    // 5. Holiday Closures Verification
+    // 5. Holiday Closures Verification (service-specific + custom hours)
     const { data: holiday } = await adminClient
       .from('holiday_closures')
-      .select('id, title_pl, title_en')
+      .select('id, title_pl, title_en, affected_service, is_closed, custom_open_time, custom_close_time')
       .eq('date', data.reservation_date)
-      .eq('is_closed', true)
+      .in('affected_service', ['all', 'reservations'])
       .maybeSingle();
 
-    if (holiday) {
+    if (holiday?.is_closed) {
       const holidayName = data.source_language === 'pl' ? holiday.title_pl : holiday.title_en;
       return {
         success: false,
@@ -124,9 +176,8 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       };
     }
 
-    // 6. Service Hours Verification
-    // Date.getDay(): 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-    const dayOfWeek = new Date(data.reservation_date).getDay();
+    // 6. Service Hours Verification (custom holiday hours override regular service hours)
+    const dayOfWeek = getDayOfWeekWarsaw(data.reservation_date);
     const { data: serviceHour } = await adminClient
       .from('service_hours')
       .select('open_time, close_time, is_closed')
@@ -134,7 +185,18 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       .eq('day_of_week', dayOfWeek)
       .maybeSingle();
 
-    if (serviceHour) {
+    const reservationTimeMinutes = parseTimeToMinutes(data.reservation_time) ?? -1;
+
+    if (holiday && !holiday.is_closed && holiday.custom_open_time && holiday.custom_close_time) {
+      if (!isTimeInWindow(reservationTimeMinutes, holiday.custom_open_time, holiday.custom_close_time)) {
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? `Godziny świąteczne dla rezerwacji to: ${holiday.custom_open_time.substring(0, 5)} - ${holiday.custom_close_time.substring(0, 5)}`
+            : `Holiday reservation hours are: ${holiday.custom_open_time.substring(0, 5)} - ${holiday.custom_close_time.substring(0, 5)}`
+        };
+      }
+    } else if (serviceHour) {
       if (serviceHour.is_closed) {
         return {
           success: false,
@@ -144,8 +206,7 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
         };
       }
 
-      const resTime = data.reservation_time + ':00';
-      if (resTime < serviceHour.open_time || resTime > serviceHour.close_time) {
+      if (!isTimeInWindow(reservationTimeMinutes, serviceHour.open_time, serviceHour.close_time)) {
         return {
           success: false,
           error: data.source_language === 'pl'
@@ -168,9 +229,10 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       ? (sanitizedNotes ? `${sanitizedNotes} (Occasion: ${sanitizedOccasion})` : `Occasion: ${sanitizedOccasion}`)
       : sanitizedNotes;
 
-    // 8. Insert Reservation as pending using service role client (bypasses RLS for public submit)
-    const startAt = `${data.reservation_date} ${data.reservation_time}:00 Europe/Warsaw`;
-    const endAt = `${data.reservation_date} ${addTwoHours(data.reservation_time)} Europe/Warsaw`;
+    // 8. Insert Reservation as pending using exact DST-safe UTC instants (+2h duration)
+    const targetEndUtc = new Date(targetStartUtc.getTime() + 2 * 3600 * 1000);
+    const startAt = targetStartUtc.toISOString();
+    const endAt = targetEndUtc.toISOString();
 
     const userAgent = headersList.get('user-agent') || 'unknown';
 

@@ -1,42 +1,19 @@
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import MenuCmsClient from '@/components/admin/menu/menu-cms-client';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminMenuCmsPage() {
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // Fetch role and active status from public.profiles
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile) {
-    redirect('/admin/login');
-  }
-
-  if (!profile.is_active) {
-    redirect('/admin/login');
-  }
-
-  if (profile.role !== 'owner' && profile.role !== 'manager') {
-    // Only active owner or manager profiles can access
-    redirect('/admin/login');
-  }
 
   // Load non-deleted categories sorted by display order
   const { data: categories, error: catError } = await supabase
     .from('categories')
-    .select('*')
+    .select('id, name_pl, name_en, slug, display_order, is_active')
     .eq('is_deleted', false)
     .order('display_order', { ascending: true });
 
@@ -47,7 +24,7 @@ export default async function AdminMenuCmsPage() {
   // Load non-deleted menu items sorted by display order
   const { data: items, error: itemError } = await supabase
     .from('menu_items')
-    .select('*')
+    .select('id, category_id, name_pl, name_en, price, display_order, is_available, is_active, is_chef_special, description_pl, description_en')
     .eq('is_deleted', false)
     .order('display_order', { ascending: true });
 

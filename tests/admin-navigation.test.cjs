@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const ts = require('typescript')
 
-function load(file, mocks) {
+function loadModule(file, mocks) {
   const api = {}
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     fileName: file,
@@ -16,7 +16,11 @@ function load(file, mocks) {
     if (id.startsWith('@/')) return {}
     return require(id)
   }, { env })
-  return api.default
+  return api
+}
+
+function load(file, mocks) {
+  return loadModule(file, mocks).default
 }
 
 const pages = ['/admin', '/admin/orders', '/admin/kds', '/admin/delivery', '/admin/inquiries', '/admin/reservations']
@@ -62,9 +66,18 @@ for (const path of pages) {
         return { select(){return this}, eq(key,id){assert.equal(id,'user');return this}, single(){return {data:profile}} }
       }
     }
+    const roles = loadModule('lib/auth/roles.ts', {})
+    const guards = loadModule('lib/auth/guards.ts', {
+      react: { ...require('react'), cache: fn => fn },
+      'next/navigation': { redirect() { throw Error('rejected') } },
+      '@/lib/supabase/server': { createClient: async () => db },
+      '@/lib/auth/roles': roles,
+    })
     const page = load('app' + path + '/page.tsx', {
       'next/navigation': { redirect() { throw Error('rejected') } },
-      '@/lib/supabase/server': { createClient: async () => db }
+      '@/lib/supabase/server': { createClient: async () => db },
+      '@/lib/auth/roles': roles,
+      '@/lib/auth/guards': guards,
     })
     for (profile of [null, {role:'owner',is_active:false}, {role:'unknown',is_active:true}]) {
       await assert.rejects(page({searchParams:Promise.resolve({})}), /^Error: rejected$/)

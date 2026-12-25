@@ -661,22 +661,22 @@ export default function OrderingWorkflowClient({
 
         {/* Dishes Ordered Section */}
         {successData.items && successData.items.length > 0 && (
-          <div className="p-4 bg-[#0a0f26] border border-primary/10 rounded-xl space-y-2.5 text-xs text-left max-w-md mx-auto">
-            <span className="text-[10px] font-bold text-amber-500/70 tracking-widest uppercase block border-b border-primary/5 pb-1.5 mb-1.5">
+          <div className="p-4 bg-[#fffcf8] border border-[#eadfd6] rounded-xl space-y-2.5 text-xs text-left max-w-md mx-auto">
+            <span className="text-[10px] font-bold text-[#963d14] tracking-widest uppercase block border-b border-[#eadfd6] pb-1.5 mb-1.5">
               {locale === 'pl' ? 'Zamówione Pozycje' : 'Dishes Ordered'}
             </span>
             <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
               {successData.items.map((item, idx) => (
-                <div key={idx} className="flex justify-between items-center text-[11px] text-muted-foreground">
+                <div key={idx} className="flex justify-between items-center text-[11px] text-[#5c483d]">
                   <div className="flex flex-col text-left">
-                    <span className="text-foreground font-medium">
+                    <span className="text-[#271610] font-medium">
                       {locale === 'pl' ? item.name_pl : item.name_en}
                     </span>
-                    <span className="text-[9px] text-muted-foreground/60">
+                    <span className="text-[10px] text-[#5c483d]">
                       {item.quantity} × {item.price.toFixed(2)} PLN
                     </span>
                   </div>
-                  <span className="font-mono text-foreground font-semibold">
+                  <span className="font-mono text-[#271610] font-semibold">
                     {(item.quantity * item.price).toFixed(2)} PLN
                   </span>
                 </div>
@@ -687,28 +687,28 @@ export default function OrderingWorkflowClient({
 
         {/* Order Totals Summary */}
         {successData.itemsSubtotal !== undefined && (
-          <div className="p-4 bg-[#070b1e] border border-amber-500/15 rounded-xl space-y-2.5 text-xs text-left max-w-md mx-auto shadow-inner">
-            <span className="text-[10px] font-bold text-amber-500/70 tracking-widest uppercase block border-b border-primary/10 pb-1.5 mb-1.5">
+          <div className="p-4 bg-[#fff8ee] border border-[#eadfd6] rounded-xl space-y-2.5 text-xs text-left max-w-md mx-auto">
+            <span className="text-[10px] font-bold text-[#963d14] tracking-widest uppercase block border-b border-[#eadfd6] pb-1.5 mb-1.5">
               {locale === 'pl' ? 'Podsumowanie Kosztów' : 'Payment Summary'}
             </span>
-            <div className="flex justify-between text-muted-foreground">
+            <div className="flex justify-between text-[#5c483d]">
               <span>{t('subtotal')}</span>
               <span className="font-mono">{successData.itemsSubtotal.toFixed(2)} PLN</span>
             </div>
             {successData.packagingTotal !== undefined && successData.packagingTotal > 0 && (
-              <div className="flex justify-between text-muted-foreground">
+              <div className="flex justify-between text-[#5c483d]">
                 <span>{t('packagingFee')}</span>
                 <span className="font-mono">{successData.packagingTotal.toFixed(2)} PLN</span>
               </div>
             )}
             {successData.orderType === 'delivery' && (
-              <div className="flex flex-col space-y-1 pt-1.5 border-t border-primary/5">
-                <div className="flex justify-between text-muted-foreground">
+              <div className="flex flex-col space-y-1 pt-1.5 border-t border-[#eadfd6]">
+                <div className="flex justify-between text-[#5c483d]">
                   <span>{t('deliveryFee')}</span>
                   {successData.deliveryZoneAction === 'contact' ? (
-                    <span className="text-amber-400 font-medium italic">{t('deliveryFeeTbd')}</span>
+                    <span className="text-amber-700 font-medium italic">{t('deliveryFeeTbd')}</span>
                   ) : (
-                    <span className="font-mono text-foreground font-medium">
+                    <span className="font-mono text-[#271610] font-medium">
                       {successData.deliveryFee === 0 
                         ? (locale === 'pl' ? 'Bezpłatna' : 'Free') 
                         : `${successData.deliveryFee?.toFixed(2)} PLN`}
@@ -716,17 +716,17 @@ export default function OrderingWorkflowClient({
                   )}
                 </div>
                 {successData.deliveryZoneAction === 'contact' && (
-                  <p className="text-[10px] text-amber-400/80 italic leading-tight font-light">
+                  <p className="text-[10px] text-amber-800 italic leading-tight">
                     {t('deliveryFeeNotice')}
                   </p>
                 )}
               </div>
             )}
-            <div className="flex justify-between text-foreground font-bold text-sm pt-2.5 border-t border-primary/15 bg-gradient-to-r from-amber-500/5 via-transparent to-transparent -mx-4 px-4 py-1.5 rounded-b-lg">
+            <div className="flex justify-between text-[#271610] font-bold text-sm pt-2.5 border-t border-[#eadfd6]">
               <span>
                 {successData.orderType === 'delivery' ? t('estimatedTotal') : t('finalTotal')}
               </span>
-              <span className="text-amber-400 font-mono text-base font-black">
+              <span className="text-primary font-mono text-base font-black">
                 {Number(successData.totalAmount || 0).toFixed(2)} PLN
               </span>
             </div>
@@ -735,37 +735,37 @@ export default function OrderingWorkflowClient({
 
         {/* Tracking Information Box / Offline Box */}
         {successData.isOffline ? (
-          <div className="p-4 bg-[#0a0f26] border border-amber-500/20 rounded-xl space-y-2.5 max-w-md mx-auto text-left">
-            <span className="text-[10px] uppercase tracking-widest text-amber-400/70 block font-bold border-b border-primary/5 pb-1.5">
+          <div className="p-4 bg-[#fff8ee] border border-amber-300 rounded-xl space-y-2.5 max-w-md mx-auto text-left">
+            <span className="text-[10px] uppercase tracking-widest text-amber-900 block font-bold border-b border-amber-200 pb-1.5">
               {locale === 'pl' ? 'Status Kolejkowania' : 'Sync Status'}
             </span>
-            <div className="flex items-center gap-2 text-xs text-amber-200">
+            <div className="flex items-center gap-2 text-xs text-amber-950">
               <span className="flex h-2 w-2 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-600"></span>
               </span>
               <span className="font-semibold select-none">
                 {locale === 'pl' ? 'Oczekiwanie na połączenie...' : 'Waiting for network...'}
               </span>
             </div>
-            <p className="text-[10px] text-muted-foreground/80 leading-relaxed font-light">
+            <p className="text-xs text-[#5c483d] leading-relaxed">
               {locale === 'pl'
                 ? 'Możesz bezpiecznie opuścić tę stronę lub wyłączyć przeglądarkę. Nasz system automatycznie prześle zamówienie w tle gdy tylko połączysz się z siecią.'
                 : 'You can safely close this page. The system will automatically process and submit this order in the background once you regain internet.'}
             </p>
           </div>
         ) : (
-          <div className="p-4 bg-[#0a0f26] border border-primary/20 rounded-xl space-y-3 max-w-md mx-auto">
-            <span className="text-[10px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
+          <div className="p-4 bg-[#fffcf8] border border-[#eadfd6] rounded-xl space-y-3 max-w-md mx-auto">
+            <span className="text-[10px] uppercase tracking-widest text-[#5c483d] block font-semibold">
               {t('trackingRef')}
             </span>
             <TrackingCode code={successData.referenceCode||''} pl={locale==='pl'}/>
-            <p className="text-[10px] text-muted-foreground/60 leading-relaxed font-light">
+            <p className="text-xs text-[#5c483d] leading-relaxed">
               {t('trackingText')}
             </p>
             <div className="pt-2">
               <Link href={trackingUrl} className="block">
-                <Button className="w-full bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-[#070B1E] font-bold text-xs uppercase tracking-wider py-3 shadow-[0_0_15px_rgba(245,158,11,0.15)] hover:shadow-[0_0_25px_rgba(245,158,11,0.3)] transition-all duration-300 rounded-lg">
+                <Button className="w-full bg-[#ff962f] hover:brightness-105 text-[#271610] font-bold text-xs uppercase tracking-wider py-3 min-h-[44px] rounded-full shadow-sm transition-all duration-300">
                   {t('trackLinkText')}
                 </Button>
               </Link>
@@ -1308,7 +1308,7 @@ export default function OrderingWorkflowClient({
                         placeholder={t('itemNotePlaceholder')}
                         maxLength={200} value={item.customerNotes}
                         onChange={(e) => handleUpdateItemNotes(item.menuItem.id, e.target.value)}
-                        className="flex-1 bg-[#070B1E] border border-primary/10 rounded px-2.5 py-1 text-[10px] text-foreground focus:outline-none focus:border-primary/30"
+                        className="flex-1 bg-[#fffcf8] border border-[#d9c8b9] rounded px-2.5 py-1 text-xs text-[#271610] focus:outline-none focus:border-primary"
                       />
                     </div>
                   </div>
@@ -1324,7 +1324,7 @@ export default function OrderingWorkflowClient({
 
             {/* Cart drawer footer (totals & checkout trigger) */}
             {basket.length > 0 && (
-              <div className="p-4 border-t border-primary/10 bg-[#070b1e]/90 space-y-4">
+              <div className="p-4 border-t border-[#eadfd6] bg-white space-y-4">
                 <div className="space-y-2 text-xs text-left">
                   <div className="flex justify-between text-muted-foreground">
                     <span>{t('subtotal')}</span>
@@ -1376,7 +1376,7 @@ export default function OrderingWorkflowClient({
                     if(orderType==='delivery' && !routingConfigured && operationalStatus.takeaway_enabled)setOrderType('takeaway');
                     setWorkflowStep('checkout'); window.scrollTo(0,0);
                   }}
-                  className="w-full bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-[#070B1E] font-black text-xs uppercase tracking-wider py-3 shadow-[0_4px_15px_rgba(245,158,11,0.15)] hover:shadow-[0_6px_20px_rgba(245,158,11,0.3)] transition-all duration-300 rounded-xl"
+                  className="w-full bg-[#ff962f] hover:brightness-105 text-[#271610] font-black text-xs uppercase tracking-wider py-3 min-h-[46px] transition-all duration-300 rounded-full"
                 >
                   {orderType==='delivery' && !routingConfigured && operationalStatus.takeaway_enabled ? (pl?'Przejdź do odbioru osobistego':'Continue with pickup') : (pl?'Przejdź do kasy':'Go to checkout')}
                 </Button>

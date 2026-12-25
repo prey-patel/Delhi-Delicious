@@ -69,9 +69,17 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
           }).addTo(map);
 
-          // Custom marker icon using Leaflet defaults
+          // Custom marker icon using safe DOM nodes to avoid raw HTML injection in Leaflet popup
           const marker = L.marker([latitude, longitude]).addTo(map);
-          marker.bindPopup(`<b>Delhi Delicious</b><br>${address}`).openPopup();
+          const popupEl = document.createElement('div');
+          const titleEl = document.createElement('strong');
+          titleEl.textContent = 'Delhi Delicious';
+          const brEl = document.createElement('br');
+          const addressNode = document.createTextNode(address);
+          popupEl.appendChild(titleEl);
+          popupEl.appendChild(brEl);
+          popupEl.appendChild(addressNode);
+          marker.bindPopup(popupEl).openPopup();
 
           mapInstanceRef.current = map;
         } catch (err) {
@@ -87,6 +95,7 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
     }
 
     return () => {
+      script.removeEventListener('load', initMap);
       // Clean up Leaflet Map instance on unmount
       if (mapInstanceRef.current) {
         try {
@@ -150,7 +159,7 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
     <div className="space-y-4">
       <div 
         ref={mapContainerRef} 
-        className="w-full h-80 rounded-2xl border border-primary/20 overflow-hidden shadow-lg relative bg-[#070B1E]"
+        className="w-full h-80 rounded-2xl border border-primary/20 overflow-hidden shadow-lg relative bg-[#f7efe6]"
         aria-label="Map location of Delhi Delicious"
         role="application"
       />

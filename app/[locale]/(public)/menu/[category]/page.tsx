@@ -7,7 +7,7 @@ import { getStoreMenu } from '@/lib/store-menu';
 import { categoryPath, dishAnchor, menuSection } from '@/lib/seo/menu';
 import { localizedMetadata } from '@/lib/seo/metadata';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 type Props = { params: Promise<{ locale: string; category: string }> };
 
 const getCategory = cache(async (slug: string) => {

@@ -1,17 +1,13 @@
-import {redirect} from 'next/navigation'
-import {cookies} from 'next/headers'
-import {createClient} from '@/lib/supabase/server'
-import {createAdminClient} from '@/lib/supabase/admin'
+import { cookies } from 'next/headers'
+import { requireAdminPageRoles } from '@/lib/auth/guards'
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles'
+import { createAdminClient } from '@/lib/supabase/admin'
 import HealthPanel from './panel'
 
 export const dynamic='force-dynamic'
 
 export default async function HealthPage(){
-  const db=await createClient()
-  const {data:{user},error}=await db.auth.getUser()
-  if(error||!user) redirect('/admin/login')
-  const {data:staff}=await db.from('profiles').select('role,is_active').eq('id',user.id).single()
-  if(!staff?.is_active||!['owner','manager'].includes(staff.role))redirect('/admin/login')
+  await requireAdminPageRoles(MANAGEMENT_ROLES)
   const pl=(await cookies()).get('NEXT_LOCALE')?.value!=='en'
   // Only aggregated counts go to the client. Never send endpoints, logs or credentials.
   const admin=createAdminClient()

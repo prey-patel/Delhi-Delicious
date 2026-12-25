@@ -6,6 +6,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
 import ReservationForm from '@/components/public/reservations/reservation-form';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
+import { addDaysWarsaw, getWarsawDateStr } from '@/lib/time/warsaw';
 
 import styles from '@/components/public/guest.module.css';
 
@@ -26,6 +27,9 @@ export default async function ReservationsPage({ params }: Props) {
   const settings = await getPublicSystemSettings();
 
   const maxGuests = settings.reservation_max_guests ?? 8;
+  const maxDaysAhead = settings.reservation_max_days_ahead ?? 90;
+  const minDate = getWarsawDateStr();
+  const maxDate = addDaysWarsaw(minDate, Math.max(1, Number(maxDaysAhead) || 90));
   const phone = settings.restaurant_phone ?? '+48 739 683 485';
   const address = settings.restaurant_full_address || settings.restaurant_address || restaurant.address;
 
@@ -57,7 +61,12 @@ export default async function ReservationsPage({ params }: Props) {
             </div>
           </div>
           <div className={styles.panel}>
-            <ReservationForm locale={locale as 'pl' | 'en'} maxGuests={maxGuests}/>
+            <ReservationForm
+              locale={locale as 'pl' | 'en'}
+              maxGuests={maxGuests}
+              minDate={minDate}
+              maxDate={maxDate}
+            />
           </div>
         </div>
       </GuestScene>

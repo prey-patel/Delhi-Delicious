@@ -57,15 +57,24 @@ export default function LoginForm() {
         return;
       }
 
-      if (profile.role !== 'owner' && profile.role !== 'manager') {
+      const targetPath =
+        profile.role === 'owner' || profile.role === 'manager'
+          ? '/admin'
+          : profile.role === 'kitchen'
+          ? '/admin/kds'
+          : profile.role === 'staff'
+          ? '/admin/delivery'
+          : null;
+
+      if (!targetPath) {
         await supabase.auth.signOut();
         setError('Unauthorized: Insufficient permissions.');
         setLoading(false);
         return;
       }
 
-      // If authorized, route to admin dashboard
-      router.push('/admin');
+      // Route each active role to its authorized default workspace
+      router.push(targetPath);
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'An unexpected error occurred.');

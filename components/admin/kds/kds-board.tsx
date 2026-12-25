@@ -4,9 +4,11 @@ import { loadKitchenOrders } from '@/lib/admin/live-orders';
 import React, { useState, useEffect, useCallback, useRef, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import {ArrowLeft, CircleCheck, Bell, ChevronDown} from 'lucide-react';
-import {useLocale, useTranslations } from 'next-intl';
+import { ArrowLeft, CircleCheck, Bell, ChevronDown, LogOut } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
+import { logoutAdminAction } from '@/app/admin/actions';
+import AdminLanguageSwitcher from '@/components/admin/admin-language-switcher';
 import KdsOrderCard, { type KdsOrder } from './kds-order-card';
 import { kdsStartPreparingAction, kdsMarkReadyAction } from '@/app/admin/kds/actions';
 import { useKdsAlerts } from '@/hooks/use-kds-alerts';
@@ -126,8 +128,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   useEffect(() => {
     const supabase = createClient();
 
-    // Subscribe to Realtime changes on orders table
-    // An order and its line items can arrive as separate realtime events.
+    let connected = false;
     let pending: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       if (pending) return;
@@ -138,19 +139,31 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, schedule)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
+          connected = true;
           setIsConnected(true);
         } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+          connected = false;
           setIsConnected(false);
         }
       });
 
-    // Polling fallback every 30 seconds
+    // Polling fallback every 30 seconds only when tab is visible and Realtime is disconnected
     const pollInterval = setInterval(() => {
-      fetchOrders();
+      if (!document.hidden && !connected) {
+        void fetchOrders();
+      }
     }, POLL_INTERVAL);
+
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void fetchOrders();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       clearTimeout(pending);
+      document.removeEventListener('visibilitychange', onVisibility);
       supabase.removeChannel(channel);
       clearInterval(pollInterval);
     };
@@ -223,12 +236,34 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       translate="no"
     >
       <header className="folio-title kitchen-heading">
-        <div><Link href="/admin" aria-label={pl?'Panel':'Overview'}><ArrowLeft size={20}/></Link>
-          <h1>{pl?'Kuchnia':'Kitchen'}</h1>
-          <span className="folio-live" data-live={isConnected}>{isConnected?t('live'):t('reconnecting')}</span>
+        <div>
+          {userRole !== 'kitchen' && (
+            <Link href="/admin" aria-label={pl ? 'Panel' : 'Overview'}>
+              <ArrowLeft size={20} />
+            </Link>
+          )}
+          <h1>{pl ? 'Kuchnia' : 'Kitchen'}</h1>
+          <span className="folio-live" data-live={isConnected}>
+            {isConnected ? t('live') : t('reconnecting')}
+          </span>
         </div>
         <div>
-          <small>{pl?'Aktualizacja':'Updated'} {lastUpdated?formatTime(lastUpdated):''}</small>
+          <small>
+            {pl ? 'Aktualizacja' : 'Updated'} {lastUpdated ? formatTime(lastUpdated) : ''}
+          </small>
+          {userRole === 'kitchen' && <AdminLanguageSwitcher />}
+          {userRole === 'kitchen' && (
+            <form action={logoutAdminAction}>
+              <button
+                type="submit"
+                className="p-2 rounded-lg border border-border dark:border-white/10 hover:bg-muted dark:hover:bg-white/5 text-muted-foreground hover:text-foreground dark:hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
+                aria-label={pl ? 'Wyloguj się' : 'Sign out'}
+                title={pl ? 'Wyloguj się' : 'Sign out'}
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </form>
+          )}
           {/* Refresh */}
           <button
             onClick={handleRefresh}

@@ -1,5 +1,13 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { addDaysWarsaw, getWarsawDateStr } from "@/lib/time/warsaw";
+import {
+  classifyPaymentChannel,
+  fromGrosz,
+  isVoidOrderStatus,
+  normalizeOrderTypeChannel,
+  toGrosz,
+} from "@/lib/orders/financials";
 
 export interface AnalyticsKPIs {
   revenue: number;
@@ -10,6 +18,11 @@ export interface AnalyticsKPIs {
   ordersCount: number;
   aov: number;
   activeOrdersCount: number;
+  unpaidRevenue?: number;
+  unpaidCount?: number;
+  cashRevenue?: number;
+  cardRevenue?: number;
+  onlineRevenue?: number;
   reservationsCount: number;
   guestsCount: number;
 }
@@ -41,7 +54,7 @@ export interface CategoryBreakdown {
 }
 
 export interface OrderTypeSplit {
-  type: "delivery" | "takeaway";
+  type: "delivery" | "takeaway" | "dine_in";
   count: number;
   revenue: number;
 }
@@ -69,21 +82,31 @@ export interface AnalyticsData {
 export async function fetchAnalyticsRawData(
   startDateUtc: string,
   endDateUtc: string,
-  localStartDate: Date,
-  localEndDate: Date
+  startDateStrOrLocal: string | Date,
+  endDateStrOrLocal: string | Date
 ): Promise<AnalyticsData> {
   const adminClient = createAdminClient();
+  const startDateStr =
+    typeof startDateStrOrLocal === "string"
+      ? startDateStrOrLocal
+      : getWarsawDateStr(startDateStrOrLocal);
+  const endDateStr =
+    typeof endDateStrOrLocal === "string"
+      ? endDateStrOrLocal
+      : getWarsawDateStr(endDateStrOrLocal);
 
-  // 1. Fetch orders in parallel with reservations, items, and categories metadata
+  // 1. Fetch orders in parallel with reservations, items, and categories metadata (explicit columns only)
   const [ordersRes, reservationsRes, orderItemsRes, menuItemsRes, categoriesRes] = await Promise.all([
     adminClient
       .from("orders")
-      .select("*")
+      .select(
+        "id, status, payment_status, payment_method, order_type, total_amount, items_subtotal, delivery_fee, packaging_total, discount_total, created_at"
+      )
       .gte("created_at", startDateUtc)
       .lte("created_at", endDateUtc),
     adminClient
       .from("reservations")
-      .select("*")
+      .select("id, status, source, guests_count, reservation_start_at")
       .gte("reservation_start_at", startDateUtc)
       .lte("reservation_start_at", endDateUtc),
     adminClient
@@ -116,7 +139,7 @@ export async function fetchAnalyticsRawData(
   const orders = ordersRes.data || [];
   const reservations = reservationsRes.data || [];
   const orderItems = (orderItemsRes.data as any[]) || [];
-  
+
   const menuItemsMap = new Map(
     (menuItemsRes.data || []).map((item) => [item.id, item])
   );
@@ -124,76 +147,99 @@ export async function fetchAnalyticsRawData(
     (categoriesRes.data || []).map((cat) => [cat.id, cat])
   );
 
-  // 2. Generate complete daily list in Europe/Warsaw
+  // 2. Generate complete daily list in Europe/Warsaw without DST/local drift
   const trendMap = new Map<string, DailyTrendPoint>();
-  const current = new Date(localStartDate);
-  const end = new Date(localEndDate);
-
-  while (current <= end) {
-    const dateStr = current.toLocaleDateString("en-CA", {
-      timeZone: "Europe/Warsaw",
-    });
-    trendMap.set(dateStr, {
-      date: dateStr,
+  const trendGroszMap = new Map<string, number>();
+  let cursorDate = startDateStr;
+  for (let i = 0; i <= 370 && cursorDate <= endDateStr; i++) {
+    trendMap.set(cursorDate, {
+      date: cursorDate,
       revenue: 0,
       ordersCount: 0,
       reservationsCount: 0,
       guestsCount: 0,
     });
-    current.setDate(current.getDate() + 1);
+    trendGroszMap.set(cursorDate, 0);
+    cursorDate = addDaysWarsaw(cursorDate, 1);
   }
 
-  // 3. Process Orders for KPIs and Daily Trend
-  let completedPaidRevenue = 0;
-  let completedPaidSubtotal = 0;
-  let completedPaidDelivery = 0;
-  let completedPaidPackaging = 0;
-  let completedPaidDiscounts = 0;
+  // 3. Process Orders for KPIs and Daily Trend using integer grosz & deduplication
+  let completedPaidRevenueGrosz = 0;
+  let completedPaidSubtotalGrosz = 0;
+  let completedPaidDeliveryGrosz = 0;
+  let completedPaidPackagingGrosz = 0;
+  let completedPaidDiscountsGrosz = 0;
+  let unpaidRevenueGrosz = 0;
+  let cashRevenueGrosz = 0;
+  let cardRevenueGrosz = 0;
+  let onlineRevenueGrosz = 0;
   let completedPaidCount = 0;
+  let unpaidCount = 0;
   let activeCount = 0;
 
-  const activeStatuses = [
+  const activeStatuses = new Set([
     "pending",
     "approved",
     "preparing",
     "ready_for_pickup",
     "out_for_delivery",
-  ];
+  ]);
+  const seenOrderIds = new Set<string>();
 
-  orders.forEach((o) => {
-    const orderDateStr = new Date(o.created_at).toLocaleDateString("en-CA", {
-      timeZone: "Europe/Warsaw",
-    });
+  for (const o of orders) {
+    if (o.id) {
+      if (seenOrderIds.has(o.id)) continue;
+      seenOrderIds.add(o.id);
+    }
 
-    if (activeStatuses.includes(o.status)) {
+    const orderDateStr = getWarsawDateStr(o.created_at);
+
+    if (activeStatuses.has(o.status)) {
       activeCount++;
+    }
+
+    if (isVoidOrderStatus(o.status)) {
+      continue;
+    }
+
+    const amountGrosz = toGrosz(o.total_amount);
+
+    if (o.payment_status !== "paid") {
+      unpaidCount++;
+      unpaidRevenueGrosz += amountGrosz;
     }
 
     if (o.status === "completed" && o.payment_status === "paid") {
       completedPaidCount++;
-      completedPaidRevenue += o.total_amount || 0;
-      completedPaidSubtotal += o.items_subtotal || 0;
-      completedPaidDelivery += o.delivery_fee || 0;
-      completedPaidPackaging += o.packaging_total || 0;
-      completedPaidDiscounts += o.discount_total || 0;
+      completedPaidRevenueGrosz += amountGrosz;
+      completedPaidSubtotalGrosz += toGrosz(o.items_subtotal);
+      completedPaidDeliveryGrosz += toGrosz(o.delivery_fee);
+      completedPaidPackagingGrosz += toGrosz(o.packaging_total);
+      completedPaidDiscountsGrosz += toGrosz(o.discount_total);
 
-      // Add to daily trend if within our range
+      const channel = classifyPaymentChannel(o.payment_method);
+      if (channel === "cash") cashRevenueGrosz += amountGrosz;
+      else if (channel === "card") cardRevenueGrosz += amountGrosz;
+      else onlineRevenueGrosz += amountGrosz;
+
       const point = trendMap.get(orderDateStr);
       if (point) {
-        point.revenue += o.total_amount || 0;
+        trendGroszMap.set(orderDateStr, (trendGroszMap.get(orderDateStr) || 0) + amountGrosz);
         point.ordersCount += 1;
       }
     }
-  });
+  }
+
+  for (const [dateStr, point] of trendMap.entries()) {
+    point.revenue = fromGrosz(trendGroszMap.get(dateStr) || 0);
+  }
 
   // 4. Process Reservations for KPIs and Daily Trend
-  let totalReservations = reservations.length;
+  const totalReservations = reservations.length;
   let totalGuests = 0;
 
   reservations.forEach((r) => {
-    const resDateStr = new Date(r.reservation_start_at).toLocaleDateString("en-CA", {
-      timeZone: "Europe/Warsaw",
-    });
+    const resDateStr = getWarsawDateStr(r.reservation_start_at);
 
     const isCancelledOrRejected = ["cancelled", "rejected"].includes(r.status);
     if (!isCancelledOrRejected) {
@@ -210,25 +256,23 @@ export async function fetchAnalyticsRawData(
   });
 
   // 5. Popular Items & Category performance calculations (from completed & paid orders only)
-  const itemsBreakdownMap = new Map<string, { qty: number; rev: number; item: any }>();
-  const catBreakdownMap = new Map<string, { qty: number; rev: number; cat: any }>();
+  const itemsBreakdownMap = new Map<string, { qty: number; revGrosz: number; item: any }>();
+  const catBreakdownMap = new Map<string, { qty: number; revGrosz: number; cat: any }>();
 
   orderItems.forEach((oi) => {
-    // Check if the order is completed and paid
     const ord = oi.orders;
     if (ord && ord.status === "completed" && ord.payment_status === "paid") {
-      // 1. Popular Items
       const existingItem = itemsBreakdownMap.get(oi.menu_item_id);
-      const qty = oi.quantity || 0;
-      const rev = oi.line_total || 0;
+      const qty = Number(oi.quantity || 0);
+      const revGrosz = toGrosz(oi.line_total);
 
       if (existingItem) {
         existingItem.qty += qty;
-        existingItem.rev += rev;
+        existingItem.revGrosz += revGrosz;
       } else {
         itemsBreakdownMap.set(oi.menu_item_id, {
           qty,
-          rev,
+          revGrosz,
           item: {
             id: oi.menu_item_id,
             nameEn: oi.item_name_en,
@@ -237,7 +281,6 @@ export async function fetchAnalyticsRawData(
         });
       }
 
-      // 2. Categories
       const menuItem = menuItemsMap.get(oi.menu_item_id);
       if (menuItem) {
         const catId = menuItem.category_id;
@@ -246,11 +289,11 @@ export async function fetchAnalyticsRawData(
           const existingCat = catBreakdownMap.get(catId);
           if (existingCat) {
             existingCat.qty += qty;
-            existingCat.rev += rev;
+            existingCat.revGrosz += revGrosz;
           } else {
             catBreakdownMap.set(catId, {
               qty,
-              rev,
+              revGrosz,
               cat: category,
             });
           }
@@ -259,9 +302,8 @@ export async function fetchAnalyticsRawData(
     }
   });
 
-  // Format popular items
   const popularItems: PopularItem[] = Array.from(itemsBreakdownMap.values())
-    .map(({ qty, rev, item }) => {
+    .map(({ qty, revGrosz, item }) => {
       const mi = menuItemsMap.get(item.id);
       const catId = mi?.category_id;
       const category = catId ? categoriesMap.get(catId) : null;
@@ -270,7 +312,7 @@ export async function fetchAnalyticsRawData(
         nameEn: item.nameEn || "Unknown Item",
         namePl: item.namePl || "Nieznany produkt",
         quantity: qty,
-        revenue: rev,
+        revenue: fromGrosz(revGrosz),
         categoryNameEn: category?.name_en || "Uncategorized",
         categoryNamePl: category?.name_pl || "Bez kategorii",
       };
@@ -278,37 +320,40 @@ export async function fetchAnalyticsRawData(
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 10);
 
-  // Format categories
-  const categoryBreakdown: CategoryBreakdown[] = Array.from(catBreakdownMap.values()).map(
-    ({ qty, rev, cat }) => ({
+  const categoryBreakdown: CategoryBreakdown[] = Array.from(catBreakdownMap.values())
+    .map(({ qty, revGrosz, cat }) => ({
       id: cat.id,
       nameEn: cat.name_en,
       namePl: cat.name_pl,
-      revenue: rev,
+      revenue: fromGrosz(revGrosz),
       quantity: qty,
-    })
-  ).sort((a, b) => b.revenue - a.revenue);
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
 
-  // 6. Order Type split
-  const typeMap = new Map<"delivery" | "takeaway", { count: number; rev: number }>();
-  typeMap.set("delivery", { count: 0, rev: 0 });
-  typeMap.set("takeaway", { count: 0, rev: 0 });
+  // 6. Order Type split including dine_in
+  const typeMap = new Map<"delivery" | "takeaway" | "dine_in", { count: number; revGrosz: number }>();
+  typeMap.set("delivery", { count: 0, revGrosz: 0 });
+  typeMap.set("takeaway", { count: 0, revGrosz: 0 });
+  typeMap.set("dine_in", { count: 0, revGrosz: 0 });
 
-  orders.forEach((o) => {
-    if (o.status === "completed" && o.payment_status === "paid") {
-      const type = o.order_type as "delivery" | "takeaway";
-      if (typeMap.has(type)) {
-        const currentVal = typeMap.get(type)!;
-        currentVal.count += 1;
-        currentVal.rev += o.total_amount || 0;
-      }
+  seenOrderIds.clear();
+  for (const o of orders) {
+    if (o.id) {
+      if (seenOrderIds.has(o.id)) continue;
+      seenOrderIds.add(o.id);
     }
-  });
+    if (o.status === "completed" && o.payment_status === "paid") {
+      const type = normalizeOrderTypeChannel(o.order_type);
+      const currentVal = typeMap.get(type)!;
+      currentVal.count += 1;
+      currentVal.revGrosz += toGrosz(o.total_amount);
+    }
+  }
 
   const orderTypes: OrderTypeSplit[] = Array.from(typeMap.entries()).map(([type, val]) => ({
     type,
     count: val.count,
-    revenue: val.rev,
+    revenue: fromGrosz(val.revGrosz),
   }));
 
   // 7. Reservations split by source and status
@@ -329,19 +374,24 @@ export async function fetchAnalyticsRawData(
   );
 
   const dailyTrend = Array.from(trendMap.values());
-
-  const aov = completedPaidCount > 0 ? completedPaidRevenue / completedPaidCount : 0;
+  const aov =
+    completedPaidCount > 0 ? fromGrosz(Math.round(completedPaidRevenueGrosz / completedPaidCount)) : 0;
 
   return {
     kpis: {
-      revenue: completedPaidRevenue,
-      subtotal: completedPaidSubtotal,
-      deliveryFees: completedPaidDelivery,
-      packagingFees: completedPaidPackaging,
-      discounts: completedPaidDiscounts,
+      revenue: fromGrosz(completedPaidRevenueGrosz),
+      subtotal: fromGrosz(completedPaidSubtotalGrosz),
+      deliveryFees: fromGrosz(completedPaidDeliveryGrosz),
+      packagingFees: fromGrosz(completedPaidPackagingGrosz),
+      discounts: fromGrosz(completedPaidDiscountsGrosz),
       ordersCount: completedPaidCount,
       aov,
       activeOrdersCount: activeCount,
+      unpaidRevenue: fromGrosz(unpaidRevenueGrosz),
+      unpaidCount,
+      cashRevenue: fromGrosz(cashRevenueGrosz),
+      cardRevenue: fromGrosz(cardRevenueGrosz),
+      onlineRevenue: fromGrosz(onlineRevenueGrosz),
       reservationsCount: totalReservations,
       guestsCount: totalGuests,
     },

@@ -1,29 +1,15 @@
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import ItemForm from '@/components/admin/menu/item-form';
 import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminNewMenuItemPage() {
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // Fetch role and active status
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active || (profile.role !== 'owner' && profile.role !== 'manager')) {
-    redirect('/admin/login');
-  }
 
   // Load categories for the selector dropdown
   const { data: categories, error: catError } = await supabase

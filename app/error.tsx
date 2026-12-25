@@ -14,20 +14,20 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <div className="min-h-[80vh] w-full text-white flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-[#070B1E] border border-primary/20 p-8 rounded-xl shadow-2xl text-center space-y-6">
-        <div className="w-16 h-16 bg-red-500/10 border border-red-500/20 text-red-400 rounded-full flex items-center justify-center mx-auto text-2xl font-bold">
+    <div className="min-h-[80vh] w-full bg-[#fffdfa] text-[#271610] flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-white border border-primary/20 p-8 rounded-2xl shadow-lg text-center space-y-6">
+        <div className="w-16 h-16 bg-red-50 border border-red-200 text-red-700 rounded-full flex items-center justify-center mx-auto text-2xl font-bold">
           !
         </div>
         <div className="space-y-2">
-          <h2 className="text-xl font-serif font-bold text-primary">Something went wrong</h2>
-          <p className="text-sm text-slate-400">
+          <h2 className="text-xl font-serif font-bold text-[#52160f]">Something went wrong</h2>
+          <p className="text-sm text-[#5c483d]">
             An unexpected error occurred. Our team has been notified.
           </p>
         </div>
         <button
           onClick={() => reset()}
-          className="w-full py-2.5 px-4 bg-primary text-primary-foreground font-semibold rounded-lg hover:brightness-110 transition-all text-sm"
+          className="w-full py-2.5 px-4 bg-[#ff962f] text-[#271610] font-semibold rounded-full hover:brightness-105 transition-all text-sm min-h-[44px]"
         >
           Try Again
         </button>

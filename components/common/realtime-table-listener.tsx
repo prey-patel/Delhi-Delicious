@@ -58,19 +58,26 @@ export default function RealtimeTableListener({
       statusRef.current = status;
     });
 
-    // Polling fallback: runs ONLY when Realtime is not fully subscribed (disconnected / error / closed)
+    // Polling fallback: runs ONLY when tab is visible and Realtime is not subscribed
     const pollInterval = setInterval(() => {
-      if (statusRef.current !== 'SUBSCRIBED') {
-        console.log(`[Realtime Polling Fallback] Realtime channel '${channelName}' is not subscribed (status: ${statusRef.current}). Checking for updates...`);
+      if (!document.hidden && statusRef.current !== 'SUBSCRIBED') {
         triggerRefresh();
       }
     }, pollingIntervalMs);
+
+    const handleVisibility = () => {
+      if (!document.hidden && statusRef.current !== 'SUBSCRIBED') {
+        triggerRefresh();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       if (debounceTimeoutRef.current) {
         clearTimeout(debounceTimeoutRef.current);
       }
       clearInterval(pollInterval);
+      document.removeEventListener('visibilitychange', handleVisibility);
       supabase.removeChannel(channel);
     };
   }, [tableKey, channelName, pollingIntervalMs, triggerRefresh]);

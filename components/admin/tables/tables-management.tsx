@@ -4,7 +4,6 @@ import {useLocale} from 'next-intl';
 import {QuietState} from '../service-art';
 import React, { useState, useEffect, useTransition } from 'react';
 import Image from 'next/image';
-import QRCode from 'qrcode';
 import { Button } from '@/components/ui/button';
 import PremiumCard from '@/components/ui/premium-card';
 import GoldSpinner from '@/components/ui/gold-spinner';
@@ -42,6 +41,7 @@ type OrderSummaryRecord = {
   table_id: string;
   total_amount: number;
   status: string;
+  payment_status?: string;
 };
 
 type Props = {
@@ -112,9 +112,11 @@ export default function TablesManagement({
   const [printTable, setPrintTable] = useState<TableRecord | null>(null);
   const [printAllMode, setPrintAllMode] = useState(false);
 
-  // Generate QR codes on mount/updates
+  // Generate QR codes on mount/updates using lazy dynamic import
   useEffect(() => {
+    let cancelled = false;
     const generateQRs = async () => {
+      const QRCode = (await import('qrcode')).default;
       const codes: Record<string, string> = {};
       for (const t of tables) {
         if (t.qr_token) {
@@ -124,7 +126,7 @@ export default function TablesManagement({
               width: 300,
               margin: 2,
               color: {
-                dark: '#070B1E',
+                dark: '#271610',
                 light: '#FFFFFF'
               }
             });
@@ -134,9 +136,10 @@ export default function TablesManagement({
           }
         }
       }
-      setQrCodes(codes);
+      if (!cancelled) setQrCodes(codes);
     };
-    generateQRs();
+    void generateQRs();
+    return () => { cancelled = true; };
   }, [tables, siteUrl]);
 
   // Sync state with props
@@ -234,14 +237,14 @@ export default function TablesManagement({
     });
   };
 
-  const handleCloseSession = (sessionId: string, tableNumber: number) => {
+  const handleCloseSession = (sessionId: string, tableNumber: number, expectedOrderIds: string[]) => {
     showConfirm({
       title: pl ? 'Potwierdź płatność' : 'Confirm payment',
       message: pl ? 'Czy wszystkie zamówienia przy stoliku #'+tableNumber+' zostały opłacone? Zamkniesz sesję i oznaczysz zamówienia jako opłacone.' : 'Payment received for every order at table #'+tableNumber+'? This closes the session and marks orders paid.',
       confirmText: pl ? 'Opłacono · zamknij' : 'Paid · close table',
       variant: 'primary',
       onConfirm: async () => {
-        const result=await closeTableSessionAction(sessionId); if(!result.success)setError(result.error || 'Please retry');
+        const result=await closeTableSessionAction(sessionId, expectedOrderIds); if(!result.success)setError(result.error || 'Please retry');
       }
     });
   };
@@ -270,16 +273,16 @@ export default function TablesManagement({
   // Printable layout view
   if (printTable) {
     return (
-      <div className="bg-white text-[#070B1E] min-h-screen p-8 flex flex-col items-center justify-center space-y-8 animate-fade-in print:p-0">
-        <div className="border-4 border-[#070B1E] p-8 max-w-sm w-full text-center space-y-6 rounded-xl flex flex-col items-center">
-          <span className="text-3xl font-serif font-black tracking-widest text-[#070B1E] uppercase">
+      <div className="bg-white text-[#271610] min-h-screen p-8 flex flex-col items-center justify-center space-y-8 animate-fade-in print:p-0">
+        <div className="border-4 border-[#271610] p-8 max-w-sm w-full text-center space-y-6 rounded-xl flex flex-col items-center">
+          <span className="text-3xl font-serif font-black tracking-widest text-[#271610] uppercase">
             DELHI DELICIOUS
           </span>
-          <span className="text-[10px] tracking-[0.2em] text-[#070B1E] font-bold uppercase -mt-4">
+          <span className="text-[10px] tracking-[0.2em] text-[#271610] font-bold uppercase -mt-4">
             Indian Restaurant
           </span>
           
-          <div className="w-64 h-64 border-2 border-[#070B1E] p-2 flex items-center justify-center rounded-lg bg-white">
+          <div className="w-64 h-64 border-2 border-[#271610] p-2 flex items-center justify-center rounded-lg bg-white">
             {qrCodes[printTable.id] ? (
               <Image src={qrCodes[printTable.id]} alt={`Table ${printTable.table_number} QR`} width={240} height={240} unoptimized className="w-full h-full" />
             ) : (
@@ -292,7 +295,7 @@ export default function TablesManagement({
             <p className="text-xs text-gray-600 font-serif">Scan to browse menu & order directly from table</p>
           </div>
           
-          <div className="border-t border-b border-[#070B1E] py-2.5 w-full">
+          <div className="border-t border-b border-[#271610] py-2.5 w-full">
             <span className="text-2xl font-serif font-black tracking-wider block">
               TABLE / STOLIK {printTable.table_number}
             </span>
@@ -311,7 +314,7 @@ export default function TablesManagement({
           </Button>
           <Button
             onClick={() => setPrintTable(null)}
-            className="bg-transparent border border-[#070B1E] text-[#070B1E] font-bold text-xs uppercase tracking-wider py-2 px-6 hover:bg-gray-100"
+            className="bg-transparent border border-[#271610] text-[#271610] font-bold text-xs uppercase tracking-wider py-2 px-6 hover:bg-gray-100"
           >
             Back to Dashboard
           </Button>
@@ -322,20 +325,20 @@ export default function TablesManagement({
 
   if (printAllMode) {
     return (
-      <div className="bg-white text-[#070B1E] min-h-screen p-8 animate-fade-in print:p-0">
+      <div className="bg-white text-[#271610] min-h-screen p-8 animate-fade-in print:p-0">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-12 max-w-4xl mx-auto print:grid-cols-2 print:gap-8">
           {tables.filter(t => t.is_active && t.qr_token).map((t) => (
-            <div key={t.id} className="border-4 border-[#070B1E] p-6 text-center space-y-4 rounded-xl flex flex-col items-center justify-between page-break-inside-avoid">
+            <div key={t.id} className="border-4 border-[#271610] p-6 text-center space-y-4 rounded-xl flex flex-col items-center justify-between page-break-inside-avoid">
               <div className="space-y-1 text-center">
-                <span className="text-2xl font-serif font-black tracking-widest text-[#070B1E] uppercase block">
+                <span className="text-2xl font-serif font-black tracking-widest text-[#271610] uppercase block">
                   DELHI DELICIOUS
                 </span>
-                <span className="text-[9px] tracking-[0.2em] text-[#070B1E] font-bold uppercase -mt-2 block">
+                <span className="text-[9px] tracking-[0.2em] text-[#271610] font-bold uppercase -mt-2 block">
                   Indian Restaurant
                 </span>
               </div>
               
-              <div className="w-56 h-56 border border-[#070B1E] p-1 flex items-center justify-center rounded bg-white my-2">
+              <div className="w-56 h-56 border border-[#271610] p-1 flex items-center justify-center rounded bg-white my-2">
                 {qrCodes[t.id] ? (
                   <Image src={qrCodes[t.id]} alt={`Table ${t.table_number} QR`} width={220} height={220} unoptimized className="w-full h-full" />
                 ) : (
@@ -348,7 +351,7 @@ export default function TablesManagement({
                 <p className="text-[9px] text-gray-500 font-serif">Zeskanuj, aby zamówić</p>
               </div>
               
-              <div className="border-t border-[#070B1E] pt-2 w-full">
+              <div className="border-t border-[#271610] pt-2 w-full">
                 <span className="text-xl font-serif font-black tracking-wider block">
                   TABLE / STOLIK {t.table_number}
                 </span>
@@ -366,7 +369,7 @@ export default function TablesManagement({
           </Button>
           <Button
             onClick={() => setPrintAllMode(false)}
-            className="bg-transparent border border-[#070B1E] text-[#070B1E] font-bold text-xs uppercase tracking-wider py-2 px-6 hover:bg-gray-100"
+            className="bg-transparent border border-[#271610] text-[#271610] font-bold text-xs uppercase tracking-wider py-2 px-6 hover:bg-gray-100"
           >
             Back to Dashboard
           </Button>
@@ -476,7 +479,15 @@ export default function TablesManagement({
                     </div>
                   )}
                   <Button
-                    onClick={() => handleCloseSession(activeSession.id, t.table_number)}
+                    onClick={() =>
+                      handleCloseSession(
+                        activeSession.id,
+                        t.table_number,
+                        tableOrders
+                          .filter(o => o.payment_status !== 'paid' && !['cancelled', 'rejected'].includes(o.status))
+                          .map(o => o.id)
+                      )
+                    }
                     disabled={isPending}
                     className="w-full mt-2 bg-green-500/10 border border-green-500/20 text-green-600 dark:text-green-405 hover:bg-green-500/20 font-bold text-[10px] uppercase tracking-wider py-1.5"
                   >

@@ -69,6 +69,19 @@ type Props = {
   } | null;
 };
 
+function getDineInStatusLabel(status: string, isPl: boolean): string {
+  switch (status) {
+    case 'pending': return isPl ? 'Oczekuje' : 'Pending';
+    case 'approved': return isPl ? 'Potwierdzone' : 'Confirmed';
+    case 'preparing': return isPl ? 'W przygotowaniu' : 'Preparing';
+    case 'ready_for_pickup': return isPl ? 'Gotowe do podania' : 'Ready to serve';
+    case 'completed': return isPl ? 'Zrealizowane' : 'Completed';
+    case 'rejected': return isPl ? 'Odrzucone' : 'Rejected';
+    case 'cancelled': return isPl ? 'Anulowane' : 'Cancelled';
+    default: return status;
+  }
+}
+
 export default function DineInOrderClient({
   table,
   categories,
@@ -173,12 +186,13 @@ export default function DineInOrderClient({
     return items.filter(item => item.category_id === categoryId);
   };
 
-  // 6. Basket logic
+  // 6. Basket logic (enforce max 50 units per menu item across cart)
   const handleAddToBasket = (menuItem: MenuItem) => {
     setBasket(prev => {
       const existing = prev.find(i => i.menuItem.id === menuItem.id);
       if (existing) {
-        return prev.map(i => i.menuItem.id === menuItem.id ? { ...i, quantity: i.quantity + 1 } : i);
+        if (existing.quantity >= 50) return prev;
+        return prev.map(i => i.menuItem.id === menuItem.id ? { ...i, quantity: Math.min(50, i.quantity + 1) } : i);
       }
       return [...prev, { menuItem, quantity: 1, customerNotes: '' }];
     });
@@ -749,11 +763,11 @@ export default function DineInOrderClient({
                       </span>
                       <StatusPill 
                         status={
-                          order.status === 'completed' || order.status === 'delivered' ? 'success' :
+                          order.status === 'completed' || order.status === 'delivered' || order.status === 'ready_for_pickup' || order.status === 'approved' ? 'success' :
                           order.status === 'rejected' ? 'error' :
                           order.status === 'cancelled' ? 'warning' : 'info'
                         } 
-                        label={order.status} 
+                        label={getDineInStatusLabel(order.status, isPl)} 
                       />
                     </div>
                     <div className="space-y-1">
@@ -946,7 +960,9 @@ export default function DineInOrderClient({
                       </span>
                       <button
                         onClick={() => handleAddToBasket(item.menuItem)}
-                        className="p-1 text-muted-foreground hover:text-foreground"
+                        disabled={item.quantity >= 50}
+                        aria-label={isPl ? 'Zwiększ ilość' : 'Increase quantity'}
+                        className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>

@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { createAnonClient } from '@/lib/supabase/anon';
+import { addDaysWarsaw, getDayOfWeekWarsaw, getWarsawParts, isTimeInWindow, parseTimeToMinutes } from '@/lib/time/warsaw';
 
 export type DbServiceHour = {
   id: string;
@@ -63,23 +64,12 @@ export type OpeningHoursPayload = {
  * Gets the current day of week, time, and date in Europe/Warsaw timezone.
  */
 export function getWarsawDateDetails(now: Date = new Date()) {
-  const dayStr = now.toLocaleDateString('en-US', { timeZone: 'Europe/Warsaw', weekday: 'short' });
-  const daysMap: Record<string, number> = {
-    Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6
+  const parts = getWarsawParts(now);
+  return {
+    dayOfWeek: getDayOfWeekWarsaw(parts.dateStr),
+    timeString: parts.hhmmss,
+    dateString: parts.dateStr,
   };
-  const dayOfWeek = daysMap[dayStr] ?? now.getDay();
-  
-  const timeString = now.toLocaleTimeString('en-GB', {
-    timeZone: 'Europe/Warsaw',
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  });
-  
-  const dateString = now.toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' }); // YYYY-MM-DD
-  
-  return { dayOfWeek, timeString, dateString };
 }
 
 /**
@@ -87,17 +77,8 @@ export function getWarsawDateDetails(now: Date = new Date()) {
  * Handles crossing midnight.
  */
 export function isTimeBetween(current: string, open: string, close: string): boolean {
-  const cur = current.slice(0, 5);
-  const op = open.slice(0, 5);
-  const cl = close.slice(0, 5);
-  
-  if (cl > op) {
-    return cur >= op && cur < cl;
-  } else if (cl < op) {
-    return cur >= op || cur < cl;
-  } else {
-    return false;
-  }
+  const mins = parseTimeToMinutes(current);
+  return mins !== null && isTimeInWindow(mins, open, close);
 }
 
 /**
@@ -106,10 +87,12 @@ export function isTimeBetween(current: string, open: string, close: string): boo
 function calculateServiceStatus(
   serviceType: 'dine_in' | 'delivery',
   dayOfWeek: number,
+  yesterdayDayOfWeek: number,
   timeString: string,
   serviceHours: DbServiceHour[],
   opStatus: DbOperationalStatus | null,
-  holiday: DbHolidayClosure | null,
+  todayHolidays: DbHolidayClosure[],
+  yesterdayHolidays: DbHolidayClosure[],
   locale: string
 ): ServiceStatusInfo {
   const isPl = locale === 'pl';
@@ -125,19 +108,35 @@ function calculateServiceStatus(
     }
   }
 
-  // 2. Check holiday_closures overrides
+  // Check if yesterday's shift crossed midnight into early morning today
+  const yHoliday = yesterdayHolidays.find(h => h.affected_service === serviceType)
+    || yesterdayHolidays.find(h => h.affected_service === 'all')
+    || null;
+  const isYesterdayCarryoverOpen = yHoliday
+    ? (!yHoliday.is_closed && !!yHoliday.custom_open_time && !!yHoliday.custom_close_time &&
+        yHoliday.custom_close_time.slice(0, 5) < yHoliday.custom_open_time.slice(0, 5) &&
+        isTimeBetween(timeString, '00:00', yHoliday.custom_close_time))
+    : serviceHours.some(h =>
+        h.service_type === serviceType &&
+        h.day_of_week === yesterdayDayOfWeek &&
+        !h.is_closed &&
+        h.close_time.slice(0, 5) < h.open_time.slice(0, 5) &&
+        isTimeBetween(timeString, '00:00', h.close_time)
+      );
+
+  // 2. Check holiday_closures overrides (preferring service-specific match over 'all')
+  const holiday = todayHolidays.find(h => h.affected_service === serviceType)
+    || todayHolidays.find(h => h.affected_service === 'all')
+    || null;
   if (holiday) {
-    const isAffected = holiday.affected_service === 'all' || holiday.affected_service === serviceType;
-    if (isAffected) {
-      if (holiday.is_closed) {
-        return { isOpen: false, hoursText: closedLabel, isClosedToday: true };
-      } else if (holiday.custom_open_time && holiday.custom_close_time) {
-        const openStr = holiday.custom_open_time.slice(0, 5);
-        const closeStr = holiday.custom_close_time.slice(0, 5);
-        const hoursText = `${openStr} – ${closeStr}`;
-        const isOpen = isTimeBetween(timeString, openStr, closeStr);
-        return { isOpen, hoursText, isClosedToday: false };
-      }
+    if (holiday.is_closed) {
+      return { isOpen: isYesterdayCarryoverOpen, hoursText: closedLabel, isClosedToday: true };
+    } else if (holiday.custom_open_time && holiday.custom_close_time) {
+      const openStr = holiday.custom_open_time.slice(0, 5);
+      const closeStr = holiday.custom_close_time.slice(0, 5);
+      const hoursText = `${openStr} – ${closeStr}`;
+      const isOpen = isTimeBetween(timeString, openStr, closeStr) || isYesterdayCarryoverOpen;
+      return { isOpen, hoursText, isClosedToday: false };
     }
   }
 
@@ -146,7 +145,7 @@ function calculateServiceStatus(
   const activeSlots = slots.filter(s => !s.is_closed);
   
   if (activeSlots.length === 0) {
-    return { isOpen: false, hoursText: closedLabel, isClosedToday: true };
+    return { isOpen: isYesterdayCarryoverOpen, hoursText: closedLabel, isClosedToday: true };
   }
 
   activeSlots.sort((a, b) => a.slot_number - b.slot_number);
@@ -159,7 +158,7 @@ function calculateServiceStatus(
     })
     .join(', ');
 
-  const isOpen = activeSlots.some(s => isTimeBetween(timeString, s.open_time, s.close_time));
+  const isOpen = activeSlots.some(s => isTimeBetween(timeString, s.open_time, s.close_time)) || isYesterdayCarryoverOpen;
 
   return { isOpen, hoursText, isClosedToday: false };
 }
@@ -209,33 +208,35 @@ async function fetchPublicOpeningHours(locale: string): Promise<OpeningHoursPayl
   try {
     const supabase = createAnonClient();
     const { dayOfWeek, timeString, dateString } = getWarsawDateDetails();
+    const yesterdayDateString = addDaysWarsaw(dateString, -1);
+    const yesterdayDayOfWeek = getDayOfWeekWarsaw(yesterdayDateString);
     
-    // Fetch service hours, operational status, and active holiday closures concurrently
+    // Fetch service hours, operational status, and holiday overrides (including custom holiday hours) concurrently
     const [serviceHoursRes, opStatusRes, holidayRes] = await Promise.all([
       supabase
         .from('service_hours')
-        .select('*')
+        .select('id, service_type, day_of_week, slot_number, open_time, close_time, is_closed, min_lead_time_minutes, max_preorder_days, last_order_time, display_order')
         .in('service_type', ['dine_in', 'delivery'])
         .order('day_of_week', { ascending: true })
         .order('display_order', { ascending: true }),
       supabase
         .from('operational_status')
-        .select('*')
+        .select('id, delivery_enabled, takeaway_enabled, reservations_enabled, dine_in_status, kitchen_busy_mode, temporary_message_pl, temporary_message_en, estimated_delay_minutes')
         .maybeSingle(),
       supabase
         .from('holiday_closures')
-        .select('*')
-        .eq('date', dateString)
-        .eq('is_closed', true)
-        .maybeSingle()
+        .select('id, date, title_pl, title_en, affected_service, is_closed, custom_open_time, custom_close_time, message_pl, message_en')
+        .in('date', [dateString, yesterdayDateString])
     ]);
 
     const serviceHours = (serviceHoursRes.data || []) as DbServiceHour[];
     const opStatus = opStatusRes.data as DbOperationalStatus | null;
-    const holiday = holidayRes.data as DbHolidayClosure | null;
+    const allHolidays = (holidayRes.data || []) as DbHolidayClosure[];
+    const todayHolidays = allHolidays.filter(h => h.date === dateString);
+    const yesterdayHolidays = allHolidays.filter(h => h.date === yesterdayDateString);
 
-    const dineInStatus = calculateServiceStatus('dine_in', dayOfWeek, timeString, serviceHours, opStatus, holiday, locale);
-    const deliveryStatus = calculateServiceStatus('delivery', dayOfWeek, timeString, serviceHours, opStatus, holiday, locale);
+    const dineInStatus = calculateServiceStatus('dine_in', dayOfWeek, yesterdayDayOfWeek, timeString, serviceHours, opStatus, todayHolidays, yesterdayHolidays, locale);
+    const deliveryStatus = calculateServiceStatus('delivery', dayOfWeek, yesterdayDayOfWeek, timeString, serviceHours, opStatus, todayHolidays, yesterdayHolidays, locale);
     const weeklyHours = getWeeklyHoursList(serviceHours, locale);
 
     return {

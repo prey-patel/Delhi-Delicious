@@ -567,7 +567,7 @@ export default function AnalyticsDashboard({
                   {locale === 'en' ? 'Order Channels' : 'Kanały Sprzedaży'}
                 </h2>
                 <p className="text-xs text-muted-foreground mb-6">
-                  {locale === 'en' ? 'Delivery vs Takeaway' : 'Porównanie dostaw i odbiorów osobistych'}
+                  {locale === 'en' ? 'Delivery, Takeaway & Dine-In' : 'Dostawy, odbiór osobisty i przy stoliku'}
                 </p>
               </div>
 
@@ -576,11 +576,12 @@ export default function AnalyticsDashboard({
                 {(() => {
                   const del = data.orderTypes.find(t => t.type === "delivery") || { count: 0, revenue: 0 };
                   const tak = data.orderTypes.find(t => t.type === "takeaway") || { count: 0, revenue: 0 };
-                  const totalCount = del.count + tak.count;
-                  const totalRev = del.revenue + tak.revenue;
+                  const dine = (data.orderTypes as Array<{ type: string; count: number; revenue: number }>).find(t => t.type === "dine_in") || { count: 0, revenue: 0 };
+                  const totalRev = del.revenue + tak.revenue + dine.revenue;
 
-                  const delPct = totalRev > 0 ? (del.revenue / totalRev) * 100 : 50;
-                  const takPct = totalRev > 0 ? (tak.revenue / totalRev) * 100 : 50;
+                  const delPct = totalRev > 0 ? (del.revenue / totalRev) * 100 : 34;
+                  const takPct = totalRev > 0 ? (tak.revenue / totalRev) * 100 : 33;
+                  const dinePct = totalRev > 0 ? (dine.revenue / totalRev) * 100 : 33;
 
                   return (
                     <div className="space-y-6">
@@ -588,20 +589,27 @@ export default function AnalyticsDashboard({
                         <div 
                           className="bg-gold-gradient h-full flex items-center justify-center text-[9px] font-bold text-primary-foreground transition-all duration-500"
                           style={{ width: `${takPct}%` }}
-                          title={`${locale === 'en' ? 'Delivery' : 'Dostawa'}: ${formatPLN(del.revenue)}`}
-                        >
-                          {takPct > 15 && `Takeaway ${Math.round(takPct)}%`}
-                        </div>
-                        <div 
-                          className="bg-foreground/10 h-full flex items-center justify-center text-[9px] font-bold text-foreground transition-all duration-500"
-                          style={{ width: `${delPct}%` }}
                           title={`${locale === 'en' ? 'Takeaway' : 'Odbiór osobisty'}: ${formatPLN(tak.revenue)}`}
                         >
-                          {delPct > 15 && `Delivery ${Math.round(delPct)}%`}
+                          {takPct > 18 && `${locale === 'en' ? 'Takeaway' : 'Odbiór'} ${Math.round(takPct)}%`}
+                        </div>
+                        <div 
+                          className="bg-foreground/15 h-full flex items-center justify-center text-[9px] font-bold text-foreground transition-all duration-500"
+                          style={{ width: `${delPct}%` }}
+                          title={`${locale === 'en' ? 'Delivery' : 'Dostawa'}: ${formatPLN(del.revenue)}`}
+                        >
+                          {delPct > 18 && `${locale === 'en' ? 'Delivery' : 'Dostawa'} ${Math.round(delPct)}%`}
+                        </div>
+                        <div 
+                          className="bg-amber-600/25 h-full flex items-center justify-center text-[9px] font-bold text-foreground transition-all duration-500"
+                          style={{ width: `${dinePct}%` }}
+                          title={`${locale === 'en' ? 'Dine-In' : 'Przy stoliku'}: ${formatPLN(dine.revenue)}`}
+                        >
+                          {dinePct > 18 && `${locale === 'en' ? 'Dine-In' : 'Stolik'} ${Math.round(dinePct)}%`}
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="border border-border/60 bg-muted/20 p-3.5 rounded-lg text-center">
                           <span className="inline-block w-2.5 h-2.5 bg-primary rounded-full mr-1.5" />
                           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
@@ -625,6 +633,19 @@ export default function AnalyticsDashboard({
                           </span>
                           <span className="text-[10px] text-muted-foreground block">
                             {del.count} {locale === 'en' ? 'orders' : 'zamówień'}
+                          </span>
+                        </div>
+
+                        <div className="border border-border/60 bg-muted/20 p-3.5 rounded-lg text-center">
+                          <span className="inline-block w-2.5 h-2.5 bg-amber-600/50 rounded-full mr-1.5" />
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
+                            {locale === 'en' ? 'Dine-In' : 'Przy stoliku'}
+                          </span>
+                          <span className="text-lg font-serif font-bold text-foreground block mt-1">
+                            {formatPLN(dine.revenue)}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground block">
+                            {dine.count} {locale === 'en' ? 'orders' : 'zamówień'}
                           </span>
                         </div>
                       </div>

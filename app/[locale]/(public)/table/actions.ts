@@ -7,8 +7,9 @@ import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { orderRequestSchema } from '@/lib/validation/orders';
 import { calculateOrderTotalServerSide } from '@/lib/orders/pricing';
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
 import { sendOrderNewAdminEmail } from '@/lib/email/send-order-emails';
+import { addDaysWarsaw, getDayOfWeekWarsaw, getWarsawParts, isTimeInWindow } from '@/lib/time/warsaw';
 
 export async function createDineInOrderAction(rawData: any) {
   try {
@@ -51,10 +52,11 @@ export async function createDineInOrderAction(rawData: any) {
           : 'Server configuration error. Please try again later.'
       };
     }
-    const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
+    const rlTarget = `${ip}:${data.table_qr_token || 'table'}`;
+    const ipHash = hashRateLimitIdentifier('order', secret, rlTarget);
 
     try {
-      const rateCheck = await isRateLimited(ipHash, 'order', 15, 3600); // 15 requests per hour (more lenient than delivery/takeaway)
+      const rateCheck = await isRateLimited(ipHash, 'order', 25, 3600); // 25 requests per hour scoped per table QR + IP for shared restaurant Wi-Fi
       if (rateCheck.limited) {
         return {
           success: false,
@@ -74,17 +76,16 @@ export async function createDineInOrderAction(rawData: any) {
 
     const adminClient = createAdminClient();
 
-    const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-    const year = nowInWarsaw.getFullYear();
-    const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-    const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-    const todayLocalDate = `${year}-${month}-${day}`;
+    const nowParts = getWarsawParts();
+    const todayLocalDate = nowParts.dateStr;
+    const yesterdayLocalDate = addDaysWarsaw(todayLocalDate, -1);
+    const dayOfWeek = getDayOfWeekWarsaw(todayLocalDate);
+    const yesterdayDow = getDayOfWeekWarsaw(yesterdayLocalDate);
 
-    const dayOfWeek = nowInWarsaw.getDay();
-    const [{ data: opStatus }, { data: table, error: tableError }, { data: holiday }, { data: serviceHour }] = await Promise.all([
+    const [{ data: opStatus }, { data: table, error: tableError }, { data: holidays }, { data: serviceHours }] = await Promise.all([
       adminClient
         .from('operational_status')
-        .select('dine_in_ordering_enabled')
+        .select('dine_in_ordering_enabled, dine_in_status')
         .single(),
       adminClient
         .from('dining_tables')
@@ -93,19 +94,17 @@ export async function createDineInOrderAction(rawData: any) {
         .maybeSingle(),
       adminClient
         .from('holiday_closures')
-        .select('id, title_pl, title_en')
-        .eq('date', todayLocalDate)
-        .eq('is_closed', true)
-        .maybeSingle(),
+        .select('id, date, title_pl, title_en, affected_service, is_closed, custom_open_time, custom_close_time')
+        .in('date', [todayLocalDate, yesterdayLocalDate])
+        .in('affected_service', ['all', 'dine_in']),
       adminClient
         .from('service_hours')
-        .select('open_time, close_time, is_closed')
+        .select('day_of_week, open_time, close_time, is_closed')
         .eq('service_type', 'dine_in')
-        .eq('day_of_week', dayOfWeek)
-        .maybeSingle(),
+        .in('day_of_week', [dayOfWeek, yesterdayDow]),
     ]);
 
-    if (opStatus && !opStatus.dine_in_ordering_enabled) {
+    if (opStatus && (!opStatus.dine_in_ordering_enabled || opStatus.dine_in_status === 'closed')) {
       return {
         success: false,
         error: data.source_language === 'pl'
@@ -134,10 +133,12 @@ export async function createDineInOrderAction(rawData: any) {
       };
     }
 
-    // Holiday closures check
+    // Holiday closures & service hours check (including custom hours & overnight carryover)
+    const todayHoliday = (holidays || []).find((h: any) => h.date === todayLocalDate);
+    const yesterdayHoliday = (holidays || []).find((h: any) => h.date === yesterdayLocalDate);
 
-    if (holiday) {
-      const holidayName = data.source_language === 'pl' ? holiday.title_pl : holiday.title_en;
+    if (todayHoliday?.is_closed) {
+      const holidayName = data.source_language === 'pl' ? todayHoliday.title_pl : todayHoliday.title_en;
       return {
         success: false,
         error: data.source_language === 'pl'
@@ -146,10 +147,38 @@ export async function createDineInOrderAction(rawData: any) {
       };
     }
 
-    // Daily service hours check
+    const todaySlots = (serviceHours || []).filter((h: any) => h.day_of_week === dayOfWeek);
+    const yesterdaySlots = (serviceHours || []).filter((h: any) => h.day_of_week === yesterdayDow);
+    const hasHolidayCustomHours = !!(todayHoliday && !todayHoliday.is_closed && todayHoliday.custom_open_time && todayHoliday.custom_close_time);
 
-    if (serviceHour) {
-      if (serviceHour.is_closed) {
+    const openViaHolidayHours = hasHolidayCustomHours && todayHoliday
+      ? isTimeInWindow(nowParts.timeMinutes, todayHoliday.custom_open_time, todayHoliday.custom_close_time)
+      : false;
+
+    const openViaRegularHours = !hasHolidayCustomHours && (
+      todaySlots.length === 0
+        ? true
+        : todaySlots.some((s: any) => !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time))
+    );
+
+    const yesterdayCarryover = yesterdayHoliday
+      ? (!yesterdayHoliday.is_closed && !!yesterdayHoliday.custom_open_time && !!yesterdayHoliday.custom_close_time &&
+          isTimeInWindow(nowParts.timeMinutes, yesterdayHoliday.custom_open_time, yesterdayHoliday.custom_close_time, true))
+      : yesterdaySlots.some((s: any) =>
+          !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time, true)
+        );
+
+    if (!openViaHolidayHours && !openViaRegularHours && !yesterdayCarryover) {
+      if (hasHolidayCustomHours && todayHoliday) {
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? `Godziny świąteczne przy stoliku to: ${todayHoliday.custom_open_time.substring(0, 5)} - ${todayHoliday.custom_close_time.substring(0, 5)}`
+            : `Holiday table ordering hours are: ${todayHoliday.custom_open_time.substring(0, 5)} - ${todayHoliday.custom_close_time.substring(0, 5)}`
+        };
+      }
+      const activeTodaySlot = todaySlots.find((s: any) => !s.is_closed);
+      if (!activeTodaySlot && todaySlots.length > 0) {
         return {
           success: false,
           error: data.source_language === 'pl'
@@ -157,17 +186,12 @@ export async function createDineInOrderAction(rawData: any) {
             : 'The restaurant is closed for dine-in ordering today.'
         };
       }
-
-      const currentHour = String(nowInWarsaw.getHours()).padStart(2, '0');
-      const currentMinute = String(nowInWarsaw.getMinutes()).padStart(2, '0');
-      const currentTimeStr = `${currentHour}:${currentMinute}:00`;
-
-      if (currentTimeStr < serviceHour.open_time || currentTimeStr > serviceHour.close_time) {
+      if (activeTodaySlot) {
         return {
           success: false,
           error: data.source_language === 'pl'
-            ? `Zamówienia przy stoliku przyjmujemy w godzinach: ${serviceHour.open_time.substring(0, 5)} - ${serviceHour.close_time.substring(0, 5)}`
-            : `Table ordering is available between: ${serviceHour.open_time.substring(0, 5)} - ${serviceHour.close_time.substring(0, 5)}`
+            ? `Zamówienia przy stoliku przyjmujemy w godzinach: ${activeTodaySlot.open_time.substring(0, 5)} - ${activeTodaySlot.close_time.substring(0, 5)}`
+            : `Table ordering is available between: ${activeTodaySlot.open_time.substring(0, 5)} - ${activeTodaySlot.close_time.substring(0, 5)}`
         };
       }
     }
@@ -216,54 +240,10 @@ export async function createDineInOrderAction(rawData: any) {
       idempotency_key: data.idempotency_key || null
     };
 
-    const { data: newOrder, error: orderError } = await adminClient
-      .from('orders')
-      .insert(orderInsertPayload)
-      .select('id, reference_code, token')
-      .single();
-
-    if (orderError || !newOrder) {
-      if (orderError?.message.includes('Bill requested')) return {success:false,error:data.source_language==='pl'
-        ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'};
-      if (orderError?.code === '23505' && data.idempotency_key) {
-        const { data: existingOrder } = await adminClient
-          .from('orders')
-          .select('id, reference_code, token, items_subtotal, total_amount, order_type')
-          .eq('idempotency_key', data.idempotency_key)
-          .maybeSingle();
-
-        if (existingOrder) {
-          await rememberTracking(existingOrder);
-          return {
-            success: true,
-            id: existingOrder.id, tableSessionId,
-            referenceCode: existingOrder.reference_code,
-            token: existingOrder.token,
-            itemsSubtotal: Number(existingOrder.items_subtotal),
-            packagingTotal: 0,
-            deliveryFee: 0,
-            totalAmount: Number(existingOrder.total_amount),
-            orderType: existingOrder.order_type,
-            deliveryZoneAction: null
-          };
-        }
-      }
-
-      console.error('Database dine-in order insert error:', orderError);
-      return {
-        success: false,
-        error: data.source_language === 'pl'
-          ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
-          : 'Failed to save order. Please try again.'
-      };
-    }
-
-    // 9. Insert order items
     const orderItemsPayload = data.items.map(item => {
       const snap = pricingResult.dbItemsSnapshots[item.menu_item_id];
       const itemNote = item.customer_notes ? item.customer_notes.replace(/<[^>]*>/g, '') : null;
       return {
-        order_id: newOrder.id,
         menu_item_id: item.menu_item_id,
         item_name_pl: snap.name_pl,
         item_name_en: snap.name_en,
@@ -276,19 +256,91 @@ export async function createDineInOrderAction(rawData: any) {
       };
     });
 
-    const { error: itemsError } = await adminClient
-      .from('order_items')
-      .insert(orderItemsPayload);
+    let newOrder: { id: string; reference_code: string; token: string } | null = null;
+    const { data: rpcOrder, error: rpcError } = await adminClient.rpc('create_order_atomic', {
+      p_order: orderInsertPayload,
+      p_items: orderItemsPayload,
+      p_charges: []
+    });
 
-    if (itemsError) {
-      console.error('Database order items insert error:', itemsError);
-      // Clean up order to keep DB consistent
-      await adminClient.from('orders').delete().eq('id', newOrder.id);
+    if (!rpcError && rpcOrder) {
+      newOrder = Array.isArray(rpcOrder) ? rpcOrder[0] : rpcOrder;
+    } else if (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic')) {
+      const { data: insertedOrder, error: orderError } = await adminClient
+        .from('orders')
+        .insert(orderInsertPayload)
+        .select('id, reference_code, token')
+        .single();
+
+      if (orderError || !insertedOrder) {
+        if (orderError?.message.includes('Bill requested')) return {success:false,error:data.source_language==='pl'
+          ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'};
+        if (orderError?.code === '23505' && data.idempotency_key) {
+          const { data: existingOrder } = await adminClient
+            .from('orders')
+            .select('id, reference_code, token, items_subtotal, total_amount, order_type')
+            .eq('idempotency_key', data.idempotency_key)
+            .maybeSingle();
+
+          if (existingOrder) {
+            await rememberTracking(existingOrder);
+            return {
+              success: true,
+              id: existingOrder.id, tableSessionId,
+              referenceCode: existingOrder.reference_code,
+              token: existingOrder.token,
+              itemsSubtotal: Number(existingOrder.items_subtotal),
+              packagingTotal: 0,
+              deliveryFee: 0,
+              totalAmount: Number(existingOrder.total_amount),
+              orderType: existingOrder.order_type,
+              deliveryZoneAction: null
+            };
+          }
+        }
+
+        console.error('Database dine-in order insert error:', orderError);
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+            : 'Failed to save order. Please try again.'
+        };
+      }
+
+      const { error: itemsError } = await adminClient
+        .from('order_items')
+        .insert(orderItemsPayload.map(item => ({ ...item, order_id: insertedOrder.id })));
+
+      if (itemsError) {
+        console.error('Database order items insert error:', itemsError);
+        await adminClient.from('orders').delete().eq('id', insertedOrder.id);
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? 'Błąd podczas zapisywania pozycji zamówienia.'
+            : 'Failed to save order items.'
+        };
+      }
+      newOrder = insertedOrder;
+    } else {
+      if (rpcError?.message?.includes('Bill requested')) return {success:false,error:data.source_language==='pl'
+        ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'};
+      console.error('Database dine-in atomic order error:', rpcError);
       return {
         success: false,
         error: data.source_language === 'pl'
-          ? 'Błąd podczas zapisywania pozycji zamówienia.'
-          : 'Failed to save order items.'
+          ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+          : 'Failed to save order. Please try again.'
+      };
+    }
+
+    if (!newOrder) {
+      return {
+        success: false,
+        error: data.source_language === 'pl'
+          ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+          : 'Failed to save order. Please try again.'
       };
     }
 

@@ -1,4 +1,7 @@
 import {normalizeReference} from '@/lib/tracking';
+import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
+import { getWarsawDayUtcBounds } from '@/lib/time/warsaw';
+import { fromGrosz, summarizeFinancialOrders, toGrosz } from '@/lib/orders/financials';
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -79,7 +82,9 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
   // 4. Build filtered orders query
   let qb = supabase
     .from('orders')
-    .select('*')
+    .select(
+      'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_apartment, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, payment_status, payment_method, customer_notes, rejection_reason, cancellation_reason, estimated_time, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_distance_car_meters'
+    )
     .order('created_at', { ascending: false })
     .limit(500); // reasonable cap — prevents huge SSR payloads
 
@@ -124,21 +129,24 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
     }
   }
 
-  // Full-text / multi-field search
-  const reference=normalizeReference(query);
-    if(reference){
-      qb=qb.eq('reference_code',reference);
-    } else if (query) {
+  // Safe multi-field search
+  const reference = normalizeReference(query);
+  if (reference) {
+    qb = qb.eq('reference_code', reference);
+  } else if (query) {
+    const safeTerm = sanitizePostgrestSearchTerm(query);
+    if (safeTerm) {
       qb = qb.or(
-      [
-        `customer_name.ilike.%${query}%`,
-        `customer_email.ilike.%${query}%`,
-        `customer_phone.ilike.%${query}%`,
-        `delivery_address.ilike.%${query}%`,
-        `delivery_postal_code.ilike.%${query}%`,
-        `reference_code.ilike.%${query}%`,
-      ].join(',')
-    );
+        [
+          `customer_name.ilike.%${safeTerm}%`,
+          `customer_email.ilike.%${safeTerm}%`,
+          `customer_phone.ilike.%${safeTerm}%`,
+          `delivery_address.ilike.%${safeTerm}%`,
+          `delivery_postal_code.ilike.%${safeTerm}%`,
+          `reference_code.ilike.%${safeTerm}%`,
+        ].join(',')
+      );
+    }
   }
 
   const { data: orders, error: ordersError } = await qb;
@@ -147,62 +155,54 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
   }
   const safeOrders = (orders || []) as any[];
 
-  // ── Stats computation ─────────────────────────────────────────────────────
-  const [statsStart] = warsawRange(statsFrom);
-  const [, statsEnd] = warsawRange(statsTo);
+  // Stats computation in Europe/Warsaw + integer grosz
+  const { startUtcIso: statsStart, endExclusiveUtcIso: statsEndExclusive } =
+    getWarsawDayUtcBounds(statsFrom, statsTo);
 
   const { data: statsOrders } = await supabase
     .from('orders')
-    .select('total_amount, order_type, status, payment_method, delivery_distance_car_meters')
+    .select('id, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, status, payment_method, payment_status, delivery_distance_car_meters')
     .gte('created_at', statsStart)
-    .lte('created_at', statsEnd);
+    .lt('created_at', statsEndExclusive);
 
   const allStatsOrders = (statsOrders || []) as any[];
-
-  // 1. Total Sales — sum of total_amount for completed orders
+  const allSummary = summarizeFinancialOrders(allStatsOrders);
   const completedOrders = allStatsOrders.filter((o: any) => o.status === 'completed');
-  const totalSales = completedOrders.reduce((sum: number, o: any) => sum + Number(o.total_amount || 0), 0);
+  const completedSummary = summarizeFinancialOrders(completedOrders);
 
-  // 2. Total Orders — count of all orders in range
-  const totalOrders = allStatsOrders.length;
+  const avgOrderValue =
+    completedSummary.completedCount > 0
+      ? fromGrosz(Math.round(completedSummary.grosz.completedRevenue / completedSummary.completedCount))
+      : 0;
 
-  // 3. Avg. Order Value — total sales ÷ completed count
-  const avgOrderValue = completedOrders.length > 0 ? totalSales / completedOrders.length : 0;
-
-  // 4. Delivery vs Takeaway
-  const deliveryCount = allStatsOrders.filter((o: any) => o.order_type === 'delivery').length;
-  const takeawayCount = allStatsOrders.filter((o: any) => o.order_type === 'takeaway').length;
-
-  // 5. Cancelled / Rejected
-  const cancelledRejectedCount = allStatsOrders.filter(
-    (o: any) => o.status === 'cancelled' || o.status === 'rejected'
-  ).length;
-
-  // 6. Payment Method Split (based on completed orders)
-  const cashTotal = completedOrders
-    .filter((o: any) => o.payment_method === 'cash' || o.payment_method === 'cash_on_delivery')
-    .reduce((sum: number, o: any) => sum + Number(o.total_amount || 0), 0);
-  const onlineTotal = completedOrders
-    .filter((o: any) => o.payment_method !== 'cash' && o.payment_method !== 'cash_on_delivery')
-    .reduce((sum: number, o: any) => sum + Number(o.total_amount || 0), 0);
-
-  // 7. Avg. Delivery Distance
   const deliveryWithDist = allStatsOrders.filter(
-    (o: any) => o.order_type === 'delivery' && o.delivery_distance_car_meters != null && o.delivery_distance_car_meters > 0
+    (o: any) =>
+      o.order_type === 'delivery' &&
+      o.status !== 'cancelled' &&
+      o.status !== 'rejected' &&
+      o.delivery_distance_car_meters != null &&
+      o.delivery_distance_car_meters > 0
   );
-  const avgDeliveryDistanceKm = deliveryWithDist.length > 0
-    ? deliveryWithDist.reduce((sum: number, o: any) => sum + Number(o.delivery_distance_car_meters), 0) / deliveryWithDist.length / 1000
-    : 0;
+  const avgDeliveryDistanceKm =
+    deliveryWithDist.length > 0
+      ? deliveryWithDist.reduce((sum: number, o: any) => sum + Number(o.delivery_distance_car_meters), 0) /
+        deliveryWithDist.length /
+        1000
+      : 0;
 
   const stats = {
-    totalSales,
-    totalOrders,
+    totalSales: completedSummary.completedRevenue,
+    paidRevenue: completedSummary.paidRevenue,
+    unpaidRevenue: allSummary.unpaidRevenue,
+    totalOrders: allSummary.totalOrdersCount,
     avgOrderValue,
-    deliveryCount,
-    takeawayCount,
-    cancelledRejectedCount,
-    cashTotal,
-    onlineTotal,
+    deliveryCount: allSummary.deliveryCount,
+    takeawayCount: allSummary.takeawayCount,
+    dineInCount: allSummary.dineInCount,
+    cancelledRejectedCount: allSummary.cancelledCount + allSummary.rejectedCount,
+    cashTotal: completedSummary.cashTotal,
+    cardTotal: completedSummary.cardTotal,
+    onlineTotal: completedSummary.onlineTotal,
     avgDeliveryDistanceKm,
   };
 
@@ -257,19 +257,20 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
         .eq('customer_email', selected_email)
         .order('created_at', { ascending: false }),
 
-      // Dish frequency — join order_items → orders
+      // Dish frequency — join order_items → orders (exclude cancelled/rejected)
       supabase
         .from('order_items')
-        .select('item_name_en, item_name_pl, quantity, orders!inner(customer_email)')
-        .eq('orders.customer_email', selected_email),
+        .select('item_name_en, item_name_pl, quantity, orders!inner(customer_email, status)')
+        .eq('orders.customer_email', selected_email)
+        .not('orders.status', 'in', '("cancelled","rejected")'),
     ]);
 
-    // Build CRM stats
+    // Build CRM stats in integer grosz
     if (statsRes.data && statsRes.data.length > 0) {
-      const amounts = statsRes.data.map((o) => Number(o.total_amount));
-      const totalOrders = amounts.length;
-      const ltv = amounts.reduce((acc, v) => acc + v, 0);
-      const aov = ltv / totalOrders;
+      const totalOrders = statsRes.data.length;
+      const ltvGrosz = statsRes.data.reduce((acc, o) => acc + toGrosz(o.total_amount), 0);
+      const ltv = fromGrosz(ltvGrosz);
+      const aov = fromGrosz(Math.round(ltvGrosz / totalOrders));
       crmStats = { totalOrders, ltv, aov };
     } else {
       // Customer exists but has no completed orders — still show zero stats

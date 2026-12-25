@@ -15,7 +15,7 @@ import { validateAdminAccess } from '@/lib/auth/guards';
 async function getReservation(supabase: any, id: string) {
   const { data, error } = await supabase
     .from('reservations')
-    .select('*')
+    .select('id, status, guests_count, table_id')
     .eq('id', id)
     .single();
 
@@ -32,7 +32,7 @@ async function getReservation(supabase: any, id: string) {
 async function validateDiningTable(supabase: any, tableId: string, guestsCount: number) {
   const { data: table, error } = await supabase
     .from('dining_tables')
-    .select('*')
+    .select('id, table_number, capacity, is_active')
     .eq('id', tableId)
     .single();
 
@@ -70,14 +70,21 @@ export async function confirmReservationAction(id: string, tableId?: string | nu
       updatePayload.table_id = tableId;
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('reservations')
       .update(updatePayload)
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error(updateError);
       throw new Error('Database update failed');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Reservation status changed concurrently. Please refresh.' };
     }
 
     // Trigger customer email notification
@@ -105,17 +112,24 @@ export async function rejectReservationAction(id: string, reason?: string | null
       throw new Error(`Cannot reject reservation from status: ${reservation.status}`);
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('reservations')
       .update({
         status: 'rejected',
         rejection_reason: reason ? reason.replace(/<[^>]*>/g, '') : null
       })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error(updateError);
       throw new Error('Database update failed');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Reservation status changed concurrently. Please refresh.' };
     }
 
     // Trigger customer email notification
@@ -143,17 +157,24 @@ export async function cancelReservationAction(id: string, reason?: string | null
       throw new Error(`Cannot cancel reservation from status: ${reservation.status}`);
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('reservations')
       .update({
         status: 'cancelled',
         cancellation_reason: reason ? reason.replace(/<[^>]*>/g, '') : null
       })
-      .eq('id', id);
+      .eq('id', id)
+      .in('status', ['pending', 'confirmed'])
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error(updateError);
       throw new Error('Database update failed');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Reservation status changed concurrently. Please refresh.' };
     }
 
     // Trigger customer email notification
@@ -181,14 +202,21 @@ export async function completeReservationAction(id: string) {
       throw new Error(`Cannot complete reservation from status: ${reservation.status}`);
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('reservations')
       .update({ status: 'completed' })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'confirmed')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error(updateError);
       throw new Error('Database update failed');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Reservation status changed concurrently. Please refresh.' };
     }
 
     revalidatePath('/[locale]/reservations', 'layout');
@@ -212,14 +240,21 @@ export async function markNoShowAction(id: string) {
       throw new Error(`Cannot mark reservation as no-show from status: ${reservation.status}`);
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('reservations')
       .update({ status: 'no_show' })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'confirmed')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error(updateError);
       throw new Error('Database update failed');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Reservation status changed concurrently. Please refresh.' };
     }
 
     revalidatePath('/[locale]/reservations', 'layout');
@@ -245,14 +280,21 @@ export async function assignReservationTableAction(id: string, tableId: string) 
 
     await validateDiningTable(supabase, tableId, reservation.guests_count);
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('reservations')
       .update({ table_id: tableId })
-      .eq('id', id);
+      .eq('id', id)
+      .in('status', ['pending', 'confirmed'])
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error(updateError);
       throw new Error('Database table assignment failed');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Reservation status changed concurrently. Please refresh.' };
     }
 
     revalidatePath('/admin/reservations', 'layout');

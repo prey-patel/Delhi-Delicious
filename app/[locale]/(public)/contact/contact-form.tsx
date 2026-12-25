@@ -68,7 +68,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
   if (success) {
     return (
       <>
-        <div className="text-center p-8 sm:p-12 space-y-6 bg-[#040815]/80 backdrop-blur-md rounded-xl">
+        <div className="text-center p-8 sm:p-12 space-y-6 bg-[#fff8ee] border border-[#eadfd6] rounded-2xl">
           <div className="w-16 h-16 rounded-full border border-primary/30 flex items-center justify-center text-primary bg-primary/5 mx-auto animate-pulse">
             <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -136,8 +136,8 @@ export default function ContactForm({ locale }: ContactFormProps) {
               placeholder={t('namePlaceholder')}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={`w-full px-4 py-3 bg-[#050b1e]/80 border rounded-xl text-xs text-foreground placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 focus:shadow-[0_0_15px_rgba(212,175,55,0.15)] transition-all duration-300 ${
-                validationErrors.name ? 'border-red-500/50 focus:border-red-500' : 'border-primary/25'
+              className={`w-full px-4 py-3 bg-white border rounded-xl text-sm text-[#271610] placeholder:text-[#826f62] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-300 ${
+                validationErrors.name ? 'border-red-500 focus:border-red-500' : 'border-[#d9c8b9]'
               }`}
             />
             {validationErrors.name && (
@@ -158,8 +158,8 @@ export default function ContactForm({ locale }: ContactFormProps) {
               placeholder={t('emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className={`w-full px-4 py-3 bg-[#050b1e]/80 border rounded-xl text-xs text-foreground placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 focus:shadow-[0_0_15px_rgba(212,175,55,0.15)] transition-all duration-300 ${
-                validationErrors.email ? 'border-red-500/50 focus:border-red-500' : 'border-primary/25'
+              className={`w-full px-4 py-3 bg-white border rounded-xl text-sm text-[#271610] placeholder:text-[#826f62] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-300 ${
+                validationErrors.email ? 'border-red-500 focus:border-red-500' : 'border-[#d9c8b9]'
               }`}
             />
             {validationErrors.email && (
@@ -179,7 +179,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
               placeholder={t('phonePlaceholder')}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className={`w-full px-4 py-3 bg-[#050b1e]/80 border border-primary/25 rounded-xl text-xs text-foreground placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 focus:shadow-[0_0_15px_rgba(212,175,55,0.15)] transition-all duration-300`}
+              className={`w-full px-4 py-3 bg-white border border-[#d9c8b9] rounded-xl text-sm text-[#271610] placeholder:text-[#826f62] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-300`}
             />
           </div>
 
@@ -196,8 +196,8 @@ export default function ContactForm({ locale }: ContactFormProps) {
               placeholder={t('subjectPlaceholder')}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className={`w-full px-4 py-3 bg-[#050b1e]/80 border rounded-xl text-xs text-foreground placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 focus:shadow-[0_0_15px_rgba(212,175,55,0.15)] transition-all duration-300 ${
-                validationErrors.subject ? 'border-red-500/50 focus:border-red-500' : 'border-primary/25'
+              className={`w-full px-4 py-3 bg-white border rounded-xl text-sm text-[#271610] placeholder:text-[#826f62] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-300 ${
+                validationErrors.subject ? 'border-red-500 focus:border-red-500' : 'border-[#d9c8b9]'
               }`}
             />
             {validationErrors.subject && (
@@ -218,8 +218,8 @@ export default function ContactForm({ locale }: ContactFormProps) {
               placeholder={t('messagePlaceholder')}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className={`w-full px-4 py-3 bg-[#050b1e]/80 border rounded-xl text-xs text-foreground placeholder:text-muted-foreground/30 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 focus:shadow-[0_0_15px_rgba(212,175,55,0.15)] transition-all duration-300 resize-none ${
-                validationErrors.message ? 'border-red-500/50 focus:border-red-500' : 'border-primary/25'
+              className={`w-full px-4 py-3 bg-white border rounded-xl text-sm text-[#271610] placeholder:text-[#826f62] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all duration-300 resize-none ${
+                validationErrors.message ? 'border-red-500 focus:border-red-500' : 'border-[#d9c8b9]'
               }`}
             />
             {validationErrors.message && (
@@ -236,8 +236,8 @@ export default function ContactForm({ locale }: ContactFormProps) {
                 disabled={isPending}
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
-                className={`mt-1 focus:ring-primary h-4 w-4 text-[#070b1e] accent-primary border-primary/30 bg-[#040815] rounded cursor-pointer ${
-                  validationErrors.consent ? 'border-red-400 focus:border-red-400' : ''
+                className={`mt-1 focus:ring-primary h-4 w-4 text-primary accent-primary border-[#d9c8b9] bg-white rounded cursor-pointer ${
+                  validationErrors.consent ? 'border-red-500 focus:border-red-500' : ''
                 }`}
               />
               <label htmlFor="consent" className="text-[11px] text-muted-foreground leading-relaxed cursor-pointer font-sans select-none">
@@ -263,7 +263,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
               type="submit"
               variant="primary"
               size="md"
-              className="w-full bg-gradient-to-r from-primary to-amber-600 border-none text-[#040815] font-extrabold uppercase tracking-widest text-[11px] py-4"
+              className="w-full bg-[#ff962f] border-none text-[#271610] font-extrabold uppercase tracking-widest text-xs py-4 min-h-[46px] rounded-full"
               disabled={isPending}
             >
               {isPending ? t('submittingButton') : t('submitButton')}

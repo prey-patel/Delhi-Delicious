@@ -160,6 +160,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
   const { soundEnabled, toggleSound, unlockAudio } = useAdminAlerts();
   
   useEffect(() => {
+    let connected = false;
     const supabase = createClient();
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const channel = supabase
@@ -194,15 +195,19 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
       )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
+          connected = true;
           setIsConnected(true);
         } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+          connected = false;
           setIsConnected(false);
         }
       });
 
-    // 30 seconds polling fallback
+    // 30 seconds polling fallback ONLY when tab is visible and Realtime is disconnected
     const pollInterval = setInterval(() => {
-      router.refresh();
+      if (!document.hidden && !connected) {
+        router.refresh();
+      }
     }, 30000);
 
     return () => {

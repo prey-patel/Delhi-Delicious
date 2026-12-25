@@ -14,7 +14,7 @@ import { ROUTES } from '@/lib/routes/path';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { getSiteContent } from '@/lib/supabase/content';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 120;
 
 type Props = {
   params: Promise<{ locale: string }>;

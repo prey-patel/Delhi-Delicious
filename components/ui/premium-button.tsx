@@ -23,9 +23,9 @@ export default function PremiumButton({
   };
 
   const variantStyles = {
-    primary: 'bg-gold-gradient text-[#070B1E] hover:shadow-lg hover:shadow-primary/20 hover:brightness-105 active:scale-[0.98]',
-    outline: 'border border-primary/45 text-primary hover:bg-primary hover:text-[#070B1E] active:scale-[0.98]',
-    text: 'text-primary/90 hover:text-primary hover:bg-primary/5'
+    primary: 'bg-gold-gradient text-[#271610] hover:shadow-lg hover:shadow-primary/20 hover:brightness-105 active:scale-[0.98]',
+    outline: 'border border-primary/45 text-primary hover:bg-primary hover:text-white active:scale-[0.98]',
+    text: 'text-primary hover:text-primary/80 hover:bg-primary/5'
   };
 
   return (

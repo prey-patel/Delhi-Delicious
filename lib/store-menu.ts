@@ -21,7 +21,7 @@ export async function getStoreMenu(){
  }
  const available:PublicMenuItem[]=items.filter(i=>i.is_available && categories.some(c=>c.id===i.category_id)).map(i=>({
    ...i,description_pl:i.description_pl||dishNotes(i.name_en).pl,description_en:i.description_en||dishNotes(i.name_en).en,
-   signed_image_url:i.signed_image_url || (i.name_en==='Lamb Leg'?'/images/lamb-leg.avif':i.name_en==='Mix Sizzler'?'/images/mixed-sizzler.avif':null) || (photos[i.name_en]?'/images/'+photos[i.name_en]+'.png':null)
+   signed_image_url:i.signed_image_url || (i.name_en==='Lamb Leg'?'/images/lamb-leg.avif':i.name_en==='Mix Sizzler'?'/images/mixed-sizzler.avif':null) || (photos[i.name_en]?'/images/'+photos[i.name_en]+'.webp':null)
  }));
  return {categories,items:available,preview};
 }

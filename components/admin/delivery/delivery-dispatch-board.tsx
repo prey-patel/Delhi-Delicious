@@ -208,7 +208,9 @@ function DeliveryCard({
 }) {
   const locale = useLocale();
   const [paymentChecked, setPaymentChecked] = useState(false);
-  const isCOD = order.payment_method === 'cash_on_delivery' && order.payment_status !== 'paid';
+  const isCOD =
+    (order.payment_method === 'cash_on_delivery' || order.payment_method === 'card_on_delivery') &&
+    order.payment_status !== 'paid';
   const fullAddress = getFullAddress(order);
   const distance = formatDistance(order.delivery_distance_car_meters);
   const driveTime = formatDriveTime(order.delivery_duration_car_seconds);
@@ -347,7 +349,7 @@ function DeliveryCard({
             : 'bg-white/[0.03] border-white/[0.06]'
         }`}>
           <div className="flex items-center gap-2">
-            {order.payment_method === 'cash_on_delivery' ? (
+            {order.payment_method === 'cash_on_delivery' || order.payment_method === 'cash' ? (
               <Banknote className={`w-3.5 h-3.5 ${isLight ? 'text-amber-600/80' : 'text-amber-400/70'}`} />
             ) : (
               <CreditCard className={`w-3.5 h-3.5 ${isLight ? 'text-blue-600/80' : 'text-blue-400/70'}`} />
@@ -564,7 +566,7 @@ export default function DeliveryDispatchBoard({
   useEffect(() => {
     const supabase = createClient();
 
-    // An order and its line items can arrive as separate realtime events.
+    let connected = false;
     let pending: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       if (pending) return;
@@ -580,19 +582,31 @@ export default function DeliveryDispatchBoard({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, schedule)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
+          connected = true;
           setIsConnected(true);
         } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+          connected = false;
           setIsConnected(false);
         }
       });
 
-    // Polling fallback — runs only when realtime is disconnected
+    // Polling fallback — runs only when tab is visible and Realtime is disconnected
     const interval = setInterval(() => {
-      fetchOrders();
+      if (!document.hidden && !connected) {
+        void fetchOrders();
+      }
     }, POLL_INTERVAL);
+
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void fetchOrders();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
       clearTimeout(pending);
       supabase.removeChannel(channel);
     };

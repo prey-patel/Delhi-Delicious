@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
 import PageTransition from '@/components/ui/page-transition';
 import SectionContainer from '@/components/ui/section-container';
 import PremiumCard from '@/components/ui/premium-card';
@@ -69,15 +69,14 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
     const ip = headersList.get('x-forwarded-for')?.split(',')[0] || headersList.get('x-real-ip') || '127.0.0.1';
     const secret = process.env.ORDER_IP_HASH_SECRET;
     if (secret) {
-      const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
+      const ipHash = hashRateLimitIdentifier('order_status_lookup', secret, ip);
       try {
-        const rateCheck = await isRateLimited(ipHash, 'order_status_lookup', 30, 60); // 30 requests per minute
+        const rateCheck = await isRateLimited(ipHash, 'order_status_lookup', 45, 60, { failClosed: false });
         if (rateCheck.limited) {
           isLimited = true;
           retryAfter = rateCheck.retryAfterSeconds;
         }
       } catch (err) {
-        // Fail-closed fallback: return rate limited
         isLimited = true;
         retryAfter = 60;
       }
@@ -91,13 +90,13 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
   if (isLimited) {
     return (
       <PageTransition>
-        <section className="relative overflow-hidden bg-[#070B1E] py-20 text-center border-b border-primary/15 min-h-[50vh] flex flex-col justify-center animate-fade-in">
+        <section className="relative overflow-hidden bg-[#f9f2ea] py-20 text-center border-b border-primary/15 min-h-[50vh] flex flex-col justify-center animate-fade-in">
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-primary/5 rounded-full blur-[80px] pointer-events-none" />
           <MandalaWatermark className="w-[300px] h-[300px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03]" />
           
           <div className="max-w-md mx-auto px-4 relative z-10 space-y-6">
             <AlertTriangle className="w-12 h-12 text-red-500 mx-auto" />
-            <h1 className="text-2xl font-serif font-bold text-foreground">
+            <h1 className="text-2xl font-serif font-bold text-[#52160f]">
               {locale === 'pl' ? 'Zbyt wiele zapytań' : 'Too Many Requests'}
             </h1>
             <p className="text-sm text-muted-foreground/80 font-light leading-relaxed">
@@ -116,13 +115,26 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
 
   if (isValid) {
     const adminClient = createAdminClient();
-    const [{ data, error },ref] = await Promise.all([adminClient.rpc('get_public_order_details_by_token', {
-      ord_id: id,
-      sec_token: token,
-    }),adminClient.from('orders').select('reference_code').eq('id',id).eq('token',token).maybeSingle()]);
+    const [{ data, error }, ref] = await Promise.all([
+      adminClient.rpc('get_public_order_details_by_token', {
+        ord_id: id,
+        sec_token: token,
+      }),
+      adminClient
+        .from('orders')
+        .select('reference_code, route_provider, geocoding_status')
+        .eq('id', id)
+        .eq('token', token)
+        .maybeSingle()
+    ]);
 
     if (!error && data && data.length > 0) {
-      order = {...data[0],reference_code:ref.data?.reference_code};
+      order = {
+        ...data[0],
+        reference_code: ref.data?.reference_code,
+        route_provider: ref.data?.route_provider,
+        geocoding_status: ref.data?.geocoding_status,
+      };
 
       // Fetch review if it exists
       const { data: reviewData } = await adminClient
@@ -139,23 +151,23 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
   if (!order) {
     return (
       <PageTransition>
-        <section className="relative overflow-hidden bg-[#070B1E] py-20 text-center border-b border-primary/15 min-h-[50vh] flex flex-col justify-center animate-fade-in">
+        <section className="relative overflow-hidden bg-[#f9f2ea] py-20 text-center border-b border-primary/15 min-h-[50vh] flex flex-col justify-center animate-fade-in">
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-primary/5 rounded-full blur-[80px] pointer-events-none" />
           <MandalaWatermark className="w-[300px] h-[300px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03]" />
           
           <div className="max-w-md mx-auto px-4 relative z-10 space-y-6">
-            <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto" />
-            <h1 className="text-2xl font-serif font-bold text-foreground">
+            <AlertTriangle className="w-12 h-12 text-amber-600 mx-auto" />
+            <h1 className="text-2xl font-serif font-bold text-[#52160f]">
               {locale === 'pl' ? 'Zamówienie nie zostało znalezione' : 'Order Not Found'}
             </h1>
-            <p className="text-sm text-muted-foreground/80 font-light leading-relaxed">
+            <p className="text-sm text-[#5c483d] leading-relaxed">
               {locale === 'pl'
                 ? 'Podany numer referencyjny zamówienia jest nieprawidłowy, wygasł lub zamówienie nie istnieje.'
                 : 'The provided order reference is invalid, expired, or does not exist.'}
             </p>
             <div className="pt-2">
               <Link href={`/${locale}/order`}>
-                <Button className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs uppercase tracking-wider px-6 py-2.5">
+                <Button className="bg-[#ff962f] hover:brightness-105 text-[#271610] font-bold text-xs uppercase tracking-wider px-6 py-2.5 min-h-[44px] rounded-full">
                   {locale === 'pl' ? 'Wróć do zamówień' : 'Back to ordering'}
                 </Button>
               </Link>
@@ -176,19 +188,27 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
+    timeZone: 'Europe/Warsaw',
   });
 
   const formattedTime = new Date(order.created_at).toLocaleTimeString(locale === 'pl' ? 'pl-PL' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
+    timeZone: 'Europe/Warsaw',
   });
 
-  // Check if delivery fee is unresolved (0.00 PLN for delivery orders indicates unresolved)
-  const isDeliveryUnresolved = order.order_type === 'delivery' && Number(order.delivery_fee) === 0;
+  // Distinguish unresolved/contact-restaurant delivery fee (0.00 PLN + unresolved/contact provider) from genuine free delivery (allow)
+  const isDeliveryUnresolved =
+    order.order_type === 'delivery' &&
+    Number(order.delivery_fee) === 0 &&
+    (order.delivery_zone_action === 'contact' ||
+      order.route_provider === 'unresolved' ||
+      order.route_provider === 'google_routes_contact' ||
+      !order.route_provider);
 
-  const displayDeliveryFee = isDeliveryUnresolved 
-    ? null 
+  const displayDeliveryFee = isDeliveryUnresolved
+    ? null
     : Number(order.delivery_fee);
 
   const estimatedAmount = Number(order.items_subtotal) + 
@@ -204,7 +224,7 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
     <PageTransition>
       <OrderStatusRealtimeListener orderId={id!} />
       {/* Hero Header */}
-      <section className="relative overflow-hidden bg-[#070B1E] py-16 md:py-24 text-center border-b border-primary/15">
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#fff1de] to-background py-14 md:py-20 text-center border-b border-primary/15">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-primary/5 rounded-full blur-[80px] pointer-events-none" />
         <MandalaWatermark className="w-[300px] h-[300px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03]" />
 
@@ -214,10 +234,10 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
             <span className="text-[10px] tracking-[0.25em] font-extrabold uppercase">{t('trackTitle')}</span>
             <div className="h-[1px] w-6 bg-primary/30" />
           </div>
-          <h1 className="text-3xl sm:text-5xl font-serif font-black tracking-wide text-foreground">
+          <h1 className="text-3xl sm:text-5xl font-serif font-black tracking-wide text-[#52160f]">
             {locale === 'pl' ? 'Twoje Zamówienie' : 'Your Order'}
           </h1>
-          <p className="text-xs text-muted-foreground/60 font-mono select-all">
+          <p className="text-xs text-[#5c483d] font-mono select-all">
             {locale === 'pl' ? 'Kod referencyjny' : 'Reference Code'}: <TrackingCode code={order.reference_code} pl={locale==='pl'}/>
           </p>
         </div>
@@ -236,7 +256,7 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
                 existingReview={review}
               />
             )}
-            <PremiumCard hoverable={false} className="border-primary/20 bg-[#050B1E]/60 p-6 sm:p-8 space-y-6">
+            <PremiumCard hoverable={false} className="border-[#eadfd6] bg-white p-6 sm:p-8 space-y-6 shadow-sm">
               
               {/* Header Info */}
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-primary/10">
@@ -362,29 +382,29 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
 
               {/* Order Date Details */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <div className="p-4 bg-[#070B1E] border border-primary/10 rounded-lg flex gap-3.5 items-center">
-                  <div className="w-10 h-10 rounded-full bg-primary/5 border border-primary/20 flex items-center justify-center text-primary">
+                <div className="p-4 bg-[#fff8ee] border border-[#eadfd6] rounded-xl flex gap-3.5 items-center">
+                  <div className="w-10 h-10 rounded-full bg-white border border-primary/20 flex items-center justify-center text-primary">
                     <Calendar className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
+                    <span className="text-[10px] uppercase tracking-wider text-[#5c483d] block">
                       {locale === 'pl' ? 'Data złożenia' : 'Date Submitted'}
                     </span>
-                    <span className="text-xs font-medium text-foreground leading-tight block pt-0.5">
+                    <span className="text-xs font-medium text-[#271610] leading-tight block pt-0.5">
                       {formattedDate}
                     </span>
                   </div>
                 </div>
 
-                <div className="p-4 bg-[#070B1E] border border-primary/10 rounded-lg flex gap-3.5 items-center">
-                  <div className="w-10 h-10 rounded-full bg-primary/5 border border-primary/20 flex items-center justify-center text-primary">
+                <div className="p-4 bg-[#fff8ee] border border-[#eadfd6] rounded-xl flex gap-3.5 items-center">
+                  <div className="w-10 h-10 rounded-full bg-white border border-primary/20 flex items-center justify-center text-primary">
                     <Clock className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
+                    <span className="text-[10px] uppercase tracking-wider text-[#5c483d] block">
                       {locale === 'pl' ? 'Godzina złożenia' : 'Time Submitted'}
                     </span>
-                    <span className="text-xs font-semibold text-foreground leading-tight block pt-0.5">
+                    <span className="text-xs font-semibold text-[#271610] leading-tight block pt-0.5">
                       {formattedTime}
                     </span>
                   </div>
@@ -392,27 +412,27 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
               </div>
 
               {/* Items List */}
-              <div className="space-y-4 pt-4 border-t border-primary/10">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-primary">
+              <div className="space-y-4 pt-4 border-t border-[#eadfd6]">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#52160f]">
                   {locale === 'pl' ? 'Zamówione Pozycje' : 'Ordered Items'}
                 </h3>
                 <div className="space-y-3">
                   {order.items && order.items.map((item: any, idx: number) => (
-                    <div key={idx} className="flex justify-between items-start gap-4 p-3 bg-[#070B1E] border border-primary/5 rounded text-xs">
+                    <div key={idx} className="flex justify-between items-start gap-4 p-3 bg-[#fffcf8] border border-[#eadfd6] rounded-lg text-xs">
                       <div className="space-y-1">
-                        <span className="font-semibold text-foreground font-sans">
+                        <span className="font-semibold text-[#271610] font-sans">
                           {locale === 'pl' ? item.name_pl : item.name_en}
                         </span>
-                        <span className="text-muted-foreground/60 block text-[10px]">
+                        <span className="text-[#5c483d] block text-[11px]">
                           {item.quantity} x {Number(item.unit_price).toFixed(2)} PLN
                         </span>
                         {item.customer_notes && (
-                          <span className="text-[10px] text-primary/75 italic leading-tight block pt-0.5">
+                          <span className="text-[11px] text-primary italic leading-tight block pt-0.5">
                             * {item.customer_notes}
                           </span>
                         )}
                       </div>
-                      <span className="font-bold text-foreground font-mono">
+                      <span className="font-bold text-[#271610] font-mono">
                         {Number(item.line_total).toFixed(2)} PLN
                       </span>
                     </div>
@@ -422,16 +442,16 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
 
               {/* Delivery info / Address masking */}
               {order.order_type === 'delivery' && (
-                <div className="space-y-3 pt-4 border-t border-primary/10 text-xs">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                <div className="space-y-3 pt-4 border-t border-[#eadfd6] text-xs">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-[#52160f] flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-primary" />
                     {t('addressHeader')}
                   </h3>
-                  <div className="p-3 bg-[#070B1E] border border-primary/10 rounded text-muted-foreground/95 leading-normal space-y-1">
-                    <p className="font-medium text-foreground">
+                  <div className="p-3 bg-[#fffcf8] border border-[#eadfd6] rounded-lg text-[#271610] leading-normal space-y-1">
+                    <p className="font-medium text-[#271610]">
                       {order.delivery_address_public}
                     </p>
-                    <p className="text-[10px] text-muted-foreground/60 italic leading-snug">
+                    <p className="text-[11px] text-[#5c483d] italic leading-snug">
                       {locale === 'pl' 
                         ? 'Dokładny numer posesji i dane kontaktowe są widoczne wyłącznie dla kuriera.' 
                         : 'Exact street numbers and contact info are visible to the courier only.'}
@@ -441,12 +461,12 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
               )}
 
               {/* Payment Details */}
-              <div className="space-y-3 pt-4 border-t border-primary/10 text-xs">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+              <div className="space-y-3 pt-4 border-t border-[#eadfd6] text-xs">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#52160f] flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-primary" />
                   {t('paymentHeader')}
                 </h3>
-                <div className="p-3 bg-[#070B1E] border border-primary/10 rounded flex justify-between items-center text-foreground font-semibold">
+                <div className="p-3 bg-[#fffcf8] border border-[#eadfd6] rounded-lg flex justify-between items-center text-[#271610] font-semibold">
                   <span>{t(order.payment_method)}</span>
                   <span className="text-xs uppercase tracking-wider text-muted-foreground font-light">
                     {locale === 'pl' ? 'Płatność przy odbiorze' : 'Pay offline'}
@@ -460,8 +480,8 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
           {/* Right: Timeline & Pricing breakdown (5 cols) */}
           <div className="lg:col-span-5 space-y-6 text-left">
             {/* Status Timeline */}
-            <PremiumCard hoverable={false} className="border-primary/20 bg-[#050B1E]/45 p-6 space-y-6">
-              <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-primary/20 pb-2">
+            <PremiumCard hoverable={false} className="border-[#eadfd6] bg-white p-6 space-y-6 shadow-sm">
+              <h3 className="text-lg font-serif font-bold text-[#52160f] tracking-wide border-b border-[#eadfd6] pb-2">
                 {locale === 'pl' ? 'Oś czasu statusu' : 'Status Timeline'}
               </h3>
 
@@ -472,6 +492,7 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
                     day: 'numeric',
                     hour: '2-digit',
                     minute: '2-digit',
+                    timeZone: 'Europe/Warsaw',
                   });
 
                   const eventMappedStatus = event.status === 'approved' ? 'confirmed' : event.status;
@@ -516,8 +537,8 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
             </PremiumCard>
 
             {/* Pricing Details */}
-            <PremiumCard hoverable={false} className="border-primary/20 bg-[#050B1E] p-6 space-y-6">
-              <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-primary/20 pb-2">
+            <PremiumCard hoverable={false} className="border-[#eadfd6] bg-white p-6 space-y-6 shadow-sm">
+              <h3 className="text-lg font-serif font-bold text-[#52160f] tracking-wide border-b border-[#eadfd6] pb-2">
                 {locale === 'pl' ? 'Rozliczenie Zamówienia' : 'Order Calculation'}
               </h3>
 
@@ -545,6 +566,10 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
                         <span className="text-primary font-bold italic">
                           {t('deliveryFeeTbd')}
                         </span>
+                      ) : displayDeliveryFee === 0 ? (
+                        <span className="font-mono text-foreground font-semibold">
+                          {locale === 'pl' ? 'Bezpłatna' : 'Free'}
+                        </span>
                       ) : (
                         <span className="font-mono text-foreground font-semibold">
                           {displayDeliveryFee?.toFixed(2)} PLN
@@ -571,14 +596,14 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-4 border-t border-primary/10 flex flex-col gap-3">
+              <div className="pt-4 border-t border-[#eadfd6] flex flex-col gap-3">
                 <Link href={`/${locale}/order`} className="w-full">
-                  <Button className="w-full bg-[#070B1E] border border-primary/20 hover:bg-primary/5 text-muted-foreground hover:text-foreground text-xs uppercase tracking-wider py-2 font-semibold">
+                  <Button className="w-full bg-[#ff962f] hover:brightness-105 text-[#271610] text-xs uppercase tracking-wider py-2.5 min-h-[44px] font-bold rounded-full">
                     {locale === 'pl' ? 'Nowe Zamówienie' : 'New Order'}
                   </Button>
                 </Link>
                 <Link href={`/${locale}`} className="w-full">
-                  <Button className="w-full bg-[#070B1E] border border-primary/20 hover:bg-primary/5 text-muted-foreground hover:text-foreground text-xs uppercase tracking-wider py-2 font-semibold">
+                  <Button className="w-full bg-[#fff8ee] border border-[#eadfd6] hover:bg-[#f9f2ea] text-[#271610] text-xs uppercase tracking-wider py-2.5 min-h-[44px] font-semibold rounded-full">
                     {locale === 'pl' ? 'Strona Główna' : 'Home Page'}
                   </Button>
                 </Link>

@@ -1,30 +1,15 @@
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import SettingsClient from './settings-client';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminSettingsPage() {
+  const profile = await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  // 1. Auth check
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // 2. Role check
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active || (profile.role !== 'owner' && profile.role !== 'manager')) {
-    redirect('/admin/login');
-  }
 
   // 3. Fetch settings data in parallel (including gallery assets)
   const [
@@ -37,14 +22,14 @@ export default async function AdminSettingsPage() {
     holidayClosuresRes,
     galleryImagesRes
   ] = await Promise.all([
-    supabase.from('system_settings').select('*'),
-    supabase.from('operational_status').select('*').single(),
-    supabase.from('service_hours').select('*').order('day_of_week', { ascending: true }).order('display_order', { ascending: true }),
-    supabase.from('delivery_zones').select('*').order('name', { ascending: true }),
-    supabase.from('delivery_fee_rules').select('*').order('display_order', { ascending: true }),
-    supabase.from('packaging_fee_rules').select('*').order('fee_type', { ascending: true }),
-    supabase.from('holiday_closures').select('*').order('date', { ascending: true }),
-    supabase.from('media_assets').select('*').eq('bucket', 'gallery-images').order('created_at', { ascending: false })
+    supabase.from('system_settings').select('key, value'),
+    supabase.from('operational_status').select('id, delivery_enabled, takeaway_enabled, reservations_enabled, dine_in_status, dine_in_ordering_enabled, kitchen_busy_mode, temporary_message_pl, temporary_message_en, estimated_delay_minutes').single(),
+    supabase.from('service_hours').select('id, service_type, day_of_week, slot_number, open_time, close_time, is_closed, min_lead_time_minutes, max_preorder_days, last_order_time, display_order').order('day_of_week', { ascending: true }).order('display_order', { ascending: true }),
+    supabase.from('delivery_zones').select('id, name, is_active, radius_km, min_order_amount, delivery_fee, estimated_delivery_minutes').order('name', { ascending: true }),
+    supabase.from('delivery_fee_rules').select('id, name, min_distance_km, max_distance_km, fee_amount, rule_action, message_pl, message_en, is_active, display_order').order('display_order', { ascending: true }),
+    supabase.from('packaging_fee_rules').select('id, name_pl, name_en, fee_type, amount, applies_to_delivery, applies_to_takeaway, applies_to_dine_in, is_active').order('fee_type', { ascending: true }),
+    supabase.from('holiday_closures').select('id, date, title_pl, title_en, affected_service, is_closed, custom_open_time, custom_close_time, message_pl, message_en').order('date', { ascending: true }),
+    supabase.from('media_assets').select('id, file_path, alt_text_pl, alt_text_en, created_at').eq('bucket', 'gallery-images').order('created_at', { ascending: false })
   ]);
 
   const rawSettings = settingsRes.data || [];
@@ -80,7 +65,7 @@ export default async function AdminSettingsPage() {
 
   return (
     <SettingsClient
-      profile={profile}
+      profile={{ role: profile.role, is_active: profile.isActive }}
       systemSettings={systemSettings}
       operationalStatus={opStatusRes.data || null}
       serviceHours={serviceHoursRes.data || []}

@@ -10,26 +10,11 @@ import {
   getReservationCancelledCustomerTemplate,
   getReservationNewAdminTemplate
 } from "./templates/reservations";
-import { headers } from "next/headers";
+import { formatWarsawDateTime, formatWarsawTime } from "@/lib/time/warsaw";
+import { getCanonicalAppUrl } from "@/lib/seo/site-url";
 
 async function getBaseUrl(): Promise<string> {
-  try {
-    const headersList = await headers();
-    const host = headersList.get("host");
-    const proto = headersList.get("x-forwarded-proto") || "http";
-    if (host) {
-      return `${proto}://${host}`;
-    }
-  } catch (e) {
-    // headers() throws if called outside request context (e.g. static rendering, background tasks)
-  }
-  return (
-    process.env.APP_BASE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "") ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    "http://localhost:3000"
-  );
+  return getCanonicalAppUrl();
 }
 
 const EMAIL_ENABLED = process.env.EMAIL_ENABLED === "true";
@@ -200,7 +185,7 @@ export async function sendReservationRequestReceivedCustomerEmail(reservationId:
   try {
     const { data: res, error } = await adminClient
       .from("reservations")
-      .select("*")
+      .select("id, reference_code, token, customer_name, customer_phone, customer_email, reservation_start_at, guests_count, customer_notes, admin_notes")
       .eq("id", reservationId)
       .single();
 
@@ -217,12 +202,8 @@ export async function sendReservationRequestReceivedCustomerEmail(reservationId:
       customerName: res.customer_name,
       customerPhone: res.customer_phone,
       customerEmail: res.customer_email,
-      reservationDate: res.reservation_start_at.substring(0, 10),
-      reservationTime: new Date(res.reservation_start_at).toLocaleTimeString("en-GB", {
-        timeZone: "Europe/Warsaw",
-        hour: "2-digit",
-        minute: "2-digit"
-      }),
+      reservationDate: formatWarsawDateTime(res.reservation_start_at).slice(0, 10),
+      reservationTime: formatWarsawTime(res.reservation_start_at),
       guestsCount: res.guests_count,
       specialRequests: res.customer_notes,
       referenceCode: res.reference_code,
@@ -270,7 +251,7 @@ export async function sendReservationNewAdminEmail(reservationId: string) {
   try {
     const { data: res, error } = await adminClient
       .from("reservations")
-      .select("*")
+      .select("id, reference_code, customer_name, customer_phone, customer_email, reservation_start_at, guests_count, customer_notes")
       .eq("id", reservationId)
       .single();
 
@@ -295,12 +276,8 @@ export async function sendReservationNewAdminEmail(reservationId: string) {
       customerName: res.customer_name,
       customerPhone: res.customer_phone,
       customerEmail: res.customer_email || "N/A",
-      reservationDate: res.reservation_start_at.substring(0, 10),
-      reservationTime: new Date(res.reservation_start_at).toLocaleTimeString("en-GB", {
-        timeZone: "Europe/Warsaw",
-        hour: "2-digit",
-        minute: "2-digit"
-      }),
+      reservationDate: formatWarsawDateTime(res.reservation_start_at).slice(0, 10),
+      reservationTime: formatWarsawTime(res.reservation_start_at),
       guestsCount: res.guests_count,
       specialRequests: res.customer_notes,
       approveUrl,
@@ -342,7 +319,7 @@ export async function sendReservationConfirmedCustomerEmail(reservationId: strin
   try {
     const { data: res, error } = await adminClient
       .from("reservations")
-      .select("*, dining_tables(table_number)")
+      .select("id, reference_code, token, customer_name, customer_phone, customer_email, reservation_start_at, guests_count, admin_notes, dining_tables(table_number)")
       .eq("id", reservationId)
       .single();
 
@@ -352,7 +329,8 @@ export async function sendReservationConfirmedCustomerEmail(reservationId: strin
       return;
     }
 
-    const tableNum = res.dining_tables ? String(res.dining_tables.table_number) : null;
+    const diningTable = Array.isArray(res.dining_tables) ? res.dining_tables[0] : res.dining_tables;
+    const tableNum = diningTable ? String(diningTable.table_number) : null;
     const lang = getLanguageFromNotes(res.admin_notes);
     const restaurantContact = await getRestaurantContactDetails(adminClient);
     const baseUrl = await getBaseUrl();
@@ -360,12 +338,8 @@ export async function sendReservationConfirmedCustomerEmail(reservationId: strin
       customerName: res.customer_name,
       customerPhone: res.customer_phone,
       customerEmail: res.customer_email,
-      reservationDate: res.reservation_start_at.substring(0, 10),
-      reservationTime: new Date(res.reservation_start_at).toLocaleTimeString("en-GB", {
-        timeZone: "Europe/Warsaw",
-        hour: "2-digit",
-        minute: "2-digit"
-      }),
+      reservationDate: formatWarsawDateTime(res.reservation_start_at).slice(0, 10),
+      reservationTime: formatWarsawTime(res.reservation_start_at),
       guestsCount: res.guests_count,
       tableNumber: tableNum,
       referenceCode: res.reference_code,
@@ -407,7 +381,7 @@ export async function sendReservationRejectedCustomerEmail(reservationId: string
   try {
     const { data: res, error } = await adminClient
       .from("reservations")
-      .select("*")
+      .select("id, reference_code, token, customer_name, customer_phone, customer_email, reservation_start_at, guests_count, rejection_reason, admin_notes")
       .eq("id", reservationId)
       .single();
 
@@ -424,12 +398,8 @@ export async function sendReservationRejectedCustomerEmail(reservationId: string
       customerName: res.customer_name,
       customerPhone: res.customer_phone,
       customerEmail: res.customer_email,
-      reservationDate: res.reservation_start_at.substring(0, 10),
-      reservationTime: new Date(res.reservation_start_at).toLocaleTimeString("en-GB", {
-        timeZone: "Europe/Warsaw",
-        hour: "2-digit",
-        minute: "2-digit"
-      }),
+      reservationDate: formatWarsawDateTime(res.reservation_start_at).slice(0, 10),
+      reservationTime: formatWarsawTime(res.reservation_start_at),
       guestsCount: res.guests_count,
       rejectionReason: res.rejection_reason,
       referenceCode: res.reference_code,
@@ -471,7 +441,7 @@ export async function sendReservationCancelledCustomerEmail(reservationId: strin
   try {
     const { data: res, error } = await adminClient
       .from("reservations")
-      .select("*")
+      .select("id, reference_code, token, customer_name, customer_phone, customer_email, reservation_start_at, guests_count, cancellation_reason, admin_notes")
       .eq("id", reservationId)
       .single();
 
@@ -488,12 +458,8 @@ export async function sendReservationCancelledCustomerEmail(reservationId: strin
       customerName: res.customer_name,
       customerPhone: res.customer_phone,
       customerEmail: res.customer_email,
-      reservationDate: res.reservation_start_at.substring(0, 10),
-      reservationTime: new Date(res.reservation_start_at).toLocaleTimeString("en-GB", {
-        timeZone: "Europe/Warsaw",
-        hour: "2-digit",
-        minute: "2-digit"
-      }),
+      reservationDate: formatWarsawDateTime(res.reservation_start_at).slice(0, 10),
+      reservationTime: formatWarsawTime(res.reservation_start_at),
       guestsCount: res.guests_count,
       cancellationReason: res.cancellation_reason,
       referenceCode: res.reference_code,

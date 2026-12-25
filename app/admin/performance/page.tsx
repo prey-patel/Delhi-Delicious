@@ -1,6 +1,7 @@
 import React from "react";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireAdminPageRoles } from "@/lib/auth/guards";
+import { MANAGEMENT_ROLES } from "@/lib/auth/roles";
+import { addDaysWarsaw, getWarsawDateStr } from "@/lib/time/warsaw";
 import { getPerformanceDataAction } from "./actions";
 import PerformanceDashboard from "@/components/admin/performance/performance-dashboard";
 import { cookies } from "next/headers";
@@ -17,41 +18,15 @@ export async function generateMetadata() {
 }
 
 export default async function AdminPerformancePage() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  // 1. Auth check
-  if (authError || !user) {
-    redirect("/admin/login");
-  }
-
-  // 2. Profile role check
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    redirect("/admin/login");
-  }
-
-  // Owner and Manager are allowed, Kitchen and Staff are blocked
-  if (profile.role !== "owner" && profile.role !== "manager") {
-    redirect("/admin");
-  }
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
 
   // Resolve current locale
   const cookieStore = await cookies();
   const locale = cookieStore.get("NEXT_LOCALE")?.value || "pl";
 
   // 3. Define default date range (last 30 days) in Europe/Warsaw timezone
-  const now = new Date();
-  const endDateStr = now.toLocaleDateString("en-CA", { timeZone: "Europe/Warsaw" });
-
-  const pastDate = new Date();
-  pastDate.setDate(pastDate.getDate() - 29); // 30 days including today
-  const startDateStr = pastDate.toLocaleDateString("en-CA", { timeZone: "Europe/Warsaw" });
+  const endDateStr = getWarsawDateStr();
+  const startDateStr = addDaysWarsaw(endDateStr, -29);
 
   // 4. Fetch initial dataset server-side
   let initialData = null;

@@ -51,6 +51,9 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
   let tokenRecord;
   try {
     tokenRecord = await verifyActionTokenForPreview(token);
+    if (tokenRecord.entity_type !== "order" || tokenRecord.action !== action) {
+      throw new Error("Invalid token scope.");
+    }
   } catch (err: any) {
     return (
       <div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-6 text-foreground font-sans">
@@ -68,7 +71,7 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
   const adminClient = createAdminClient();
   const { data: order, error: fetchError } = await adminClient
     .from("orders")
-    .select("*, order_items(*)")
+    .select("id, reference_code, status, customer_name, order_type, total_amount, order_items(quantity, item_name_en, item_name_pl)")
     .eq("id", tokenRecord.entity_id)
     .single();
 
@@ -144,6 +147,10 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
                 ? isPl
                   ? "Dostawa"
                   : "Delivery"
+                : order.order_type === "dine_in"
+                ? isPl
+                  ? "Przy stoliku"
+                  : "Dine-In"
                 : isPl
                 ? "Na wynos"
                 : "Takeaway"}

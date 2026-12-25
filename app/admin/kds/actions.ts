@@ -41,24 +41,32 @@ export async function kdsStartPreparingAction(orderId: string) {
 
     const now = new Date().toISOString();
 
-    // Strict field whitelist: only status, preparing_at, updated_at
-    const { error: updateError } = await supabase
+    // Strict field whitelist + atomic conditional status guard
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'preparing' as any,
         preparing_at: now,
         updated_at: now
       })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .eq('status', 'approved')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('KDS start preparing failed:', updateError);
-      return { success: false, error: 'Failed to update order status.' };
+      return { success: false, error: updateError.message || 'Failed to update order status.' };
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Refreshing board.' };
     }
 
     revalidatePath('/admin/kds', 'layout');
     revalidatePath('/admin/orders', 'layout');
     revalidatePath('/admin/delivery', 'layout');
+    revalidatePath('/admin/tables', 'layout');
     revalidatePath('/[locale]/order/status', 'layout');
     return { success: true };
   } catch (err: any) {
@@ -107,19 +115,26 @@ export async function kdsMarkReadyAction(orderId: string) {
 
     const now = new Date().toISOString();
 
-    // Strict field whitelist: only status, ready_at, updated_at
-    const { error: updateError } = await supabase
+    // Strict field whitelist + atomic conditional status guard
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'ready_for_pickup' as any,
         ready_at: now,
         updated_at: now
       })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .in('status', allowedStatuses)
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('KDS mark ready failed:', updateError);
-      return { success: false, error: 'Failed to update order status.' };
+      return { success: false, error: updateError.message || 'Failed to update order status.' };
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Refreshing board.' };
     }
 
     if (order.order_type === 'takeaway') {
@@ -128,6 +143,7 @@ export async function kdsMarkReadyAction(orderId: string) {
     revalidatePath('/admin/kds', 'layout');
     revalidatePath('/admin/orders', 'layout');
     revalidatePath('/admin/delivery', 'layout');
+    revalidatePath('/admin/tables', 'layout');
     revalidatePath('/[locale]/order/status', 'layout');
     return { success: true };
   } catch (err: any) {

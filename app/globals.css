@@ -4,65 +4,65 @@
 
 @layer base {
   :root {
-    --background: 220 54% 8%; /* HSL for Hex #070B1E - very dark navy */
-    --foreground: 43 74% 95%; /* Creamy white */
+    --background: 36 50% 99%; /* Warm Cream #FFFDFA */
+    --foreground: 14 38% 13%; /* Rich Dark Brown #2E1913 */
 
-    --card: 220 54% 6%;
-    --card-foreground: 43 74% 95%;
+    --card: 0 0% 100%;
+    --card-foreground: 14 38% 13%;
 
-    --popover: 220 54% 6%;
-    --popover-foreground: 43 74% 95%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 14 38% 13%;
 
-    --primary: 43 74% 53%; /* Hex #D4AF37 - Warm Gold */
-    --primary-foreground: 220 54% 8%;
+    --primary: 21 91% 39%; /* Saffron Burnt Orange #BF4A08 */
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 30% 15%;
-    --secondary-foreground: 43 74% 95%;
+    --secondary: 34 54% 95%;
+    --secondary-foreground: 14 38% 13%;
 
-    --muted: 220 30% 12%;
-    --muted-foreground: 43 20% 75%;
+    --muted: 32 40% 95%;
+    --muted-foreground: 18 12% 34%;
 
-    --accent: 43 74% 53%;
-    --accent-foreground: 220 54% 8%;
+    --accent: 23 94% 46%;
+    --accent-foreground: 0 0% 100%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 43 30% 25%; /* Subtle Gold-brown border */
-    --input: 220 30% 12%;
-    --ring: 43 74% 53%;
+    --border: 30 22% 85%;
+    --input: 30 35% 94%;
+    --ring: 23 94% 46%;
 
     --radius: 0.5rem;
   }
 
   .admin-theme {
     --background: 40 33% 98%; /* Warm off-white / ivory #FAF9F5 */
-    --foreground: 220 40% 12%; /* Deep navy / charcoal #121826 */
+    --foreground: 14 38% 13%;
 
     --card: 0 0% 100%; /* Pure white */
-    --card-foreground: 220 40% 12%;
+    --card-foreground: 14 38% 13%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 40% 12%;
+    --popover-foreground: 14 38% 13%;
 
-    --primary: 40 83% 32%; /* Refined saffron gold accent (contrast compliant on warm off-white) */
+    --primary: 21 80% 34%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 40 10% 93%;
-    --secondary-foreground: 220 40% 12%;
+    --secondary-foreground: 14 38% 13%;
 
     --muted: 40 10% 93%;
-    --muted-foreground: 215 16% 47%; /* Slate neutral gray */
+    --muted-foreground: 18 14% 42%;
 
-    --accent: 40 83% 32%;
+    --accent: 21 80% 34%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 43 30% 88%; /* Soft champagne / light gold */
+    --border: 32 26% 86%;
     --input: 40 10% 93%;
-    --ring: 40 83% 32%;
+    --ring: 21 80% 34%;
   }
 }
 
@@ -72,8 +72,10 @@
     overflow-x: hidden;
     width: 100%;
   }
-  * {
-    @apply border-border;
+  *,
+  ::before,
+  ::after {
+    border-color: hsl(var(--border));
   }
   body {
     @apply bg-background text-foreground antialiased selection:bg-primary selection:text-primary-foreground;
@@ -91,44 +93,40 @@
 }
 
 @layer utilities {
-  /* Luxury gold text gradient representing premium Indian hospitality */
   .text-gold-gradient {
-    @apply bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-[#8f3808] via-[#c75b12] to-[#7a2e08] bg-clip-text text-transparent;
   }
   
-  /* Luxury gold background gradient */
   .bg-gold-gradient {
-    @apply bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728];
+    @apply bg-gradient-to-r from-[#ff962f] via-[#ffa64c] to-[#f2851e];
   }
   
-  /* Glassmorphic Panel styled subtly */
   .glass-panel {
-    @apply bg-[#0A1128]/70 backdrop-blur-md border border-primary/20;
+    @apply bg-white/90 backdrop-blur-md border border-primary/20 shadow-sm;
   }
   
-  /* Gold border glow on hover */
   .gold-border-glow {
     @apply transition-shadow duration-300;
   }
   .gold-border-glow:hover {
-    box-shadow: 0 0 12px rgba(212, 175, 55, 0.25);
+    box-shadow: 0 8px 24px rgba(150, 61, 20, 0.12);
   }
 }
 
-/* Custom Scrollbar for unified dark/gold palette */
+/* Warm scrollbar palette */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #050B1E;
+  background: #FAF9F5;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D4AF37;
+  background: #d8c7b6;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #B38728;
+  background: #963d14;
 }
 
 /* Light Mode scrollbars for Admin panel */

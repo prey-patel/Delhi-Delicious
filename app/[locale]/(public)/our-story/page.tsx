@@ -3,6 +3,8 @@ import ChefFeature from '@/components/public/chef-feature';
 import { setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
 
+export const revalidate = 3600;
+
 type Props = {
   params: Promise<{ locale: string }>;
 };

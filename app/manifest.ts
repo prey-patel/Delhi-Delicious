@@ -1,17 +1,17 @@
-import { restaurant } from "@/config/restaurant";
+import { restaurant } from '@/config/restaurant';
 import { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: restaurant.name,
     short_name: 'Delhi Delicious',
-    description: 'Delhi Delicious Management & KDS Panel',
-    id: '/admin',
-    start_url: '/admin/orders',
+    description: 'Autentyczna Kuchnia Indyjska w Ząbkach · Authentic Indian Restaurant',
+    id: '/pl',
+    start_url: '/pl',
     scope: '/',
     display: 'standalone',
-    background_color: '#040815',
-    theme_color: '#d4af37',
+    background_color: '#fffdfa',
+    theme_color: '#ff962f',
     icons: [
       {
         src: '/icon-192.png',

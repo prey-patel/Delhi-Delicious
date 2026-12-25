@@ -5,7 +5,7 @@ import { ReactNode } from 'react';
 import Header from '@/components/layout/header';
 import Footer from '@/components/layout/footer';
 import RealtimeTableListener from '@/components/common/realtime-table-listener';
-import OfflineSyncManager from '@/components/public/order/offline-sync-manager';
+import OfflineSyncWrapper from '@/components/public/order/offline-sync-wrapper';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { createClient } from '@/lib/supabase/server';
 import MaintenanceScreen from '@/components/public/maintenance/maintenance-screen';
@@ -49,10 +49,11 @@ export default async function PublicLayout({ children }: Props) {
   if (isMaintenanceActive && !isOwnerOrManager) {
     return (
       <div className="dd flex flex-col min-h-screen">
-        <OfflineSyncManager />
+        <OfflineSyncWrapper />
         <RealtimeTableListener
-          channelName="public-global-realtime"
-          tables={['system_settings', 'operational_status']}
+          channelName="public-maintenance-realtime"
+          tables={['system_settings']}
+          pollingIntervalMs={30000}
         />
         <MaintenanceScreen
           initialLocale={locale}
@@ -69,22 +70,7 @@ export default async function PublicLayout({ children }: Props) {
       {isMaintenanceActive && isOwnerOrManager && (
         <OwnerPreviewBanner locale={locale} />
       )}
-      <OfflineSyncManager />
-      <RealtimeTableListener
-        channelName="public-global-realtime"
-        tables={[
-          'system_settings',
-          'operational_status',
-          'service_hours',
-          'holiday_closures',
-          'categories',
-          'menu_items',
-          'delivery_fee_rules',
-          'packaging_fee_rules',
-          'site_content',
-          'dining_tables'
-        ]}
-      />
+      <OfflineSyncWrapper />
       <Header />
       <main className="flex-1 flex flex-col">
         {children}

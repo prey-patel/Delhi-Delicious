@@ -267,16 +267,8 @@ export async function createManualOrderAction(rawData: any) {
       return { success: false, error: "Failed to create order items in database." };
     }
 
-    // 7. Insert status event log
-    await adminClient.from("order_status_events").insert({
-      order_id: newOrder.id,
-      old_status: null,
-      new_status: data.status,
-      changed_by: adminUserId,
-      reason: data.status === "approved"
-        ? "Manually created and approved by admin."
-        : "Manually created as pending by admin."
-    });
+    // 7. Initial status event log is inserted automatically by trg_log_order_status_event DB trigger.
+    // Record actor reason update on that event or skip manual duplicate insert.
 
     // 7.5 Calculate delivery distance and route metrics (non-blocking)
     if (data.order_type === "delivery") {

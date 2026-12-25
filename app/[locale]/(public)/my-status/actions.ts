@@ -3,9 +3,8 @@
 import {normalizeReference} from '@/lib/tracking';
 import {recentTracking} from '@/lib/recent-tracking';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
 import { headers } from 'next/headers';
-import crypto from 'crypto';
 
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -64,9 +63,9 @@ export async function lookupStatusAction(
           : 'Server configuration error.'
       };
     }
-    const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
-
-    const rateCheck = await isRateLimited(ipHash, 'order_status_lookup', 10, 60);
+    const bucket = reference?.startsWith('R-') ? 'reservation_status_lookup' : 'order_status_lookup';
+    const ipHash = hashRateLimitIdentifier(bucket, secret, ip);
+    const rateCheck = await isRateLimited(ipHash, bucket, 30, 60, { failClosed: false });
       if (rateCheck.limited) {
         return {
           success: false,

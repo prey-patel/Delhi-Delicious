@@ -1,7 +1,10 @@
 import {normalizeReference} from '@/lib/tracking';
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
+import { getWarsawDateStr, getWarsawDayUtcBounds, addDaysWarsaw, getDayOfWeekWarsaw } from '@/lib/time/warsaw';
+import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import OrdersDashboard from '@/components/admin/orders/orders-dashboard';
 
 export const dynamic = 'force-dynamic';
@@ -18,38 +21,13 @@ type Props = {
 };
 
 export default async function AdminOrdersPage({ searchParams }: Props) {
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  // 1. Auth check
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // 2. Role check
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    redirect('/admin/login');
-  }
-
-  if (profile.role !== 'owner' && profile.role !== 'manager') {
-    redirect('/admin/login');
-  }
 
   // 3. Calculate timezone bounds for completed orders today (Warsaw)
-  const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-  const year = nowInWarsaw.getFullYear();
-  const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-  const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-  const todayLocalDate = `${year}-${month}-${day}`;
-
-  const todayStart = `${todayLocalDate} 00:00:00 Europe/Warsaw`;
-  const todayEnd = `${todayLocalDate} 23:59:59 Europe/Warsaw`;
+  const todayLocalDate = getWarsawDateStr();
+  const { startUtcIso: todayStart, endExclusiveUtcIso } = getWarsawDayUtcBounds(todayLocalDate);
+  const todayEnd = new Date(Date.parse(endExclusiveUtcIso) - 1).toISOString();
 
   // 4. Gather global statistics
   const countActive = () => Promise.all([
@@ -109,49 +87,23 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
     }
 
     if (date) {
+      const todayLocalDate = getWarsawDateStr();
       if (date === 'today') {
-        const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-        const year = nowInWarsaw.getFullYear();
-        const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-        const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-        const todayLocalDate = `${year}-${month}-${day}`;
-        const filterStart = `${todayLocalDate} 00:00:00 Europe/Warsaw`;
-        const filterEnd = `${todayLocalDate} 23:59:59 Europe/Warsaw`;
-        queryBuilder = queryBuilder.gte('created_at', filterStart).lte('created_at', filterEnd);
+        const { startUtcIso, endExclusiveUtcIso } = getWarsawDayUtcBounds(todayLocalDate);
+        queryBuilder = queryBuilder.gte('created_at', startUtcIso).lt('created_at', endExclusiveUtcIso);
       } else if (date === 'yesterday') {
-        const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-        const yesterdayInWarsaw = new Date(nowInWarsaw);
-        yesterdayInWarsaw.setDate(yesterdayInWarsaw.getDate() - 1);
-        const yYear = yesterdayInWarsaw.getFullYear();
-        const yMonth = String(yesterdayInWarsaw.getMonth() + 1).padStart(2, '0');
-        const yDay = String(yesterdayInWarsaw.getDate()).padStart(2, '0');
-        const yesterdayLocalDate = `${yYear}-${yMonth}-${yDay}`;
-        const filterStart = `${yesterdayLocalDate} 00:00:00 Europe/Warsaw`;
-        const filterEnd = `${yesterdayLocalDate} 23:59:59 Europe/Warsaw`;
-        queryBuilder = queryBuilder.gte('created_at', filterStart).lte('created_at', filterEnd);
+        const yesterdayLocalDate = addDaysWarsaw(todayLocalDate, -1);
+        const { startUtcIso, endExclusiveUtcIso } = getWarsawDayUtcBounds(yesterdayLocalDate);
+        queryBuilder = queryBuilder.gte('created_at', startUtcIso).lt('created_at', endExclusiveUtcIso);
       } else if (date === 'this_week') {
-        const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-        const mondayInWarsaw = new Date(nowInWarsaw);
-        const dayOfWeek = mondayInWarsaw.getDay();
-        const diff = mondayInWarsaw.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
-        mondayInWarsaw.setDate(diff);
-        const mYear = mondayInWarsaw.getFullYear();
-        const mMonth = String(mondayInWarsaw.getMonth() + 1).padStart(2, '0');
-        const mDay = String(mondayInWarsaw.getDate()).padStart(2, '0');
-        const mondayLocalDate = `${mYear}-${mMonth}-${mDay}`;
-
-        const year = nowInWarsaw.getFullYear();
-        const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-        const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-        const todayLocalDate = `${year}-${month}-${day}`;
-
-        const filterStart = `${mondayLocalDate} 00:00:00 Europe/Warsaw`;
-        const filterEnd = `${todayLocalDate} 23:59:59 Europe/Warsaw`;
-        queryBuilder = queryBuilder.gte('created_at', filterStart).lte('created_at', filterEnd);
-      } else {
-        const filterStart = `${date} 00:00:00 Europe/Warsaw`;
-        const filterEnd = `${date} 23:59:59 Europe/Warsaw`;
-        queryBuilder = queryBuilder.gte('created_at', filterStart).lte('created_at', filterEnd);
+        const dow = getDayOfWeekWarsaw(todayLocalDate); // 0=Sun..6=Sat
+        const mondayOffset = -(dow === 0 ? 6 : dow - 1);
+        const mondayLocalDate = addDaysWarsaw(todayLocalDate, mondayOffset);
+        const { startUtcIso, endExclusiveUtcIso } = getWarsawDayUtcBounds(mondayLocalDate, todayLocalDate);
+        queryBuilder = queryBuilder.gte('created_at', startUtcIso).lt('created_at', endExclusiveUtcIso);
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        const { startUtcIso, endExclusiveUtcIso } = getWarsawDayUtcBounds(date);
+        queryBuilder = queryBuilder.gte('created_at', startUtcIso).lt('created_at', endExclusiveUtcIso);
       }
     }
 
@@ -159,7 +111,10 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
     if(reference){
       queryBuilder=queryBuilder.eq('reference_code',reference);
     } else if (query) {
-      queryBuilder = queryBuilder.or(`customer_name.ilike.%${query}%,customer_email.ilike.%${query}%,customer_phone.ilike.%${query}%,delivery_address.ilike.%${query}%,delivery_postal_code.ilike.%${query}%,reference_code.ilike.%${query}%`);
+      const safeQuery = sanitizePostgrestSearchTerm(query);
+      if (safeQuery) {
+        queryBuilder = queryBuilder.or(`customer_name.ilike.%${safeQuery}%,customer_email.ilike.%${safeQuery}%,customer_phone.ilike.%${safeQuery}%,delivery_address.ilike.%${safeQuery}%,delivery_postal_code.ilike.%${safeQuery}%,reference_code.ilike.%${safeQuery}%`);
+      }
     }
     return queryBuilder;
   }

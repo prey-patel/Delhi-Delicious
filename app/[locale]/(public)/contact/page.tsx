@@ -16,6 +16,8 @@ type Props = {
   params: Promise<{ locale: string }>;
 };
 
+export const revalidate = 300;
+
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   return pageMetadata((await params).locale, 'contact');
 }
@@ -34,7 +36,7 @@ export default async function ContactPage({ params }: Props) {
   const email = settings.restaurant_email || restaurant.email;
   return (
     <PageTransition>
-      <GuestScene image="dining_ambience.png">
+      <GuestScene image="dining_ambience.webp">
         <div className={styles.split}>
           <div>
             <p className={styles.eyebrow}>Delhi Delicious · Ząbki</p>

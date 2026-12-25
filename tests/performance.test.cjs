@@ -23,7 +23,7 @@ test('checkout skips walking without changing the fee, staff still get both rout
   }
   const { POST } = load('app/api/delivery-fee/route.ts', {
     'next/server': { NextResponse: { json: x => x } },
-    '@/lib/security/rate-limit': { isRateLimited: async () => ({ limited: false }) },
+    '@/lib/security/rate-limit': { isRateLimited: async () => ({ limited: false }), hashRateLimitIdentifier: (...args) => args.join(':') },
     '@/lib/supabase/admin': { createAdminClient: () => rules },
     '@/lib/delivery/distance': { geocodeRestaurantAddress: async () => ({}) },
     '@/lib/delivery/google-maps': {
@@ -63,8 +63,21 @@ test('history paging keeps active tickets and reads one extra record to find the
       }
     }
   }
+  const roles = load('lib/auth/roles.ts', {})
+  const guards = load('lib/auth/guards.ts', {
+    react: { ...require('react'), cache: fn => fn },
+    'next/navigation': { redirect() { throw Error('unexpected redirect') } },
+    '@/lib/supabase/server': { createClient: async () => db },
+    '@/lib/auth/roles': roles,
+  })
+  const warsaw = load('lib/time/warsaw.ts', {})
+  const postgrest = load('lib/security/postgrest.ts', {})
   const page = load('app/admin/orders/page.tsx', {
     '@/lib/tracking': load('lib/tracking.ts', {}),
+    '@/lib/auth/roles': roles,
+    '@/lib/auth/guards': guards,
+    '@/lib/time/warsaw': warsaw,
+    '@/lib/security/postgrest': postgrest,
     'next/navigation': { redirect() { throw Error('unexpected redirect') } },
     '@/lib/supabase/server': { createClient: async () => db },
     '@/components/admin/orders/orders-dashboard': () => null

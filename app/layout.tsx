@@ -14,7 +14,7 @@ export const metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Delhi Delicious Admin',
+    title: 'Delhi Delicious',
   },
   formatDetection: {
     telephone: false,
@@ -22,7 +22,7 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: '#d4af37',
+  themeColor: '#ff962f',
 };
 
 type Props = {
@@ -32,7 +32,7 @@ type Props = {
 export default async function RootLayout({ children }: Props) {
   const locale = (await headers()).get('x-next-intl-locale') === 'en' ? 'en' : 'pl';
   return (
-    <html lang={locale} className="dark" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-background text-foreground flex flex-col font-sans" suppressHydrationWarning>
         <DomSafetyPatch />
         <a

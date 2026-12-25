@@ -1,14 +1,11 @@
 import "server-only";
+import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
+import { createAnonClient } from './anon';
 
-import { createClient } from './server';
-
-/**
- * Server-only helper to load public localized content from the site_content table.
- * Falls back to returning null if the record is missing or database is offline.
- */
-export async function getSiteContent(key: string): Promise<{ value_pl: any; value_en: any } | null> {
+async function fetchSiteContent(key: string): Promise<{ value_pl: any; value_en: any } | null> {
   try {
-    const supabase = await createClient();
+    const supabase = createAnonClient();
     const { data, error } = await supabase
       .from('site_content')
       .select('value_pl, value_en')
@@ -25,3 +22,17 @@ export async function getSiteContent(key: string): Promise<{ value_pl: any; valu
     return null;
   }
 }
+
+/**
+ * Server-only cached helper to load public localized content from site_content without opt-in cookies().
+ */
+export const getSiteContent = cache(async (key: string): Promise<{ value_pl: any; value_en: any } | null> => {
+  return unstable_cache(
+    async () => fetchSiteContent(key),
+    ['site-content', key],
+    {
+      revalidate: 600,
+      tags: ['site-content', 'public-system-settings']
+    }
+  )();
+});

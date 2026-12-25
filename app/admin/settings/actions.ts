@@ -45,6 +45,8 @@ function revalidateAllPaths() {
     '/en/reservations',
     '/pl/order',
     '/en/order',
+    '/pl/delivery',
+    '/en/delivery',
     '/pl/gallery',
     '/en/gallery',
     '/admin',
@@ -310,74 +312,95 @@ export async function updateDeliveryTakeawaySettingsAction(rawData: unknown) {
       if (error) throw error;
     }
 
-    // === DELIVERY FEE RULES: Atomic replace to avoid overlap constraint ===
-    //
-    // Strategy: deactivate ALL existing rules first (so the DB overlap trigger
-    // sees no active rows when we update/insert each rule), then update/insert
-    // each rule individually. Finally delete any rules removed by the admin.
-    //
-    // This avoids the "Overlapping active delivery fee rules are not allowed"
-    // error that occurs when updating zone boundaries one at a time while
-    // other zones with old boundaries are still active.
+    // === DELIVERY FEE RULES: Single DB transaction via replace_delivery_fee_rules RPC ===
+    const adminClient = createAdminClient();
+    const rpcRules = data.rules.map((rule, i) => ({
+      name: rule.name,
+      min_distance_km: rule.min_distance_km,
+      max_distance_km: rule.max_distance_km ?? null,
+      fee_amount: rule.fee_amount,
+      rule_action: rule.rule_action,
+      is_active: rule.is_active,
+      display_order: i,
+    }));
 
-    // Step 1: Get all existing rule IDs in DB
-    const { data: existingRules, error: fetchErr } = await supabase
-      .from('delivery_fee_rules')
-      .select('id');
-    if (fetchErr) throw fetchErr;
+    const { error: rpcError } = await adminClient.rpc('replace_delivery_fee_rules', {
+      p_rules: rpcRules,
+      p_updated_by: userId,
+    });
 
-    const existingIds = new Set((existingRules || []).map((r: any) => r.id as string));
-    const incomingExistingIds = new Set<string>();
-
-    // Step 2: Deactivate all existing rules to prevent overlap trigger
-    if (existingIds.size > 0) {
-      const { error: deactivateErr } = await supabase
-        .from('delivery_fee_rules')
-        .update({ is_active: false })
-        .in('id', [...existingIds]);
-      if (deactivateErr) throw deactivateErr;
-    }
-
-    // Step 3: Update existing rules, insert new ones
-    for (let i = 0; i < data.rules.length; i++) {
-      const rule = data.rules[i];
-      const rulePayload: Record<string, any> = {
-        name: rule.name,
-        min_distance_km: rule.min_distance_km,
-        max_distance_km: rule.max_distance_km ?? null,
-        fee_amount: rule.fee_amount,
-        rule_action: rule.rule_action,
-        is_active: rule.is_active,
-        display_order: i,
-        updated_by: userId,
-        updated_at: new Date().toISOString()
-      };
-
-      if (rule.isNew) {
-        // INSERT new zone
-        const { error: insertErr } = await supabase
+    if (rpcError) {
+      if (rpcError.code === 'PGRST202' || rpcError.message?.includes('replace_delivery_fee_rules')) {
+        // Fallback when migration 20261226000000 has not yet been applied, capturing snapshot for best-effort rollback
+        const { data: snapshotRules, error: fetchErr } = await supabase
           .from('delivery_fee_rules')
-          .insert(rulePayload);
-        if (insertErr) throw new Error(`Failed to create zone "${rule.name}": ${insertErr.message}`);
+          .select('id, name, min_distance_km, max_distance_km, fee_amount, rule_action, message_pl, message_en, is_active, display_order');
+        if (fetchErr) throw fetchErr;
+
+        const existingIds = new Set((snapshotRules || []).map((r: any) => r.id as string));
+        const incomingExistingIds = new Set<string>();
+
+        try {
+          if (existingIds.size > 0) {
+            const { error: deactivateErr } = await supabase
+              .from('delivery_fee_rules')
+              .update({ is_active: false })
+              .in('id', [...existingIds]);
+            if (deactivateErr) throw deactivateErr;
+          }
+
+          for (let i = 0; i < data.rules.length; i++) {
+            const rule = data.rules[i];
+            const rulePayload: Record<string, any> = {
+              name: rule.name,
+              min_distance_km: rule.min_distance_km,
+              max_distance_km: rule.max_distance_km ?? null,
+              fee_amount: rule.fee_amount,
+              rule_action: rule.rule_action,
+              is_active: rule.is_active,
+              display_order: i,
+              updated_by: userId,
+              updated_at: new Date().toISOString()
+            };
+
+            if (rule.isNew) {
+              const { error: insertErr } = await supabase.from('delivery_fee_rules').insert(rulePayload);
+              if (insertErr) throw new Error(`Failed to create zone "${rule.name}": ${insertErr.message}`);
+            } else {
+              const { error: updateErr } = await supabase.from('delivery_fee_rules').update(rulePayload).eq('id', rule.id);
+              if (updateErr) throw new Error(`Failed to update zone "${rule.name}": ${updateErr.message}`);
+              incomingExistingIds.add(rule.id);
+            }
+          }
+
+          for (const existingId of existingIds) {
+            if (!incomingExistingIds.has(existingId)) {
+              const { error: deleteErr } = await supabase.from('delivery_fee_rules').delete().eq('id', existingId);
+              if (deleteErr) throw new Error(`Failed to delete zone: ${deleteErr.message}`);
+            }
+          }
+        } catch (fallbackErr) {
+          // Restore previous active state snapshot on failure so delivery zones are never left disabled
+          for (const snap of snapshotRules || []) {
+            await supabase
+              .from('delivery_fee_rules')
+              .upsert({
+                id: snap.id,
+                name: snap.name,
+                min_distance_km: snap.min_distance_km,
+                max_distance_km: snap.max_distance_km,
+                fee_amount: snap.fee_amount,
+                rule_action: snap.rule_action,
+                message_pl: snap.message_pl,
+                message_en: snap.message_en,
+                is_active: snap.is_active,
+                display_order: snap.display_order,
+              });
+          }
+          throw fallbackErr;
+        }
       } else {
-        // UPDATE existing zone
-        const { error: updateErr } = await supabase
-          .from('delivery_fee_rules')
-          .update(rulePayload)
-          .eq('id', rule.id);
-        if (updateErr) throw new Error(`Failed to update zone "${rule.name}": ${updateErr.message}`);
-        incomingExistingIds.add(rule.id);
-      }
-    }
-
-    // Step 4: Delete zones removed by the admin
-    for (const existingId of existingIds) {
-      if (!incomingExistingIds.has(existingId)) {
-        const { error: deleteErr } = await supabase
-          .from('delivery_fee_rules')
-          .delete()
-          .eq('id', existingId);
-        if (deleteErr) throw new Error(`Failed to delete zone: ${deleteErr.message}`);
+        throw rpcError;
       }
     }
 
@@ -535,6 +558,37 @@ export async function deleteHolidayClosureAction(id: string) {
 // PHOTO GALLERY MANAGEMENT ACTIONS
 // ==========================================
 
+function detectValidatedImageExtension(mimeType: string, buf: Buffer): 'png' | 'jpg' | 'webp' | null {
+  if (
+    mimeType === 'image/png' &&
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  ) {
+    return 'png';
+  }
+  if (
+    (mimeType === 'image/jpeg' || mimeType === 'image/jpg') &&
+    buf.length >= 3 &&
+    buf[0] === 0xff &&
+    buf[1] === 0xd8 &&
+    buf[2] === 0xff
+  ) {
+    return 'jpg';
+  }
+  if (
+    mimeType === 'image/webp' &&
+    buf.length >= 12 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return 'webp';
+  }
+  return null;
+}
+
 export async function uploadGalleryImagesAction(formData: FormData) {
   try {
     const { supabase, userId } = await verifyAuth();
@@ -542,6 +596,9 @@ export async function uploadGalleryImagesAction(formData: FormData) {
     const files = formData.getAll('files') as File[];
     if (!files || files.length === 0) {
       return { success: false, error: 'No files uploaded' };
+    }
+    if (files.length > 30) {
+      return { success: false, error: 'Select up to 30 photos per batch.' };
     }
 
     const adminClient = createAdminClient();
@@ -556,25 +613,30 @@ export async function uploadGalleryImagesAction(formData: FormData) {
       }
 
       const maxSize = 5 * 1024 * 1024; // 5 MB
-      if (file.size > maxSize) {
-        results.push({ name: file.name, success: false, error: 'File size exceeds the 5MB limit.' });
+      if (file.size <= 0 || file.size > maxSize) {
+        results.push({ name: file.name, success: false, error: 'File size must be between 1 byte and 5MB.' });
         continue;
       }
 
-      // 2. Convert to buffer for Supabase Storage
+      // 2. Convert to buffer and verify file signature against declared MIME type
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
+      const fileExt = detectValidatedImageExtension(file.type, buffer);
+      if (!fileExt) {
+        results.push({ name: file.name, success: false, error: 'File header does not match declared PNG, JPEG, or WebP format.' });
+        continue;
+      }
 
-      // 3. Generate secure safe path
-      const fileExt = file.name.split('.').pop();
+      // 3. Generate secure safe path from verified extension (not filename)
       const safeUuid = crypto.randomUUID();
       const safePath = `gallery/${safeUuid}/${Date.now()}.${fileExt}`;
 
       // 4. Upload to storage using server client (inherits auth role permissions)
+      const canonicalContentType = fileExt === 'jpg' ? 'image/jpeg' : `image/${fileExt}`;
       const { error: uploadError } = await supabase.storage
         .from('gallery-images')
         .upload(safePath, buffer, {
-          contentType: file.type,
+          contentType: canonicalContentType,
           duplex: 'half',
         });
 
@@ -585,13 +647,13 @@ export async function uploadGalleryImagesAction(formData: FormData) {
       }
 
       // 5. Log in media_assets table
-      const altText = file.name.split('.')[0]?.replace(/[-_]+/g, ' ') || 'Gallery Image';
+      const altText = (file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Gallery Image').slice(0, 140);
       const { data: assetRecord, error: assetError } = await supabase
         .from('media_assets')
         .insert({
           bucket: 'gallery-images',
           file_path: safePath,
-          file_type: file.type,
+          file_type: canonicalContentType,
           file_size: file.size,
           is_public: true,
           is_approved: true,
@@ -610,9 +672,9 @@ export async function uploadGalleryImagesAction(formData: FormData) {
       }
 
       // 6. Generate signed URL for immediate client feedback
-      const { data: signData, error: signError } = await adminClient.storage
+      const { data: signData } = await adminClient.storage
         .from('gallery-images')
-        .createSignedUrl(safePath, 3600); // 1 hour
+        .createSignedUrl(safePath, 14400);
 
       results.push({
         id: assetRecord.id,
@@ -629,8 +691,10 @@ export async function uploadGalleryImagesAction(formData: FormData) {
     const succeeded = results.filter(r => r.success).length;
     const failed = results.filter(r => !r.success).length;
     if (succeeded) {
+      revalidateTag('public-gallery');
       revalidatePath('/pl/gallery');
       revalidatePath('/en/gallery');
+      revalidatePath('/admin/settings');
     }
 
     return {
@@ -646,34 +710,42 @@ export async function uploadGalleryImagesAction(formData: FormData) {
   }
 }
 
-export async function deleteGalleryImageAction(id: string, filePath: string) {
+export async function deleteGalleryImageAction(id: string, _filePath: string) {
   try {
     const { supabase } = await verifyAuth();
     z.string().uuid().parse(id);
-    z.string().min(1).parse(filePath);
 
-    // 1. Delete DB metadata
-    const { error: dbError } = await supabase
+    // 1. Delete DB metadata first while retrieving canonical stored file_path
+    const { data: deletedRow, error: dbError } = await supabase
       .from('media_assets')
       .delete()
-      .eq('id', id);
+      .eq('id', id)
+      .eq('bucket', 'gallery-images')
+      .select('file_path')
+      .maybeSingle();
 
     if (dbError) {
       console.error(`Database deletion error for media id ${id}:`, dbError);
       return { success: false, error: 'Failed to remove database record' };
     }
 
-    // 2. Delete storage file
-    const { error: storageError } = await supabase.storage
-      .from('gallery-images')
-      .remove([filePath]);
-
-    if (storageError) {
-      console.error(`Storage deletion error for path ${filePath}:`, storageError);
-      // We don't fail the whole action if the file is already gone, but we log it
+    if (!deletedRow) {
+      return { success: false, error: 'Gallery photo not found or already deleted' };
     }
 
-    revalidateAllPaths();
+    // 2. Delete verified storage object path
+    const { error: storageError } = await supabase.storage
+      .from('gallery-images')
+      .remove([deletedRow.file_path]);
+
+    if (storageError) {
+      console.error(`Storage deletion error for path ${deletedRow.file_path}:`, storageError);
+    }
+
+    revalidateTag('public-gallery');
+    revalidatePath('/pl/gallery');
+    revalidatePath('/en/gallery');
+    revalidatePath('/admin/settings');
     return { success: true };
   } catch (err: any) {
     console.error('deleteGalleryImageAction error:', err);
@@ -712,6 +784,52 @@ export async function updateNotificationSettingsAction(rawData: unknown) {
   }
 }
 
+const AUDIO_MIME_BY_SIG: { ext: 'mp3' | 'wav' | 'ogg' | 'm4a'; mime: string }[] = [];
+
+function detectValidatedAudioExtension(
+  mimeType: string,
+  buf: Buffer
+): { ext: 'mp3' | 'wav' | 'ogg' | 'm4a' | 'aac'; canonicalMime: string } | null {
+  if (
+    (mimeType === 'audio/mpeg' || mimeType === 'audio/mp3') &&
+    ((buf.length >= 3 && buf.toString('ascii', 0, 3) === 'ID3') ||
+      (buf.length >= 2 && buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0))
+  ) {
+    return { ext: 'mp3', canonicalMime: 'audio/mpeg' };
+  }
+  if (
+    (mimeType === 'audio/wav' || mimeType === 'audio/wave' || mimeType === 'audio/x-wav') &&
+    buf.length >= 12 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WAVE'
+  ) {
+    return { ext: 'wav', canonicalMime: 'audio/wav' };
+  }
+  if (
+    mimeType === 'audio/ogg' &&
+    buf.length >= 4 &&
+    buf.toString('ascii', 0, 4) === 'OggS'
+  ) {
+    return { ext: 'ogg', canonicalMime: 'audio/ogg' };
+  }
+  if (
+    mimeType === 'audio/aac' &&
+    buf.length >= 2 &&
+    buf[0] === 0xff &&
+    (buf[1] === 0xf1 || buf[1] === 0xf9)
+  ) {
+    return { ext: 'aac', canonicalMime: 'audio/aac' };
+  }
+  if (
+    (mimeType === 'audio/m4a' || mimeType === 'audio/x-m4a' || mimeType === 'audio/mp4') &&
+    buf.length >= 12 &&
+    buf.toString('ascii', 4, 8) === 'ftyp'
+  ) {
+    return { ext: 'm4a', canonicalMime: 'audio/mp4' };
+  }
+  return null;
+}
+
 export async function uploadAlertSoundAction(formData: FormData) {
   try {
     const { supabase, userId } = await verifyAuth();
@@ -733,31 +851,33 @@ export async function uploadAlertSoundAction(formData: FormData) {
       'audio/x-m4a',
       'audio/mp4'
     ];
-    const fileExt = file.name.split('.').pop()?.toLowerCase();
-    const allowedExts = ['mp3', 'wav', 'ogg', 'aac', 'm4a', 'mp4'];
-    
-    if (!allowedTypes.includes(file.type) || !allowedExts.includes(fileExt || '')) {
+
+    if (!allowedTypes.includes(file.type)) {
       return { success: false, error: 'Invalid file type. Only MP3, WAV, OGG, AAC, and M4A audio files are allowed.' };
     }
 
     const maxSize = 10 * 1024 * 1024; // 10 MB
-    if (file.size > maxSize) {
-      return { success: false, error: 'File size exceeds the 10MB limit.' };
+    if (file.size <= 0 || file.size > maxSize) {
+      return { success: false, error: 'File size must be between 1 byte and 10MB.' };
     }
 
-    // Convert file to buffer for Supabase Storage Node upload
+    // Convert file to buffer and derive canonical extension from file signature + MIME
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
+    const detected = detectValidatedAudioExtension(file.type, buffer);
+    if (!detected) {
+      return { success: false, error: 'Audio file header does not match declared MP3, WAV, OGG, AAC, or M4A format.' };
+    }
 
-    // 2. Generate a secure, unique path to prevent path traversal
+    // 2. Generate a secure, unique path to prevent path traversal (never trusts client filename)
     const safeUuid = crypto.randomUUID();
-    const safePath = `alert-sounds/${safeUuid}/${Date.now()}.${fileExt}`;
+    const safePath = `alert-sounds/${safeUuid}/${Date.now()}.${detected.ext}`;
 
     // 3. Upload to private 'site-images' bucket using the authenticated user's client
     const { error: uploadError } = await supabase.storage
       .from('site-images')
       .upload(safePath, buffer, {
-        contentType: file.type || 'audio/mpeg',
+        contentType: detected.canonicalMime,
         duplex: 'half',
       });
 

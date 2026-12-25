@@ -9,7 +9,6 @@ import { allowedEndpoint, normalize, type Preferences } from '@/lib/push/policy'
 
 async function access(){
   const user=await validateUserAccess()
-  if(!['owner','manager','kitchen'].includes(user.role)) throw Error('Unauthorized')
   return {...user, db:createAdminClient()}
 }
 const configured=()=>Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY)

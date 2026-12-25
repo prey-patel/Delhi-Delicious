@@ -1,6 +1,8 @@
 import React from 'react';
-import { redirect, notFound } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import OrderDetailsClient from '@/components/admin/orders/order-details-client';
 
 export const dynamic = 'force-dynamic';
@@ -11,33 +13,15 @@ type Props = {
 
 export default async function AdminOrderDetailPage({ params }: Props) {
   const { id } = await params;
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  // 1. Auth check
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // 2. Role check
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    redirect('/admin/login');
-  }
-
-  if (profile.role !== 'owner' && profile.role !== 'manager') {
-    redirect('/admin/login');
-  }
 
   // 3. Load order
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('*, dining_tables(table_number)')
+    .select(
+      'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_apartment, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_geocoded_address, delivery_geocoding_status, delivery_distance_car_meters, delivery_duration_car_seconds, delivery_distance_walk_meters, delivery_duration_walk_seconds, delivery_distance_calculated_at, delivery_distance_error, suggested_delivery_fee_amount, delivery_latitude, delivery_longitude, dining_tables(table_number)'
+    )
     .eq('id', id)
     .single();
 
@@ -48,14 +32,17 @@ export default async function AdminOrderDetailPage({ params }: Props) {
   // 4. Load order items
   const { data: items } = await supabase
     .from('order_items')
-    .select('*')
+    .select('id, menu_item_id, item_name_en, item_name_pl, quantity, unit_price, line_total, customer_notes')
     .eq('order_id', id);
 
   // 5. Load order status timeline logs
   const { data: timeline } = await supabase
     .from('order_status_events')
     .select(`
-      *,
+      id,
+      new_status,
+      created_at,
+      metadata,
       profiles (
         full_name,
         role
@@ -141,11 +128,16 @@ export default async function AdminOrderDetailPage({ params }: Props) {
     .eq('order_id', id)
     .maybeSingle();
 
+  const normalizedTimeline = (timeline || []).map((ev: any) => ({
+    ...ev,
+    profiles: Array.isArray(ev.profiles) ? (ev.profiles[0] ?? null) : (ev.profiles ?? null),
+  }));
+
   return (
     <OrderDetailsClient
       order={formattedOrder}
       items={items || []}
-      timeline={timeline || []}
+      timeline={normalizedTimeline}
       crmStats={crmStats}
       pastOrders={pastOrders}
       favoriteDishes={favoriteDishes}

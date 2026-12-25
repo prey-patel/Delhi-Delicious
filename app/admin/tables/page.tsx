@@ -1,55 +1,43 @@
 import ServiceBoard from '@/components/admin/tables/service-board';
 import React from 'react';
-import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
-import { ROUTES } from '@/lib/routes/path';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { DELIVERY_AND_SERVICE_ROLES } from '@/lib/auth/roles';
+import { getSiteUrl } from '@/lib/seo/site-url';
 import TablesManagement from '@/components/admin/tables/tables-management';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminTablesPage() {
+  const profile = await requireAdminPageRoles(DELIVERY_AND_SERVICE_ROLES);
+  if (profile.role === 'staff') return <ServiceBoard />;
+
   const supabase = await createClient();
-  const headersList = await headers();
-  const host = headersList.get('host') || 'localhost:3000';
-  const protocol = host.includes('localhost') ? 'http' : 'https';
-  const siteUrl = `${protocol}://${host}`;
-
-  // 1. Authenticate user and check permissions
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    redirect(ROUTES.admin.login);
-  }
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profile?.is_active && profile.role === 'staff') return <ServiceBoard />;
-  if (!profile || !profile.is_active || (profile.role !== 'owner' && profile.role !== 'manager')) {
-    redirect(ROUTES.admin.dashboard);
-  }
+  const siteUrl = getSiteUrl();
 
   // 2. Fetch dining tables
   const { data: tables } = await supabase
     .from('dining_tables')
-    .select('*')
+    .select('id, table_number, capacity, section, is_active, notes, qr_token')
     .order('table_number', { ascending: true });
 
   // 3. Fetch active table sessions
   const { data: activeSessions } = await supabase
     .from('table_sessions')
-    .select('*')
+    .select('id, table_id, customer_name, status, started_at')
     .eq('status', 'active');
 
-  // 4. Fetch active orders (dine-in only)
-  const { data: activeOrders } = await supabase
-    .from('orders')
-    .select('id, reference_code, table_id, total_amount, status')
-    .eq('order_type', 'dine_in')
-    .in('status', ['pending', 'approved', 'preparing', 'ready_for_pickup']);
+  const activeSessionIds = (activeSessions || []).map((s) => s.id);
+
+  // 4. Fetch orders belonging strictly to currently active sessions (prevent previous guest exposure)
+  const { data: activeOrders } = activeSessionIds.length > 0
+    ? await supabase
+        .from('orders')
+        .select('id, reference_code, table_id, table_session_id, total_amount, status, payment_status')
+        .eq('order_type', 'dine_in')
+        .in('table_session_id', activeSessionIds)
+        .not('status', 'in', '("cancelled","rejected")')
+    : { data: [] };
 
 
 

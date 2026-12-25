@@ -7,9 +7,9 @@ import {useState,useRef,useEffect} from 'react';
 
 
 const scenes=[
- ['butter_chicken.png','Chicken Makhani'],
- ['chicken_biryani.png','Chicken Biryani'],
- ['dal_makhani.png','Dal Makhani']
+ ['butter_chicken.webp','Chicken Makhani'],
+ ['chicken_biryani.webp','Chicken Biryani'],
+ ['dal_makhani.webp','Dal Makhani']
 ];
 export default function Cinema({city,title,accent,sub}:{city:string;title?:string;accent?:string;sub?:string}){
  const pl=useLocale()==='pl', [index,show]=useState(0),start=useRef(0);

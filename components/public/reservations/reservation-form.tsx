@@ -15,9 +15,11 @@ import PremiumCard from '@/components/ui/premium-card';
 type ReservationFormProps = {
   locale: 'pl' | 'en';
   maxGuests?: number;
+  minDate?: string;
+  maxDate?: string;
 };
 
-export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFormProps) {
+export default function ReservationForm({ locale, maxGuests = 8, minDate, maxDate }: ReservationFormProps) {
   const t = useTranslations('reservations');
 
   // Form Fields State
@@ -45,8 +47,8 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
     });
   });
 
-  // Generate date bounds: min date is today
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Generate date bounds in Europe/Warsaw
+  const todayStr = minDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,24 +118,24 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
           </p>
         </div>
 
-        <div className="p-4 bg-[#070B1E] border border-primary/20 rounded-lg space-y-3">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 block">
+        <div className="p-4 bg-[#fff8ee] border border-primary/20 rounded-lg space-y-3">
+          <span className="text-[10px] uppercase tracking-wider text-[#5c483d] block">
             {t('trackingRef')}
           </span>
           <TrackingCode code={successData.referenceCode||''} pl={locale==='pl'}/>
-          <p className="text-[10px] text-muted-foreground/50 leading-relaxed font-light">
+          <p className="text-[10px] text-[#5c483d] leading-relaxed">
             {t('trackingText')}
           </p>
           <div className="pt-2">
             <Link href={trackingUrl}>
-              <Button className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs uppercase tracking-wider py-2">
+              <Button className="w-full bg-[#ff962f] hover:brightness-105 text-[#271610] font-bold text-xs uppercase tracking-wider py-2.5 min-h-[44px] rounded-full">
                 {t('trackLinkText')}
               </Button>
             </Link>
           </div>
         </div>
 
-        <p className="text-[10px] text-muted-foreground/50 pt-2 border-t border-primary/5">
+        <p className="text-[10px] text-[#5c483d] pt-2 border-t border-[#eadfd6]">
           {t('contactNote')}
         </p>
       </PremiumCard>
@@ -141,16 +143,16 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 bg-[#050B1E] p-6 sm:p-8 border border-primary/20 rounded-lg max-w-xl mx-auto font-sans text-left relative">
+    <form onSubmit={handleSubmit} className="space-y-5 bg-white p-6 sm:p-8 border border-[#eadfd6] rounded-2xl max-w-xl mx-auto font-sans text-left relative shadow-sm">
       {error && (
-        <div className="p-3 text-xs bg-red-500/10 border border-red-500/30 rounded text-red-400 text-center leading-relaxed">
+        <div className="p-3 text-xs bg-red-50 border border-red-200 rounded-xl text-red-900 text-center leading-relaxed">
           {error}
         </div>
       )}
 
       {/* Guest Name */}
       <div className="space-y-1.5">
-        <label htmlFor="customer_name" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+        <label htmlFor="customer_name" className="text-xs uppercase tracking-wider text-[#52160f] font-semibold">
           {t('nameLabel')} *
         </label>
         <input
@@ -160,14 +162,14 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
           onChange={(e) => setName(e.target.value)}
           required
           placeholder="Jan Kowalski"
-          className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors"
+          className="w-full bg-[#fffcf8] border border-[#d9c8b9] rounded-xl px-3.5 py-2.5 text-sm text-[#271610] focus:outline-none focus:border-primary transition-colors min-h-[44px]"
         />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Email */}
         <div className="space-y-1.5">
-          <label htmlFor="customer_email" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+          <label htmlFor="customer_email" className="text-xs uppercase tracking-wider text-[#52160f] font-semibold">
             {t('emailLabel')} *
           </label>
           <input
@@ -177,13 +179,13 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
             onChange={(e) => setEmail(e.target.value)}
             required
             placeholder="jan.kowalski@email.com"
-            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors"
+            className="w-full bg-[#fffcf8] border border-[#d9c8b9] rounded-xl px-3.5 py-2.5 text-sm text-[#271610] focus:outline-none focus:border-primary transition-colors min-h-[44px]"
           />
         </div>
 
         {/* Phone */}
         <div className="space-y-1.5">
-          <label htmlFor="customer_phone" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+          <label htmlFor="customer_phone" className="text-xs uppercase tracking-wider text-[#52160f] font-semibold">
             {t('phoneLabel')} *
           </label>
           <input
@@ -193,7 +195,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
             onChange={(e) => setPhone(e.target.value)}
             required
             placeholder="+48 123 456 789"
-            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors"
+            className="w-full bg-[#fffcf8] border border-[#d9c8b9] rounded-xl px-3.5 py-2.5 text-sm text-[#271610] focus:outline-none focus:border-primary transition-colors min-h-[44px]"
           />
         </div>
       </div>
@@ -201,24 +203,25 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
       <div className="grid grid-cols-3 gap-3">
         {/* Date */}
         <div className="relative col-span-2 space-y-1.5">
-          <label htmlFor="reservation_date" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+          <label htmlFor="reservation_date" className="text-xs uppercase tracking-wider text-[#52160f] font-semibold">
             {t('dateLabel')} *
           </label>
           <input
             id="reservation_date"
             type="date"
             min={todayStr}
+            max={maxDate}
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required
-            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors cursor-pointer"
+            className="w-full bg-[#fffcf8] border border-[#d9c8b9] rounded-xl px-3.5 py-2.5 text-sm text-[#271610] [color-scheme:light] focus:outline-none focus:border-primary transition-colors cursor-pointer min-h-[44px]"
           />
           <CalendarDays aria-hidden="true" size={19} className={styles.calendar} />
         </div>
 
         {/* Time */}
         <div className="space-y-1.5">
-          <label htmlFor="reservation_time" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+          <label htmlFor="reservation_time" className="text-xs uppercase tracking-wider text-[#52160f] font-semibold">
             {t('timeLabel')} *
           </label>
           <select
@@ -226,7 +229,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
             value={time}
             onChange={(e) => setTime(e.target.value)}
             required
-            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors cursor-pointer"
+            className="w-full bg-[#fffcf8] border border-[#d9c8b9] rounded-xl px-3 py-2.5 text-sm text-[#271610] focus:outline-none focus:border-primary transition-colors cursor-pointer min-h-[44px]"
           >
             {timeSlots.map((slot) => (
               <option key={slot} value={slot}>
@@ -240,7 +243,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Number of Guests */}
         <div className="space-y-1.5">
-          <label htmlFor="guests_count" className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+          <label htmlFor="guests_count" className="text-xs uppercase tracking-wider text-[#52160f] font-semibold">
             {t('guestsLabel')} *
           </label>
           <select
@@ -248,7 +251,7 @@ export default function ReservationForm({ locale, maxGuests = 8 }: ReservationFo
             value={guests}
             onChange={(e) => setGuests(e.target.value)}
             required
-            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors cursor-pointer"
+            className="w-full bg-[#fffcf8] border border-[#d9c8b9] rounded-xl px-3 py-2.5 text-sm text-[#271610] focus:outline-none focus:border-primary transition-colors cursor-pointer min-h-[44px]"
           >
             {Array.from({ length: maxGuests }).map((_, idx) => (
               <option key={idx + 1} value={idx + 1}>

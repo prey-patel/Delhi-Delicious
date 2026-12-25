@@ -75,8 +75,27 @@ export async function getPendingOrders(): Promise<OfflineOrder[]> {
 
     request.onsuccess = () => {
       const allOrders = request.result as OfflineOrder[];
-      const pendingOrders = allOrders.filter(o => o.status === 'pending');
-      resolve(pendingOrders);
+      const staleSyncThreshold = Date.now() - 120000;
+      const syncableOrders = allOrders.filter(
+        o => o.status === 'pending' || (o.status === 'syncing' && o.createdAt < staleSyncThreshold)
+      );
+      resolve(syncableOrders);
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function getFailedOrders(): Promise<OfflineOrder[]> {
+  const db = await getDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readonly');
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.getAll();
+
+    request.onsuccess = () => {
+      const allOrders = request.result as OfflineOrder[];
+      resolve(allOrders.filter(o => o.status === 'failed'));
     };
     request.onerror = () => reject(request.error);
   });

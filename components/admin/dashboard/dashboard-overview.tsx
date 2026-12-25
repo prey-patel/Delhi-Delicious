@@ -119,7 +119,7 @@ export default function DashboardOverview({ initialData }: DashboardOverviewProp
   const revenueDiffPercent = yesterdayRev > 0 ? ((todayRev - yesterdayRev) / yesterdayRev) * 100 : 0;
 
   // Donut chart calculations
-  const totalToday = data.deliveryCount + data.takeawayCount;
+  const totalToday = data.deliveryCount + data.takeawayCount + (data.dineInCount || 0);
   // Helper to format relative time for activity feed
   const formatRelativeTime = (dateStr: string) => {
     const diffMs = new Date().getTime() - new Date(dateStr).getTime();
@@ -207,7 +207,7 @@ export default function DashboardOverview({ initialData }: DashboardOverviewProp
             <span>{t('channelDistribution.avgPrepTime')}<b>{data.avgPrepTimeMinutes>0?Math.round(data.avgPrepTimeMinutes)+' min':'—'}</b></span>
             <span>{t('channels.totalOrders')}<b>{totalToday}</b></span>
           </div>
-          <div className="daily-row"><span><Bike size={18}/>{t('channels.delivery')} · {data.deliveryCount}</span><span><Store size={18}/>{t('channels.takeaway')} · {data.takeawayCount}</span></div>
+          <div className="daily-row"><span><Bike size={18}/>{t('channels.delivery')} · {data.deliveryCount}</span><span><Store size={18}/>{t('channels.takeaway')} · {data.takeawayCount}</span><span>{pl?'Stolik':'Dine-In'} · {data.dineInCount || 0}</span></div>
           <div className="daily-row"><h2>{t('popularItem.title')}</h2>{data.mostPopularItem?<span>{signedImageUrl&&<img src={signedImageUrl} width={44} height={44} alt=""/>}{pl?data.mostPopularItem.namePl:data.mostPopularItem.nameEn} · {data.mostPopularItem.orderCount}</span>:<span>{pl?'Brak zamówień':'No orders yet'}</span>}</div>
         </>}
       </section>

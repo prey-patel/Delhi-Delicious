@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useAdminAlerts } from '@/components/admin/alerts/admin-alerts-context';
 import { createClient } from '@/lib/supabase/client';
+import { isValidAdminRole, type UserRole } from '@/lib/auth/roles';
 
-export type UserRole = 'owner' | 'manager' | 'kitchen' | 'staff';
+export type { UserRole };
 
-export function useAdminSidebarBadges() {
-  const [role, setRole] = useState<UserRole | null>(null);
-  const [isActive, setIsActive] = useState<boolean>(false);
-  const [loading, setLoading] = useState(true);
+export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
+  const [role, setRole] = useState<UserRole | null>(initialRole);
+  const [isActive, setIsActive] = useState<boolean>(initialRole !== null);
+  const [loading, setLoading] = useState(initialRole === null);
 
   const { pendingCount: ordersApprovalCount } = useAdminAlerts();
   const [kdsCount, setKdsCount] = useState<number>(0);
@@ -24,7 +25,15 @@ export function useAdminSidebarBadges() {
 
   const supabase = createClient();
 
-  // 1. Fetch user role and activity state on mount & handle auth change
+  useEffect(() => {
+    if (initialRole !== null) {
+      setRole(initialRole);
+      setIsActive(true);
+      setLoading(false);
+    }
+  }, [initialRole]);
+
+  // 1. Fetch user role and activity state on mount (when initialRole absent) & handle auth changes
   useEffect(() => {
     let active = true;
 
@@ -48,11 +57,11 @@ export function useAdminSidebarBadges() {
 
         if (!active) return;
 
-        if (error || !profile || !profile.is_active) {
+        if (error || !profile || !profile.is_active || !isValidAdminRole(profile.role)) {
           setRole(null);
           setIsActive(false);
         } else {
-          setRole(profile.role as UserRole);
+          setRole(profile.role);
           setIsActive(profile.is_active);
         }
         setLoading(false);
@@ -62,19 +71,24 @@ export function useAdminSidebarBadges() {
       }
     };
 
-    // INITIAL_SESSION supplies the first refresh. Defer I/O until the auth callback exits.
+    // If server already passed initialRole, only listen for explicit sign-out or user switch
     let timer: ReturnType<typeof setTimeout>;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (initialRole !== null && event === 'INITIAL_SESSION') return;
       clearTimeout(timer);
       timer = setTimeout(fetchProfile, 0);
     });
+
+    if (initialRole === null) {
+      timer = setTimeout(fetchProfile, 0);
+    }
 
     return () => {
       active = false;
       clearTimeout(timer);
       subscription.unsubscribe();
     };
-  }, []);
+  }, [initialRole, supabase]);
 
   // 2. Count Fetching Functions
   const fetchKdsCount = useCallback(async () => {
@@ -231,10 +245,10 @@ export function useAdminSidebarBadges() {
       channelStatusRef.current = status;
     });
 
-    // Polling fallback runs only if disconnected (status is not SUBSCRIBED)
+    // Polling fallback runs only if tab is visible and realtime channel is disconnected
     const interval = setInterval(() => {
+      if (document.hidden) return;
       if (channelStatusRef.current !== 'SUBSCRIBED') {
-        console.log(`[Sidebar Badges Polling Fallback] Realtime channel is ${channelStatusRef.current}. Polling database counts...`);
         if (role === 'owner' || role === 'manager') {
           fetchKdsCount();
           fetchReservationsCount();

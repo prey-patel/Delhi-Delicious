@@ -1,6 +1,8 @@
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
+import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import InquiriesDashboard from '@/components/admin/inquiries/inquiries-dashboard';
 
 export const dynamic = 'force-dynamic';
@@ -13,28 +15,8 @@ type Props = {
 };
 
 export default async function AdminInquiriesPage({ searchParams }: Props) {
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  // 1. Auth check
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // 2. Role check (owner or manager)
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    redirect('/admin/login');
-  }
-
-  if (profile.role !== 'owner' && profile.role !== 'manager') {
-    redirect('/admin/login');
-  }
 
   // 3. Gather statistics
   const counts = Promise.all([
@@ -73,7 +55,12 @@ export default async function AdminInquiriesPage({ searchParams }: Props) {
   }
 
   if (query) {
-    queryBuilder = queryBuilder.or(`name.ilike.%${query}%,email.ilike.%${query}%,subject.ilike.%${query}%,message.ilike.%${query}%`);
+    const safeQuery = sanitizePostgrestSearchTerm(query);
+    if (safeQuery) {
+      queryBuilder = queryBuilder.or(
+        `name.ilike.%${safeQuery}%,email.ilike.%${safeQuery}%,subject.ilike.%${safeQuery}%,message.ilike.%${safeQuery}%`
+      );
+    }
   }
 
   const [[newInq, repliedInq, archivedInq, allInq], { data: inquiries, error: dbError }] =

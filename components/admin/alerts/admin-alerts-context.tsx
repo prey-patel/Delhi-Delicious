@@ -22,15 +22,20 @@ interface AdminAlertsContextType {
 
 const AdminAlertsContext = createContext<AdminAlertsContextType | undefined>(undefined);
 
-export function AdminAlertsProvider({ children }: { children: ReactNode }) {
+export function AdminAlertsProvider({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
   const [pendingCount, setPendingCount] = useState(0);
   const [soundSetting, setSoundSetting] = useState<string>('alarm-drum-bass');
   const [soundSettingReady, setSoundSettingReady] = useState(false);
 
   const { soundEnabled, toggleSound, unlockAudio, audioState, hasUnlockedInSession } =
-    useAdminOrderAlerts(pendingCount, soundSetting, soundSettingReady);
+    useAdminOrderAlerts(enabled ? pendingCount : 0, soundSetting, enabled && soundSettingReady);
 
   useEffect(() => {
+    if (!enabled) {
+      setPendingCount(0);
+      setSoundSettingReady(false);
+      return;
+    }
     const supabase = createClient();
 
     const applySoundSetting = (nextSetting: string) => {
@@ -150,7 +155,7 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);
       soundChannel?.close();
     };
-  }, []);
+  }, [enabled]);
 
   return (
     <AdminAlertsContext.Provider

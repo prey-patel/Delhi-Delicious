@@ -1,4 +1,6 @@
 import { restaurant } from "@/config/restaurant";
+import { escapeHtml, escapeHtmlMultiline, sanitizeEmailHeaderText, sanitizeHttpUrl } from "@/lib/security/html";
+import { getCanonicalAppUrl } from "@/lib/seo/site-url";
 import "server-only";
 
 export interface OrderItemEmailData {
@@ -12,7 +14,7 @@ export interface OrderEmailData {
   customerName: string;
   customerPhone: string;
   customerEmail: string;
-  orderType: "delivery" | "takeaway";
+  orderType: "delivery" | "takeaway" | "dine_in";
   paymentMethod: string;
   deliveryAddressSummary?: string | null;
   items: OrderItemEmailData[];
@@ -46,19 +48,20 @@ function getEmailLayout(
   contact?: { name: string; address: string; phone: string; email: string },
   customLogoUrl?: string
 ): string {
-  const name = contact?.name || restaurant.name;
-  const address = contact?.address || restaurant.address;
-  const phone = contact?.phone || "+48 739 683 485";
-  const email = contact?.email || restaurant.email;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  const logoUrl = customLogoUrl || `${siteUrl}/images/logo.png`;
+  const name = escapeHtml(contact?.name || restaurant.name);
+  const address = escapeHtml(contact?.address || restaurant.address);
+  const phone = escapeHtml(contact?.phone || restaurant.phone || "+48 739 683 485");
+  const email = escapeHtml(contact?.email || restaurant.email);
+  const siteUrl = getCanonicalAppUrl();
+  const logoUrl = sanitizeHttpUrl(customLogoUrl || `${siteUrl}/images/logo.png`);
+  const safeTitle = escapeHtml(title);
   return `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${safeTitle}</title>
   <style>
     body {
       background-color: #FAF9F5;
@@ -247,12 +250,16 @@ function getPaymentMethodLabel(method: string, lang: "pl" | "en"): string {
       return isPl ? "Gotówka przy odbiorze" : "Cash on delivery";
     case "cash_on_pickup":
       return isPl ? "Gotówka przy odbiorze osobistym" : "Cash on pickup";
+    case "cash_at_table":
+      return isPl ? "Gotówka przy stoliku" : "Cash at table";
     case "card_on_delivery":
       return isPl ? "Karta przy odbiorze" : "Card on delivery";
     case "card_on_pickup":
       return isPl ? "Karta przy odbiorze osobistym" : "Card on pickup";
+    case "card_at_table":
+      return isPl ? "Karta przy stoliku" : "Card at table";
     default:
-      return method;
+      return escapeHtml(method);
   }
 }
 
@@ -275,9 +282,9 @@ function renderItemsTable(items: OrderItemEmailData[], lang: "pl" | "en"): strin
           .map(
             (item) => `
           <tr>
-            <td>${item.name}</td>
-            <td style="text-align: center;">${item.quantity}</td>
-            <td style="text-align: right; font-weight: bold;">${item.totalPrice.toFixed(2)} zł</td>
+            <td>${escapeHtml(item.name)}</td>
+            <td style="text-align: center;">${Number(item.quantity)}</td>
+            <td style="text-align: right; font-weight: bold;">${Number(item.totalPrice).toFixed(2)} zł</td>
           </tr>
         `
           )
@@ -296,23 +303,23 @@ function renderPricingSummary(data: OrderEmailData, lang: "pl" | "en"): string {
     <table class="pricing-summary">
       <tr>
         <td style="color: #718096;">Subtotal:</td>
-        <td style="text-align: right; font-weight: 500;">${data.subtotal.toFixed(2)} zł</td>
+        <td style="text-align: right; font-weight: 500;">${Number(data.subtotal).toFixed(2)} zł</td>
       </tr>
       <tr>
         <td style="color: #718096;">${isPl ? "Opakowania" : "Packaging"}:</td>
-        <td style="text-align: right; font-weight: 500;">${data.packagingTotal.toFixed(2)} zł</td>
+        <td style="text-align: right; font-weight: 500;">${Number(data.packagingTotal).toFixed(2)} zł</td>
       </tr>
       ${
         data.orderType === "delivery"
           ? `<tr>
               <td style="color: #718096;">${isPl ? "Dostawa" : "Delivery"}:</td>
-              <td style="text-align: right; font-weight: 500;">${data.deliveryFee.toFixed(2)} zł</td>
+              <td style="text-align: right; font-weight: 500;">${Number(data.deliveryFee).toFixed(2)} zł</td>
              </tr>`
           : ""
       }
       <tr class="total-row">
         <td>Total:</td>
-        <td style="text-align: right; color: #9E690A;">${data.totalAmount.toFixed(2)} zł</td>
+        <td style="text-align: right; color: #9E690A;">${Number(data.totalAmount).toFixed(2)} zł</td>
       </tr>
     </table>
   `;
@@ -322,7 +329,8 @@ function getOrderTrackingSectionHtml(data: OrderEmailData): string {
   if (!data.referenceCode || !data.viewUrl) return "";
 
   const isPl = data.lang === "pl";
-  const shortId = data.referenceCode;
+  const shortId = escapeHtml(data.referenceCode);
+  const safeViewUrl = sanitizeHttpUrl(data.viewUrl);
   return `
     <div style="background-color: #FAF9F5; border: 1px solid #EAE3D2; border-radius: 8px; padding: 20px; margin: 25px 0; text-align: center;">
       <p style="margin: 0 0 10px 0; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.1em; color: #D4AF37;">
@@ -332,7 +340,7 @@ function getOrderTrackingSectionHtml(data: OrderEmailData): string {
         ${isPl ? "Twój kod referencyjny:" : "Your reference code:"} <br />
         <strong style="font-family: monospace; font-size: 14px; background-color: #EDF2F7; padding: 4px 10px; border-radius: 4px; display: inline-block; margin-top: 6px; border: 1px solid #CBD5E0; color: #1A202C;">#${shortId}</strong>
       </p>
-      <a href="${data.viewUrl}" style="background-color: #D4AF37; color: #000000; font-weight: bold; font-size: 11px; text-decoration: none; padding: 10px 20px; border-radius: 6px; display: inline-block; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 5px;">
+      <a href="${safeViewUrl}" style="background-color: #D4AF37; color: #000000; font-weight: bold; font-size: 11px; text-decoration: none; padding: 10px 20px; border-radius: 6px; display: inline-block; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 5px;">
         ${isPl ? "Sprawdź Status Zamówienia" : "Check Order Status"}
       </a>
     </div>
@@ -344,7 +352,11 @@ function getOrderTrackingSectionHtml(data: OrderEmailData): string {
  */
 export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.referenceCode;
+  const shortId = sanitizeEmailHeaderText(data.referenceCode, 32);
+  const shortIdHtml = escapeHtml(data.referenceCode);
+  const safeName = escapeHtml(data.customerName);
+  const safeAddr = escapeHtml(data.deliveryAddressSummary);
+  const safeRepeatUrl = data.repeatUrl ? sanitizeHttpUrl(data.repeatUrl) : null;
   const subject = isPl 
     ? `Otrzymaliśmy Twoje zamówienie #${shortId} — Delhi Delicious` 
     : `We received your order #${shortId} — Delhi Delicious`;
@@ -353,14 +365,14 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
     <h2>${isPl ? "Potwierdzenie Otrzymania Zamówienia" : "Order Request Received"}</h2>
     <p>${
       isPl 
-        ? `Witaj ${data.customerName}, dziękujemy za złożenie zamówienia. Otrzymaliśmy Twoją prośbę (ID: #${shortId}) i oczekuje ona na potwierdzenie przez kuchnię.` 
-        : `Dear ${data.customerName}, thank you for your order. We have received your order request (ID: #${shortId}) and it is currently awaiting validation from our kitchen.`
+        ? `Witaj ${safeName}, dziękujemy za złożenie zamówienia. Otrzymaliśmy Twoją prośbę (ID: #${shortIdHtml}) i oczekuje ona na potwierdzenie przez kuchnię.` 
+        : `Dear ${safeName}, thank you for your order. We have received your order request (ID: #${shortIdHtml}) and it is currently awaiting validation from our kitchen.`
     }</p>
     
     <table class="details-table">
       <tr>
         <td class="label">${isPl ? "Typ zamówienia" : "Type"}</td>
-        <td class="value">${data.orderType === "delivery" ? (isPl ? "Dostawa" : "Delivery") : (isPl ? "Na wynos" : "Takeaway")}</td>
+        <td class="value">${data.orderType === "delivery" ? (isPl ? "Dostawa" : "Delivery") : data.orderType === "dine_in" ? (isPl ? "Przy stoliku" : "Dine-in") : (isPl ? "Na wynos" : "Takeaway")}</td>
       </tr>
       <tr>
         <td class="label">${isPl ? "Płatność" : "Payment"}</td>
@@ -368,7 +380,7 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
       </tr>
       ${
         data.orderType === "delivery" && data.deliveryAddressSummary
-          ? `<tr><td class="label">${isPl ? "Adres dostawy" : "Address"}</td><td class="value">${data.deliveryAddressSummary}</td></tr>`
+          ? `<tr><td class="label">${isPl ? "Adres dostawy" : "Address"}</td><td class="value">${safeAddr}</td></tr>`
           : ""
       }
     </table>
@@ -377,7 +389,7 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
     ${renderItemsTable(data.items, data.lang || "pl")}
     ${renderPricingSummary(data, data.lang || "pl")}
     ${getOrderTrackingSectionHtml(data)}
-    ${data.repeatUrl ? '<p style="text-align:center"><a style="display:inline-block;background:#963d14;color:#fff;padding:12px 20px;border-radius:28px" href="'+data.repeatUrl+'">'+(isPl?'Zamów ponownie':'Order again')+'</a></p>' : ''}
+    ${safeRepeatUrl && safeRepeatUrl !== "#" ? `<p style="text-align:center"><a style="display:inline-block;background:#963d14;color:#fff;padding:12px 20px;border-radius:28px" href="${safeRepeatUrl}">${isPl ? "Zamów ponownie" : "Order again"}</a></p>` : ""}
   `;
 
   return { subject, html: getEmailLayout(subject, body, data.restaurantContact, data.logoUrl) };
@@ -388,29 +400,33 @@ export function getOrderRequestReceivedCustomerTemplate(data: OrderEmailData): {
  */
 export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.referenceCode;
+  const shortId = sanitizeEmailHeaderText(data.referenceCode, 32);
+  const shortIdHtml = escapeHtml(data.referenceCode);
+  const safeName = escapeHtml(data.customerName);
+  const safeAddr = escapeHtml(data.deliveryAddressSummary);
+  const pickupAddr = escapeHtml(data.restaurantContact?.address || restaurant.address);
   const subject = isPl 
     ? `Twoje zamówienie #${shortId} zostało zaakceptowane! — Delhi Delicious` 
     : `Your order #${shortId} has been approved! — Delhi Delicious`;
 
   const etaText = data.etaMinutes
-    ? (isPl ? `Szacowany czas: <strong>${data.etaMinutes} minut</strong>` : `Estimated duration: <strong>${data.etaMinutes} minutes</strong>`)
+    ? (isPl ? `Szacowany czas: <strong>${Number(data.etaMinutes)} minut</strong>` : `Estimated duration: <strong>${Number(data.etaMinutes)} minutes</strong>`)
     : "";
 
   const instructions = data.orderType === "takeaway"
     ? (isPl 
-        ? "Twoje dania są przygotowywane. Zapraszamy po odbiór osobisty w restauracji: Władysława Sikorskiego 33/48, Ząbki." 
-        : "Your dishes are being prepared. Please pick up your order at our restaurant: Władysława Sikorskiego 33/48, Ząbki.")
+        ? `Twoje dania są przygotowywane. Zapraszamy po odbiór osobisty w restauracji: ${pickupAddr}.` 
+        : `Your dishes are being prepared. Please pick up your order at our restaurant: ${pickupAddr}.`)
     : (isPl
-        ? `Twoje zamówienie jest przygotowywane i zostanie dostarczone na adres: <strong>${data.deliveryAddressSummary}</strong>.`
-        : `Your order is in preparation and will be delivered to: <strong>${data.deliveryAddressSummary}</strong>.`);
+        ? `Twoje zamówienie jest przygotowywane i zostanie dostarczone na adres: <strong>${safeAddr}</strong>.`
+        : `Your order is in preparation and will be delivered to: <strong>${safeAddr}</strong>.`);
 
   const body = `
     <h2>${isPl ? "Zamówienie Zaakceptowane!" : "Order Confirmed!"}</h2>
     <p>${
       isPl 
-        ? `Witaj ${data.customerName}, Twoje zamówienie #${shortId} zostało zaakceptowane i przekazane do kuchni.` 
-        : `Dear ${data.customerName}, your order #${shortId} has been validated and is now being prepared.`
+        ? `Witaj ${safeName}, Twoje zamówienie #${shortIdHtml} zostało zaakceptowane i przekazane do kuchni.` 
+        : `Dear ${safeName}, your order #${shortIdHtml} has been validated and is now being prepared.`
     }</p>
 
     <div style="background-color: #FAF9F5; border-left: 4px solid #9E690A; padding: 15px; margin: 20px 0; font-size: 14px;">
@@ -432,7 +448,10 @@ export function getOrderApprovedCustomerTemplate(data: OrderEmailData): { subjec
  */
 export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.referenceCode;
+  const shortId = sanitizeEmailHeaderText(data.referenceCode, 32);
+  const shortIdHtml = escapeHtml(data.referenceCode);
+  const safeName = escapeHtml(data.customerName);
+  const safeReason = escapeHtmlMultiline(data.rejectionReason);
   const subject = isPl 
     ? `Zamówienie #${shortId} nie zostało zaakceptowane — Delhi Delicious` 
     : `Order #${shortId} could not be accepted — Delhi Delicious`;
@@ -441,14 +460,14 @@ export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subjec
     <h2>${isPl ? "Anulowanie Zamówienia" : "Order Cancellation Update"}</h2>
     <p>${
       isPl 
-        ? `Witaj ${data.customerName}, z przykrością informujemy, że restauracja nie jest w stanie zrealizować Twojego zamówienia #${shortId} w wybranym czasie.` 
-        : `Dear ${data.customerName}, we regret to inform you that the restaurant cannot fulfill your order #${shortId} at this moment.`
+        ? `Witaj ${safeName}, z przykrością informujemy, że restauracja nie jest w stanie zrealizować Twojego zamówienia #${shortIdHtml} w wybranym czasie.` 
+        : `Dear ${safeName}, we regret to inform you that the restaurant cannot fulfill your order #${shortIdHtml} at this moment.`
     }</p>
 
     ${
-      data.rejectionReason
+      safeReason
         ? `<div style="background-color: #FAF9F5; border-left: 4px solid #A52A2A; padding: 15px; margin: 20px 0; font-size: 13px;">
-            <strong>${isPl ? "Powód odmowy / Reason:" : "Reason:"}</strong> ${data.rejectionReason}
+            <strong>${isPl ? "Powód odmowy / Reason:" : "Reason:"}</strong> ${safeReason}
            </div>`
         : ""
     }
@@ -469,7 +488,11 @@ export function getOrderRejectedCustomerTemplate(data: OrderEmailData): { subjec
  */
 export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.referenceCode;
+  const shortId = sanitizeEmailHeaderText(data.referenceCode, 32);
+  const shortIdHtml = escapeHtml(data.referenceCode);
+  const safeName = escapeHtml(data.customerName);
+  const pickupAddr = escapeHtml(data.restaurantContact?.address || restaurant.address);
+  const pickupPhone = escapeHtml(data.restaurantContact?.phone || restaurant.phone || "+48 739 683 485");
   const subject = isPl 
     ? `Twoje zamówienie #${shortId} jest gotowe do odbioru! — Delhi Delicious` 
     : `Your order #${shortId} is ready for pickup! — Delhi Delicious`;
@@ -478,8 +501,8 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
     <h2>${isPl ? "Zamówienie Gotowe do Odbioru" : "Order Ready for Pickup"}</h2>
     <p>${
       isPl 
-        ? `Witaj ${data.customerName}, Twoje zamówienie #${shortId} zostało przygotowane. Możesz je odebrać w restauracji.` 
-        : `Dear ${data.customerName}, your order #${shortId} is ready. You can now collect it from the counter.`
+        ? `Witaj ${safeName}, Twoje zamówienie #${shortIdHtml} zostało przygotowane. Możesz je odebrać w restauracji.` 
+        : `Dear ${safeName}, your order #${shortIdHtml} is ready. You can now collect it from the counter.`
     }</p>
 
     <div style="background-color: #FAF9F5; border: 1px dashed #BF953F; padding: 15px; margin: 20px 0; text-align: center; border-radius: 4px;">
@@ -487,14 +510,14 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
         ${isPl ? "Zapraszamy po odbiór!" : "Ready for collection!"}
       </p>
       <p style="margin: 5px 0 0 0; font-size: 12px; color: #718096;">
-        Władysława Sikorskiego 33/48, 05-091 Ząbki | Tel: +48 739 683 485
+        ${pickupAddr} | Tel: ${pickupPhone}
       </p>
     </div>
 
     <h3>${isPl ? "Szczegóły płatności" : "Payment details"}</h3>
     <p>
       <strong>${isPl ? "Metoda płatności:" : "Payment method:"}</strong> ${getPaymentMethodLabel(data.paymentMethod, data.lang || "pl")}<br />
-      <strong>${isPl ? "Do zapłaty:" : "Amount due:"}</strong> ${data.totalAmount.toFixed(2)} zł
+      <strong>${isPl ? "Do zapłaty:" : "Amount due:"}</strong> ${Number(data.totalAmount).toFixed(2)} zł
     </p>
     ${getOrderTrackingSectionHtml(data)}
   `;
@@ -507,7 +530,9 @@ export function getOrderReadyForPickupCustomerTemplate(data: OrderEmailData): { 
  */
 export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subject: string; html: string } {
   const isPl = data.lang === "pl";
-  const shortId = data.referenceCode;
+  const shortId = sanitizeEmailHeaderText(data.referenceCode, 32);
+  const shortIdHtml = escapeHtml(data.referenceCode);
+  const safeName = escapeHtml(data.customerName);
   const subject = isPl 
     ? `Dziękujemy za zamówienie #${shortId}! — Delhi Delicious` 
     : `Thank you for order #${shortId}! — Delhi Delicious`;
@@ -516,8 +541,8 @@ export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subje
     <h2>${isPl ? "Zamówienie Doręczone" : "Order Delivered"}</h2>
     <p>${
       isPl 
-        ? `Witaj ${data.customerName}, Twoje zamówienie #${shortId} zostało oznaczone jako doręczone. Mamy nadzieję, że jedzenie Ci smakowało!` 
-        : `Dear ${data.customerName}, your order #${shortId} has been successfully delivered. We hope you enjoyed your meal!`
+        ? `Witaj ${safeName}, Twoje zamówienie #${shortIdHtml} zostało oznaczone jako doręczone. Mamy nadzieję, że jedzenie Ci smakowało!` 
+        : `Dear ${safeName}, your order #${shortIdHtml} has been successfully delivered. We hope you enjoyed your meal!`
     }</p>
 
     <p style="font-size: 15px; font-weight: bold; color: #9E690A; text-align: center; margin: 35px 0 20px 0;">
@@ -543,34 +568,43 @@ export function getOrderDeliveredCustomerTemplate(data: OrderEmailData): { subje
  * Admin email: New order request needs action.
  */
 export function getOrderNewAdminTemplate(data: OrderEmailData): { subject: string; html: string } {
-  const shortId = data.referenceCode;
-  const typeLabel = data.orderType.toUpperCase();
-  const subject = `[New Order] #${shortId} - ${typeLabel} @ ${data.totalAmount.toFixed(2)} PLN`;
+  const shortId = sanitizeEmailHeaderText(data.referenceCode, 32);
+  const shortIdHtml = escapeHtml(data.referenceCode);
+  const typeLabel = sanitizeEmailHeaderText(data.orderType.toUpperCase(), 24);
+  const safeName = escapeHtml(data.customerName);
+  const safePhone = escapeHtml(data.customerPhone);
+  const safeEmail = escapeHtml(data.customerEmail);
+  const safeAddress = escapeHtml(data.deliveryAddressSummary);
+  const safeNotes = escapeHtmlMultiline(data.customerNotes);
+  const safeApproveUrl = data.approveUrl ? sanitizeHttpUrl(data.approveUrl) : null;
+  const safeRejectUrl = data.rejectUrl ? sanitizeHttpUrl(data.rejectUrl) : null;
+  const safeViewUrl = data.viewUrl ? sanitizeHttpUrl(data.viewUrl) : null;
+  const subject = `[New Order] #${shortId} - ${typeLabel} @ ${Number(data.totalAmount).toFixed(2)} PLN`;
 
   const body = `
     <h2>New Order Pending Approval</h2>
-    <p>A new order #${shortId} has been submitted by a customer and requires your validation.</p>
+    <p>A new order #${shortIdHtml} has been submitted by a customer and requires your validation.</p>
     
     <table class="details-table">
       <tr>
         <td class="label">Order Number</td>
-        <td class="value">#${shortId}</td>
+        <td class="value">#${shortIdHtml}</td>
       </tr>
       <tr>
         <td class="label">Customer Name</td>
-        <td class="value">${data.customerName}</td>
+        <td class="value">${safeName}</td>
       </tr>
       <tr>
         <td class="label">Phone</td>
-        <td class="value">${data.customerPhone}</td>
+        <td class="value">${safePhone}</td>
       </tr>
       <tr>
         <td class="label">Email</td>
-        <td class="value">${data.customerEmail}</td>
+        <td class="value">${safeEmail}</td>
       </tr>
       <tr>
         <td class="label">Order Type</td>
-        <td class="value" style="font-weight: bold; color: #9E690A;">${typeLabel}</td>
+        <td class="value" style="font-weight: bold; color: #9E690A;">${escapeHtml(typeLabel)}</td>
       </tr>
       <tr>
         <td class="label">Payment Method</td>
@@ -578,12 +612,12 @@ export function getOrderNewAdminTemplate(data: OrderEmailData): { subject: strin
       </tr>
       ${
         data.orderType === "delivery" && data.deliveryAddressSummary
-          ? `<tr><td class="label">Delivery Address</td><td class="value">${data.deliveryAddressSummary}</td></tr>`
+          ? `<tr><td class="label">Delivery Address</td><td class="value">${safeAddress}</td></tr>`
           : ""
       }
       ${
-        data.customerNotes
-          ? `<tr><td class="label">Customer Notes</td><td class="value">${data.customerNotes}</td></tr>`
+        safeNotes
+          ? `<tr><td class="label">Customer Notes</td><td class="value">${safeNotes}</td></tr>`
           : ""
       }
     </table>
@@ -594,18 +628,18 @@ export function getOrderNewAdminTemplate(data: OrderEmailData): { subject: strin
 
     <div style="text-align: center; margin-top: 30px;">
       ${
-        data.approveUrl
-          ? `<a href="${data.approveUrl}" class="btn" style="margin-right: 10px;">Approve Order</a>`
+        safeApproveUrl && safeApproveUrl !== "#"
+          ? `<a href="${safeApproveUrl}" class="btn" style="margin-right: 10px;">Approve Order</a>`
           : ""
       }
       ${
-        data.rejectUrl
-          ? `<a href="${data.rejectUrl}" class="btn btn-danger" style="margin-right: 10px;">Reject Order</a>`
+        safeRejectUrl && safeRejectUrl !== "#"
+          ? `<a href="${safeRejectUrl}" class="btn btn-danger" style="margin-right: 10px;">Reject Order</a>`
           : ""
       }
       ${
-        data.viewUrl
-          ? `<a href="${data.viewUrl}" class="btn btn-secondary">View in Admin Panel</a>`
+        safeViewUrl && safeViewUrl !== "#"
+          ? `<a href="${safeViewUrl}" class="btn btn-secondary">View in Admin Panel</a>`
           : ""
       }
     </div>

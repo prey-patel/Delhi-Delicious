@@ -1,6 +1,8 @@
 import React from 'react';
-import { redirect, notFound } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import ItemForm from '@/components/admin/menu/item-form';
 import { cookies } from 'next/headers';
 
@@ -13,28 +15,15 @@ type Props = {
 export default async function AdminEditMenuItemPage({ params }: Props) {
   const { id } = await params;
 
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // Fetch role and active status
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active || (profile.role !== 'owner' && profile.role !== 'manager')) {
-    redirect('/admin/login');
-  }
 
   // Load the menu item by ID
   const { data: item, error: itemError } = await supabase
     .from('menu_items')
-    .select('*')
+    .select(
+      'id, category_id, name_pl, name_en, description_pl, description_en, price, image_url, spiciness, allergens, is_vegetarian, is_vegan, is_gluten_free, is_chef_special, is_popular, is_new, is_available, is_active, display_order'
+    )
     .eq('id', id)
     .eq('is_deleted', false)
     .single();

@@ -1,7 +1,10 @@
 import {normalizeReference} from '@/lib/tracking';
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
+import { getWarsawDateStr, getWarsawDayUtcBounds } from '@/lib/time/warsaw';
+import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import ReservationsDashboard from '@/components/admin/reservations/reservations-dashboard';
 
 export const dynamic = 'force-dynamic';
@@ -15,46 +18,21 @@ type Props = {
 };
 
 export default async function AdminReservationsPage({ searchParams }: Props) {
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  // 1. Auth check
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // 2. Role check
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    redirect('/admin/login');
-  }
-
-  if (profile.role !== 'owner' && profile.role !== 'manager') {
-    redirect('/admin/login');
-  }
 
   // 3. Load active dining tables for manual allocation
   const tableQuery = supabase
     .from('dining_tables')
-    .select('*')
+    .select('id, table_number, capacity, section, is_active')
     .eq('is_active', true)
     .order('table_number', { ascending: true });
 
   // 4. Calculate timezone bounds for metrics in Europe/Warsaw
-  const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-  const year = nowInWarsaw.getFullYear();
-  const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-  const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-  const todayLocalDate = `${year}-${month}-${day}`;
-
-  const todayStart = `${todayLocalDate} 00:00:00 Europe/Warsaw`;
-  const todayEnd = `${todayLocalDate} 23:59:59 Europe/Warsaw`;
-  const nowString = nowInWarsaw.toISOString(); // UTC equivalent baseline
+  const todayLocalDate = getWarsawDateStr();
+  const { startUtcIso: todayStart, endExclusiveUtcIso } = getWarsawDayUtcBounds(todayLocalDate);
+  const todayEnd = new Date(Date.parse(endExclusiveUtcIso) - 1).toISOString();
+  const nowString = new Date().toISOString();
 
   // 5. Gather global statistics
   const counts = Promise.all([
@@ -88,7 +66,23 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
   let queryBuilder = supabase
     .from('reservations')
     .select(`
-      *,
+      id,
+      reference_code,
+      customer_name,
+      customer_email,
+      customer_phone,
+      reservation_start_at,
+      reservation_end_at,
+      timezone,
+      guests_count,
+      status,
+      rejection_reason,
+      cancellation_reason,
+      customer_notes,
+      admin_notes,
+      table_id,
+      created_at,
+      updated_at,
       dining_tables (
         table_number,
         capacity,
@@ -101,10 +95,9 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
     queryBuilder = queryBuilder.eq('status', status);
   }
 
-  if (date) {
-    const filterStart = `${date} 00:00:00 Europe/Warsaw`;
-    const filterEnd = `${date} 23:59:59 Europe/Warsaw`;
-    queryBuilder = queryBuilder.gte('reservation_start_at', filterStart).lte('reservation_start_at', filterEnd);
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const { startUtcIso, endExclusiveUtcIso } = getWarsawDayUtcBounds(date);
+    queryBuilder = queryBuilder.gte('reservation_start_at', startUtcIso).lt('reservation_start_at', endExclusiveUtcIso);
   }
 
   if (query) {
@@ -124,7 +117,10 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
       const endUuid = `${lowerQuery}-ffff-ffff-ffff-ffffffffffff`;
       queryBuilder = queryBuilder.or(`and(id.gte.${startUuid},id.lte.${endUuid}),and(token.gte.${startUuid},token.lte.${endUuid})`);
     } else {
-      queryBuilder = queryBuilder.or(`customer_name.ilike.%${query}%,customer_email.ilike.%${query}%,customer_phone.ilike.%${query}%`);
+      const safeQuery = sanitizePostgrestSearchTerm(query);
+      if (safeQuery) {
+        queryBuilder = queryBuilder.or(`customer_name.ilike.%${safeQuery}%,customer_email.ilike.%${safeQuery}%,customer_phone.ilike.%${safeQuery}%`);
+      }
     }
   }
 

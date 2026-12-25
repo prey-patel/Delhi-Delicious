@@ -12,7 +12,7 @@ export default function Header() {
  useEffect(()=>{setOpen(false)},[path]);
  return <header className="dd-top" data-home={path==='/'} onKeyDown={e=>{if(e.key==='Escape')setOpen(false)}}>
  <div className="dd-wrap">
- <Link href="/" aria-label="Delhi Delicious" className="dd-brand"><Image src="/images/logo.png" alt="" width={60} height={60} priority/><span>Delhi Delicious<small>Kuchnia Indyjska</small></span></Link>
+ <Link href="/" aria-label="Delhi Delicious" className="dd-brand"><Image src="/images/logo.webp" alt="" width={60} height={60} priority/><span>Delhi Delicious<small>Kuchnia Indyjska</small></span></Link>
  <nav id="dd-links" data-open={open}>{links.map(([href,p,en])=><Link aria-current={path===href?'page':undefined} key={href} href={href} onClick={()=>setOpen(false)}>{pl?p:en}</Link>)}</nav>
  <Link className="dd-lang" href={path} locale={pl?'en':'pl'}><Globe2 size={16}/>{pl?'EN':'PL'}</Link>
  <Link href="/order" className="dd-btn"><ShoppingBag size={18}/>{pl?'Zamów':'Order'}<span>online</span></Link>

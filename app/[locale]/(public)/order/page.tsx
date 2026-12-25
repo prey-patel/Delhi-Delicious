@@ -32,8 +32,8 @@ export default async function PublicOrderPage({ params }: Props) {
     adminClient.from('operational_status').select('delivery_enabled, takeaway_enabled').single(),
     getPublicSystemSettings(),
     getPublicOpeningHours(locale),
-    adminClient.from('packaging_fee_rules').select('*').eq('is_active', true),
-    adminClient.from('menu_item_packaging_rules').select('*').eq('is_required', true)
+    adminClient.from('packaging_fee_rules').select('id, fee_type, name_pl, name_en, amount, applies_to_delivery, applies_to_takeaway, applies_to_dine_in, is_active').eq('is_active', true),
+    adminClient.from('menu_item_packaging_rules').select('menu_item_id, packaging_fee_rule_id, default_quantity, is_required').eq('is_required', true)
   ]);
   const opStatus = opStatusRes.data;
 

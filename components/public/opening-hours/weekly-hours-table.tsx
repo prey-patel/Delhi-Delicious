@@ -17,21 +17,21 @@ export default function WeeklyHoursTable({ weeklyHours, todayDayOfWeek }: Props)
   const isPl = locale === 'pl';
 
   return (
-    <div className="w-full bg-[#050b1e]/40 backdrop-blur-md border border-primary/15 rounded-2xl shadow-2xl overflow-hidden font-sans">
+    <div className="w-full bg-white border border-[#eadfd6] rounded-2xl shadow-sm overflow-hidden font-sans">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-primary/15 text-primary bg-primary/5">
-              <th className="py-4 px-6 text-[10px] font-extrabold uppercase tracking-widest text-primary/80">
+            <tr className="border-b border-primary/15 text-[#52160f] bg-[#f9f2ea]">
+              <th className="py-4 px-6 text-xs font-extrabold uppercase tracking-wider text-[#52160f]">
                 {isPl ? 'Dzień' : 'Day'}
               </th>
-              <th className="py-4 px-6 text-[10px] font-extrabold uppercase tracking-widest text-primary/80">
+              <th className="py-4 px-6 text-xs font-extrabold uppercase tracking-wider text-[#52160f]">
                 <div className="flex items-center gap-2">
                   <Utensils className="w-3.5 h-3.5 text-primary" />
                   <span>{t('dineIn')}</span>
                 </div>
               </th>
-              <th className="py-4 px-6 text-[10px] font-extrabold uppercase tracking-widest text-primary/80">
+              <th className="py-4 px-6 text-xs font-extrabold uppercase tracking-wider text-[#52160f]">
                 <div className="flex items-center gap-2">
                   <Truck className="w-3.5 h-3.5 text-primary" />
                   <span>{t('delivery')}</span>
@@ -39,7 +39,7 @@ export default function WeeklyHoursTable({ weeklyHours, todayDayOfWeek }: Props)
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-primary/10 text-xs sm:text-sm text-slate-200">
+          <tbody className="divide-y divide-primary/10 text-xs sm:text-sm text-[#271610]">
             {weeklyHours.map(({ dayOfWeek, dineInHoursText, deliveryHoursText }) => {
               const isToday = dayOfWeek === todayDayOfWeek;
               const dayName = t(`days.${dayOfWeek}`);

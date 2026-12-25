@@ -10,7 +10,8 @@ import { calculateOrderTotalServerSide } from '@/lib/orders/pricing';
 import { z } from 'zod';
 import { calculateDeliveryDistance } from '@/lib/delivery/distance';
 
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
+import { addDaysWarsaw, getDayOfWeekWarsaw, getWarsawParts, isTimeInWindow } from '@/lib/time/warsaw';
 import {
   sendOrderRequestReceivedCustomerEmail,
   sendOrderNewAdminEmail
@@ -63,10 +64,10 @@ export async function createOrderRequestAction(rawData: any) {
           : 'Server configuration error. Please try again later.'
       };
     }
-    const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
+    const ipHash = hashRateLimitIdentifier('order', secret, ip);
 
     try {
-      const rateCheck = await isRateLimited(ipHash, 'order', 5, 3600); // 5 requests per hour (3600s)
+      const rateCheck = await isRateLimited(ipHash, 'order', 12, 3600);
       if (rateCheck.limited) {
         return {
           success: false,
@@ -87,30 +88,27 @@ export async function createOrderRequestAction(rawData: any) {
 
     const adminClient = createAdminClient();
 
-    const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-    const year = nowInWarsaw.getFullYear();
-    const month = String(nowInWarsaw.getMonth() + 1).padStart(2, '0');
-    const day = String(nowInWarsaw.getDate()).padStart(2, '0');
-    const todayLocalDate = `${year}-${month}-${day}`;
+    const nowParts = getWarsawParts();
+    const todayLocalDate = nowParts.dateStr;
+    const yesterdayLocalDate = addDaysWarsaw(todayLocalDate, -1);
+    const dayOfWeek = getDayOfWeekWarsaw(todayLocalDate);
+    const yesterdayDow = getDayOfWeekWarsaw(yesterdayLocalDate);
 
-    const dayOfWeek = nowInWarsaw.getDay();
-    const [{ data: opStatus }, { data: holiday }, { data: serviceHour }] = await Promise.all([
+    const [{ data: opStatus }, { data: holidays }, { data: serviceHours }] = await Promise.all([
       adminClient
         .from('operational_status')
         .select('delivery_enabled, takeaway_enabled')
         .single(),
       adminClient
         .from('holiday_closures')
-        .select('id, title_pl, title_en')
-        .eq('date', todayLocalDate)
-        .eq('is_closed', true)
-        .maybeSingle(),
+        .select('id, date, title_pl, title_en, affected_service, is_closed, custom_open_time, custom_close_time')
+        .in('date', [todayLocalDate, yesterdayLocalDate])
+        .in('affected_service', ['all', data.order_type]),
       adminClient
         .from('service_hours')
-        .select('open_time, close_time, is_closed')
+        .select('day_of_week, open_time, close_time, is_closed')
         .eq('service_type', data.order_type)
-        .eq('day_of_week', dayOfWeek)
-        .maybeSingle(),
+        .in('day_of_week', [dayOfWeek, yesterdayDow]),
     ]);
 
     if (opStatus) {
@@ -132,10 +130,12 @@ export async function createOrderRequestAction(rawData: any) {
       }
     }
 
-    // Holiday closures check
+    // Holiday closures & service hours check (including custom holiday hours & overnight carryover)
+    const todayHoliday = (holidays || []).find((h: any) => h.date === todayLocalDate);
+    const yesterdayHoliday = (holidays || []).find((h: any) => h.date === yesterdayLocalDate);
 
-    if (holiday) {
-      const holidayName = data.source_language === 'pl' ? holiday.title_pl : holiday.title_en;
+    if (todayHoliday?.is_closed) {
+      const holidayName = data.source_language === 'pl' ? todayHoliday.title_pl : todayHoliday.title_en;
       return {
         success: false,
         error: data.source_language === 'pl'
@@ -144,10 +144,39 @@ export async function createOrderRequestAction(rawData: any) {
       };
     }
 
-    // Daily service hours check
+    const todaySlots = (serviceHours || []).filter((h: any) => h.day_of_week === dayOfWeek);
+    const yesterdaySlots = (serviceHours || []).filter((h: any) => h.day_of_week === yesterdayDow);
 
-    if (serviceHour) {
-      if (serviceHour.is_closed) {
+    const openViaHolidayHours = todayHoliday && !todayHoliday.is_closed && todayHoliday.custom_open_time && todayHoliday.custom_close_time
+      ? isTimeInWindow(nowParts.timeMinutes, todayHoliday.custom_open_time, todayHoliday.custom_close_time)
+      : false;
+
+    const hasHolidayCustomHours = !!(todayHoliday && !todayHoliday.is_closed && todayHoliday.custom_open_time && todayHoliday.custom_close_time);
+
+    const openViaRegularHours = !hasHolidayCustomHours && (
+      todaySlots.length === 0
+        ? true
+        : todaySlots.some((s: any) => !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time))
+    );
+
+    const yesterdayCarryover = yesterdayHoliday
+      ? (!yesterdayHoliday.is_closed && !!yesterdayHoliday.custom_open_time && !!yesterdayHoliday.custom_close_time &&
+          isTimeInWindow(nowParts.timeMinutes, yesterdayHoliday.custom_open_time, yesterdayHoliday.custom_close_time, true))
+      : yesterdaySlots.some((s: any) =>
+          !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time, true)
+        );
+
+    if (!openViaHolidayHours && !openViaRegularHours && !yesterdayCarryover) {
+      if (hasHolidayCustomHours && todayHoliday) {
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? `Godziny świąteczne dla zamówień to: ${todayHoliday.custom_open_time.substring(0, 5)} - ${todayHoliday.custom_close_time.substring(0, 5)}`
+            : `Holiday ordering hours are: ${todayHoliday.custom_open_time.substring(0, 5)} - ${todayHoliday.custom_close_time.substring(0, 5)}`
+        };
+      }
+      const activeTodaySlot = todaySlots.find((s: any) => !s.is_closed);
+      if (!activeTodaySlot && todaySlots.length > 0) {
         return {
           success: false,
           error: data.source_language === 'pl'
@@ -155,17 +184,12 @@ export async function createOrderRequestAction(rawData: any) {
             : 'The restaurant is closed for this order type today.'
         };
       }
-
-      const currentHour = String(nowInWarsaw.getHours()).padStart(2, '0');
-      const currentMinute = String(nowInWarsaw.getMinutes()).padStart(2, '0');
-      const currentTimeStr = `${currentHour}:${currentMinute}:00`;
-
-      if (currentTimeStr < serviceHour.open_time || currentTimeStr > serviceHour.close_time) {
+      if (activeTodaySlot) {
         return {
           success: false,
           error: data.source_language === 'pl'
-            ? `Godziny przyjmowania zamówień to: ${serviceHour.open_time.substring(0, 5)} - ${serviceHour.close_time.substring(0, 5)}`
-            : `Order hours are: ${serviceHour.open_time.substring(0, 5)} - ${serviceHour.close_time.substring(0, 5)}`
+            ? `Godziny przyjmowania zamówień to: ${activeTodaySlot.open_time.substring(0, 5)} - ${activeTodaySlot.close_time.substring(0, 5)}`
+            : `Order hours are: ${activeTodaySlot.open_time.substring(0, 5)} - ${activeTodaySlot.close_time.substring(0, 5)}`
         };
       }
     }
@@ -246,8 +270,14 @@ export async function createOrderRequestAction(rawData: any) {
       total_amount: pricingResult.totalAmount,
       route_distance_km: pricingResult.deliveryDistanceKm ?? null,
       route_duration_car_minutes: pricingResult.deliveryDurationMinutes ?? null,
-      route_provider: pricingResult.isDeliveryFeeCalculated ? 'google_routes_v2' : 'unresolved',
+      route_provider:
+        pricingResult.deliveryZoneAction === 'contact'
+          ? 'google_routes_contact'
+          : pricingResult.isDeliveryFeeCalculated
+            ? 'google_routes_v2'
+            : 'unresolved',
       geocoding_status: pricingResult.isDeliveryFeeCalculated ? 'success' : 'pending',
+      delivery_zone_action: pricingResult.deliveryZoneAction || (data.order_type === 'delivery' ? 'contact' : 'allow'),
       customer_language: data.source_language,
       admin_notes: `Browser: ${userAgent.substring(0, 100)}`,
       idempotency_key: data.idempotency_key || null
@@ -260,52 +290,10 @@ export async function createOrderRequestAction(rawData: any) {
       orderInsertPayload.delivery_geocoding_status = 'not_attempted';
     }
 
-    const { data: newOrder, error: orderError } = await adminClient
-      .from('orders')
-      .insert(orderInsertPayload)
-      .select('id, reference_code, token')
-      .single();
-
-    if (orderError || !newOrder) {
-      if (orderError?.code === '23505' && data.idempotency_key) {
-        const { data: existingOrder } = await adminClient
-          .from('orders')
-          .select('id, reference_code, token, items_subtotal, packaging_total, delivery_fee, total_amount, order_type')
-          .eq('idempotency_key', data.idempotency_key)
-          .maybeSingle();
-
-        if (existingOrder) {
-          await rememberTracking(existingOrder);
-          return {
-            success: true,
-            id: existingOrder.id,
-            referenceCode: existingOrder.reference_code,
-            token: existingOrder.token,
-            itemsSubtotal: Number(existingOrder.items_subtotal),
-            packagingTotal: Number(existingOrder.packaging_total),
-            deliveryFee: Number(existingOrder.delivery_fee),
-            totalAmount: Number(existingOrder.total_amount),
-            orderType: existingOrder.order_type,
-            deliveryZoneAction: pricingResult.deliveryZoneAction
-          };
-        }
-      }
-
-      console.error('Database order insert error:', orderError);
-      return {
-        success: false,
-        error: data.source_language === 'pl'
-          ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
-          : 'Failed to save order. Please try again.'
-      };
-    }
-
-    // 7. Insert order items
     const orderItemsPayload = data.items.map(item => {
       const snap = pricingResult.dbItemsSnapshots[item.menu_item_id];
       const itemNote = item.customer_notes ? item.customer_notes.replace(/<[^>]*>/g, '') : null;
       return {
-        order_id: newOrder.id,
         menu_item_id: item.menu_item_id,
         item_name_pl: snap.name_pl,
         item_name_en: snap.name_en,
@@ -318,19 +306,89 @@ export async function createOrderRequestAction(rawData: any) {
       };
     });
 
-    const { error: itemsError } = await adminClient
-      .from('order_items')
-      .insert(orderItemsPayload);
+    let newOrder: { id: string; reference_code: string; token: string } | null = null;
+    const { data: rpcOrder, error: rpcError } = await adminClient.rpc('create_order_atomic', {
+      p_order: orderInsertPayload,
+      p_items: orderItemsPayload,
+      p_charges: []
+    });
 
-    if (itemsError) {
-      console.error('Database order items insert error:', itemsError);
-      // Clean up order to keep DB consistent
-      await adminClient.from('orders').delete().eq('id', newOrder.id);
+    if (!rpcError && rpcOrder) {
+      newOrder = Array.isArray(rpcOrder) ? rpcOrder[0] : rpcOrder;
+    } else if (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic')) {
+      const fallbackOrderPayload = { ...orderInsertPayload };
+      delete fallbackOrderPayload.delivery_zone_action;
+      const { data: insertedOrder, error: orderError } = await adminClient
+        .from('orders')
+        .insert(fallbackOrderPayload)
+        .select('id, reference_code, token')
+        .single();
+
+      if (orderError || !insertedOrder) {
+        if (orderError?.code === '23505' && data.idempotency_key) {
+          const { data: existingOrder } = await adminClient
+            .from('orders')
+            .select('id, reference_code, token, items_subtotal, packaging_total, delivery_fee, total_amount, order_type')
+            .eq('idempotency_key', data.idempotency_key)
+            .maybeSingle();
+
+          if (existingOrder) {
+            await rememberTracking(existingOrder);
+            return {
+              success: true,
+              id: existingOrder.id,
+              referenceCode: existingOrder.reference_code,
+              token: existingOrder.token,
+              itemsSubtotal: Number(existingOrder.items_subtotal),
+              packagingTotal: Number(existingOrder.packaging_total),
+              deliveryFee: Number(existingOrder.delivery_fee),
+              totalAmount: Number(existingOrder.total_amount),
+              orderType: existingOrder.order_type,
+              deliveryZoneAction: pricingResult.deliveryZoneAction
+            };
+          }
+        }
+
+        console.error('Database order insert error:', orderError);
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+            : 'Failed to save order. Please try again.'
+        };
+      }
+
+      const { error: itemsError } = await adminClient
+        .from('order_items')
+        .insert(orderItemsPayload.map(item => ({ ...item, order_id: insertedOrder.id })));
+
+      if (itemsError) {
+        console.error('Database order items insert error:', itemsError);
+        await adminClient.from('orders').delete().eq('id', insertedOrder.id);
+        return {
+          success: false,
+          error: data.source_language === 'pl'
+            ? 'Błąd podczas zapisywania pozycji zamówienia.'
+            : 'Failed to save order items.'
+        };
+      }
+      newOrder = insertedOrder;
+    } else {
+      console.error('Database atomic order creation error:', rpcError);
       return {
         success: false,
         error: data.source_language === 'pl'
-          ? 'Błąd podczas zapisywania pozycji zamówienia.'
-          : 'Failed to save order items.'
+          ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+          : 'Failed to save order. Please try again.'
+      };
+    }
+
+    if (!newOrder) {
+      return {
+        success: false,
+        error: data.source_language === 'pl'
+          ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
+          : 'Failed to save order. Please try again.'
       };
     }
 
@@ -403,8 +461,8 @@ export async function submitOrderReviewAction(rawData: any, lang: 'pl' | 'en') {
           : 'Server configuration error. Please try again later.'
       };
     }
-    const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
-    const rateCheck = await isRateLimited(ipHash, 'order_status_lookup', 15, 60);
+    const ipHash = hashRateLimitIdentifier('review', secret, ip);
+    const rateCheck = await isRateLimited(ipHash, 'review', 10, 3600);
     if (rateCheck.limited) {
       return {
         success: false,

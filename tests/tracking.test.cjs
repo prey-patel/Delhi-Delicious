@@ -33,7 +33,7 @@ test('short codes require verification except on the ordering device, legacy lin
   const {lookupStatusAction:lookup}=load('app/[locale]/(public)/my-status/actions.ts',{
     '@/lib/tracking':tracking,'@/lib/recent-tracking':{recentTracking:async()=>device},
     'next/headers':{headers:async()=>new Map()},'@/lib/supabase/admin':{createAdminClient:()=>db},
-    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited})}
+    '@/lib/security/rate-limit':{isRateLimited:async()=>({limited}),hashRateLimitIdentifier:(...a)=>a.join(':')}
   })
   assert.equal((await lookup('d7k4m92','en')).requiresVerification,true)
   assert.equal((await lookup('D-7K4M92','en','456789')).token,undefined)
@@ -68,7 +68,9 @@ test('recent tracking keeps five private entries, deduplicates and expires',asyn
 
 test('all order and reservation emails show the same short code and keep private links',()=>{
   for(const kind of ['orders','reservations']){
-    const templates=load('lib/email/templates/'+kind+'.ts',{'server-only':{},'@/config/restaurant':{restaurant:{name:'Delhi',address:'Test',phone:'123',email:'test@example.com'}}})
+    const htmlHelpers=load('lib/security/html.ts')
+    const siteUrl=load('lib/seo/site-url.ts')
+    const templates=load('lib/email/templates/'+kind+'.ts',{'server-only':{},'@/lib/security/html':htmlHelpers,'@/lib/seo/site-url':siteUrl,'@/config/restaurant':{restaurant:{name:'Delhi',address:'Test',phone:'123',email:'test@example.com'}}})
     const referenceCode=kind==='orders'?'D-7K4M92':'R-7K4M92'
     const viewUrl='https://example.com/status?id='+id+'&token='+token
     for(const [name,template] of Object.entries(templates)){
@@ -79,7 +81,7 @@ test('all order and reservation emails show the same short code and keep private
           reservationDate:'2026-12-25',reservationTime:'17:00',guestsCount:2})
         assert.ok(subject.includes(referenceCode),name)
         assert.ok(html.includes(referenceCode),name)
-        if(!name.includes('Admin'))assert.ok(html.includes(viewUrl),name)
+        if(!name.includes('Admin'))assert.ok(html.includes(viewUrl)||html.includes(viewUrl.replace(/&/g,'&amp;')),name)
       }
     }
   }

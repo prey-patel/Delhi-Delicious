@@ -1,4 +1,5 @@
 import { setRequestLocale } from 'next-intl/server';
+import { unstable_cache } from 'next/cache';
 import Image from 'next/image';
 import { ArrowRight, Phone, MapPin } from 'lucide-react';
 import { Link } from '@/i18n/routing';
@@ -8,31 +9,41 @@ import { pageMetadata } from '@/lib/seo/metadata';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 
+export const revalidate = 300;
+
 type Props = { params: Promise<{ locale: string }> };
 
-export async function generateMetadata({ params }: Props) {
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   return pageMetadata((await params).locale, 'delivery');
 }
 
-async function getRates() {
-  try {
-    const { data, error } = await createAdminClient().from('delivery_fee_rules')
-      .select('min_distance_km,max_distance_km,fee_amount')
-      .eq('is_active', true).eq('rule_action', 'allow')
-      .order('min_distance_km');
-    if (error) throw error;
-    return data;
-  } catch {
-    return [];
-  }
-}
+const getRates = unstable_cache(
+  async () => {
+    try {
+      const { data, error } = await createAdminClient()
+        .from('delivery_fee_rules')
+        .select('min_distance_km,max_distance_km,fee_amount')
+        .eq('is_active', true)
+        .eq('rule_action', 'allow')
+        .order('min_distance_km');
+      if (error) throw error;
+      return data;
+    } catch {
+      return [];
+    }
+  },
+  ['public-delivery-rates'],
+  { revalidate: 300, tags: ['public-system-settings'] }
+);
 
 export default async function DeliveryPage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
   const pl = locale === 'pl';
   const [settings, hours, rates] = await Promise.all([
-    getPublicSystemSettings(), getPublicOpeningHours(locale), getRates()
+    getPublicSystemSettings(),
+    getPublicOpeningHours(locale),
+    getRates(),
   ]);
   const phone = settings.restaurant_phone || restaurant.phone;
   const address = settings.restaurant_full_address || restaurant.address;
@@ -52,7 +63,7 @@ export default async function DeliveryPage({ params }: Props) {
           <Link className="dd-btn" href="/order?mode=delivery">{pl ? 'Zamów z dostawą' : 'Order delivery'} <ArrowRight size={18}/></Link>
         </div>
         <div className="relative aspect-[2/1] overflow-hidden rounded-2xl lg:aspect-[1.65]">
-          <Image src="/images/chicken_biryani.png" alt={pl ? 'Biryani z kurczakiem' : 'Chicken biryani'} fill priority sizes="(max-width: 1024px) 90vw, 45vw" className="object-cover"/>
+          <Image src="/images/chicken_biryani.webp" alt={pl ? 'Biryani z kurczakiem' : 'Chicken biryani'} fill priority sizes="(max-width: 1024px) 90vw, 45vw" className="object-cover"/>
         </div>
       </div>
       <div className="mt-10 grid gap-10 border-t pt-10 md:grid-cols-2 lg:gap-16">

@@ -12,7 +12,7 @@ export async function POST(request:Request) {
     .select('interval_sec,owner_sec').maybeSingle()
   if(!cfg) return new Response(null,{status:403})
   const jobs=()=>db.from('alert_jobs')
-  const {data,error}=await jobs().select('*').lte('due_at',new Date(now).toISOString()).order('due_at').limit(12)
+  const {data,error}=await jobs().select('id, kind, entity_id, started_at, due_at, attempt').lte('due_at',new Date(now).toISOString()).order('due_at').limit(12)
   if(error) return new Response(null,{status:503})
   const results=await Promise.allSettled(data.map(async job=>{
     const lease=new Date(now+25000).toISOString()
@@ -25,7 +25,8 @@ export async function POST(request:Request) {
     const result=await dispatchEvent(job.entity_id,job.kind,pending?slot:job.kind==='test'?start:0,cfg.owner_sec)
     const retry=result.failed && job.attempt<2
     const due=Math.min(retry?now+10000:Infinity,pending?start+next*1000:Infinity)
-    const change=result.done&&!retry?jobs().delete():jobs().update({due_at:new Date(due).toISOString(),attempt:retry?job.attempt+1:0})
+    const shouldDelete=(result.done&&!retry)||!Number.isFinite(due)
+    const change=shouldDelete?jobs().delete():jobs().update({due_at:new Date(due).toISOString(),attempt:retry?job.attempt+1:0})
     const saved=await change.eq('id',job.id).eq('due_at',lease)
     if(saved.error) throw saved.error
   }))

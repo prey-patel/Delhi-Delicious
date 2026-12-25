@@ -50,6 +50,9 @@ export default async function ReservationEmailActionPage({ params, searchParams 
   let tokenRecord;
   try {
     tokenRecord = await verifyActionTokenForPreview(token);
+    if (tokenRecord.entity_type !== "reservation" || tokenRecord.action !== action) {
+      throw new Error("Invalid token scope.");
+    }
   } catch (err: any) {
     return (
       <div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-6 text-foreground font-sans">
@@ -67,7 +70,7 @@ export default async function ReservationEmailActionPage({ params, searchParams 
   const adminClient = createAdminClient();
   const { data: res, error: fetchError } = await adminClient
     .from("reservations")
-    .select("*")
+    .select("id, reference_code, status, customer_name, guests_count, reservation_start_at, dining_tables(table_number)")
     .eq("id", tokenRecord.entity_id)
     .single();
 

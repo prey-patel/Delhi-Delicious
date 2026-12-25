@@ -1,6 +1,7 @@
 import { loadDeliveryOrders } from '@/lib/admin/live-orders';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { DELIVERY_AND_SERVICE_ROLES } from '@/lib/auth/roles';
 import DeliveryDispatchBoard from '@/components/admin/delivery/delivery-dispatch-board';
 
 export const dynamic = 'force-dynamic';
@@ -16,29 +17,8 @@ export const metadata = {
  * Loads initial delivery-relevant orders and passes to DeliveryDispatchBoard client component.
  */
 export default async function DeliveryPage() {
+  const profile = await requireAdminPageRoles(DELIVERY_AND_SERVICE_ROLES);
   const supabase = await createClient();
-
-  // 1. Auth check
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    redirect('/admin/login');
-  }
-
-  // 2. Role check — owner, manager, staff only
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, is_active, full_name')
-    .eq('id', user.id)
-    .single();
-
-  if (!profile || !profile.is_active) {
-    redirect('/admin/login');
-  }
-
-  const allowedRoles = ['owner', 'manager', 'staff'];
-  if (!allowedRoles.includes(profile.role)) {
-    redirect('/admin');
-  }
 
   const [deliveryOrders, { data: settings }] = await Promise.all([
     loadDeliveryOrders(supabase),
@@ -55,7 +35,7 @@ export default async function DeliveryPage() {
     <DeliveryDispatchBoard
       initialOrders={deliveryOrders}
       userRole={profile.role}
-      userName={profile.full_name || 'Driver'}
+      userName={profile.fullName || 'Driver'}
       restaurantAddress={typeof restaurantAddress === 'string' ? restaurantAddress : ''}
       restaurantCoordinates={restaurantCoordinates}
     />

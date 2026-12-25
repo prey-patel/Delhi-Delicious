@@ -2,12 +2,13 @@
 
 import { restaurant } from "@/config/restaurant";
 import { headers } from 'next/headers';
-import crypto from 'crypto';
 import { contactInquirySchema } from '@/lib/validation/schemas';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { hashRateLimitIdentifier, isRateLimited } from '@/lib/security/rate-limit';
 import { sendEmailViaBrevo } from '@/lib/email/brevo';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
+import { escapeHtml, escapeHtmlAttr, escapeHtmlMultiline, sanitizeEmailHeaderText, sanitizeHttpUrl } from '@/lib/security/html';
+import { getCanonicalAppUrl } from '@/lib/seo/site-url';
 
 /**
  * Strips HTML tags and trims whitespace from a string to sanitize it.
@@ -77,7 +78,7 @@ export async function submitContactInquiry(
       }
     }
 
-    const ipHash = crypto.createHmac('sha256', salt).update(ip).digest('hex');
+    const ipHash = hashRateLimitIdentifier('contact', salt, ip);
     const sourceLanguage = ['pl', 'en'].includes(formData.sourceLanguage) ? formData.sourceLanguage : 'pl';
 
     // 4. Server-Side Rate Limiting
@@ -123,30 +124,39 @@ export async function submitContactInquiry(
       return { success: false, error: 'server-error' };
     }
 
-    // 7. Try sending notification email to admin
+    // 7. Try sending notification email to admin (HTML escaped, canonical URL)
     try {
-      const headersList = await headers();
-      const host = headersList.get('host') || 'localhost:3000';
-      const protocol = host.includes('localhost') ? 'http' : 'https';
-      const baseUrl = `${protocol}://${host}`;
+      const baseUrl = getCanonicalAppUrl();
 
       const settings = await getPublicSystemSettings();
       const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || settings.restaurant_email || restaurant.email;
 
-      const emailSubject = `🔔 New Contact Message: ${sanitizedSubject}`;
+      const safeNameHtml = escapeHtml(sanitizedName);
+      const safeEmailText = sanitizeEmailHeaderText(validatedData.email, 160);
+      const safeEmailHtml = escapeHtml(safeEmailText);
+      const safeEmailAttr = escapeHtmlAttr(safeEmailText);
+      const safePhoneText = validatedData.phone ? sanitizeEmailHeaderText(validatedData.phone, 40) : '';
+      const safePhoneHtml = safePhoneText ? escapeHtml(safePhoneText) : '';
+      const safePhoneHref = safePhoneText ? escapeHtmlAttr(safePhoneText.replace(/[^\d+]/g, '')) : '';
+      const safeSubjectHeader = sanitizeEmailHeaderText(sanitizedSubject, 150);
+      const safeSubjectHtml = escapeHtml(sanitizedSubject);
+      const safeMessageHtml = escapeHtmlMultiline(sanitizedMessage);
+      const adminInquiriesHref = sanitizeHttpUrl(`${baseUrl}/admin/inquiries`);
+
+      const emailSubject = `New Contact Message: ${safeSubjectHeader}`;
       const emailHtml = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eaeaea; border-radius: 12px; background-color: #fafafa;">
-          <h2 style="color: #d4af37; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 0;">New Contact Form Submission</h2>
-          <p style="margin: 15px 0;"><strong>Name:</strong> ${sanitizedName}</p>
-          <p style="margin: 15px 0;"><strong>Email:</strong> <a href="mailto:${validatedData.email}" style="color: #3b82f6; text-decoration: none;">${validatedData.email}</a></p>
-          <p style="margin: 15px 0;"><strong>Phone:</strong> ${validatedData.phone ? `<a href="tel:${validatedData.phone}" style="color: #3b82f6; text-decoration: none;">${validatedData.phone}</a>` : 'N/A'}</p>
-          <p style="margin: 15px 0;"><strong>Subject:</strong> ${sanitizedSubject}</p>
-          <p style="margin: 15px 0; font-weight: bold; color: #555;">Message:</p>
-          <blockquote style="background: #ffffff; padding: 15px; border-left: 4px solid #d4af37; margin: 10px 0; border-radius: 4px; line-height: 1.6; color: #333; font-style: italic;">
-            ${sanitizedMessage.replace(/\n/g, '<br />')}
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eadfce; border-radius: 12px; background-color: #fbf7f0; color: #24140d;">
+          <h2 style="color: #963d14; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 0;">New Contact Form Submission</h2>
+          <p style="margin: 15px 0;"><strong>Name:</strong> ${safeNameHtml}</p>
+          <p style="margin: 15px 0;"><strong>Email:</strong> <a href="mailto:${safeEmailAttr}" style="color: #963d14; text-decoration: none;">${safeEmailHtml}</a></p>
+          <p style="margin: 15px 0;"><strong>Phone:</strong> ${safePhoneHtml ? `<a href="tel:${safePhoneHref}" style="color: #963d14; text-decoration: none;">${safePhoneHtml}</a>` : 'N/A'}</p>
+          <p style="margin: 15px 0;"><strong>Subject:</strong> ${safeSubjectHtml}</p>
+          <p style="margin: 15px 0; font-weight: bold; color: #4a3428;">Message:</p>
+          <blockquote style="background: #ffffff; padding: 15px; border-left: 4px solid #963d14; margin: 10px 0; border-radius: 4px; line-height: 1.6; color: #24140d; font-style: italic;">
+            ${safeMessageHtml}
           </blockquote>
           <div style="margin-top: 25px; text-align: center;">
-            <a href="${baseUrl}/admin/inquiries" style="display: inline-block; padding: 12px 24px; background-color: #d4af37; color: #040815; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px;">
+            <a href="${adminInquiriesHref}" style="display: inline-block; padding: 12px 24px; background-color: #963d14; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px;">
               View and Reply in Dashboard
             </a>
           </div>
@@ -159,8 +169,8 @@ export async function submitContactInquiry(
         htmlContent: emailHtml,
         toName: 'Restaurant Admin',
         replyTo: {
-          email: validatedData.email,
-          name: sanitizedName
+          email: safeEmailText,
+          name: sanitizeEmailHeaderText(sanitizedName, 120)
         }
       });
     } catch (emailErr) {

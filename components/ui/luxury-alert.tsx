@@ -16,10 +16,10 @@ export default function LuxuryAlert({
   className = ''
 }: LuxuryAlertProps) {
   const styles = {
-    info: 'border-primary/30 bg-[#0A1128]/90 text-[#D4AF37]/90',
-    success: 'border-green-500/30 bg-green-500/5 text-green-300',
-    warning: 'border-yellow-500/30 bg-yellow-500/5 text-yellow-300',
-    error: 'border-red-500/30 bg-red-500/5 text-red-300'
+    info: 'border-primary/25 bg-[#fff8ee] text-[#52160f]',
+    success: 'border-green-500/30 bg-green-50 text-green-900',
+    warning: 'border-amber-500/30 bg-amber-50 text-amber-950',
+    error: 'border-red-500/30 bg-red-50 text-red-900'
   };
 
   const icons = {

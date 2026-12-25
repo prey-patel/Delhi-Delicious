@@ -45,8 +45,13 @@ export async function createAdminActionToken(
   return rawToken;
 }
 
+export function hashActionToken(token: string): string {
+  return computeHash(token);
+}
+
 /**
- * Verifies a token without consuming it. Used to render the confirmation page preview.
+ * Verifies a token without consuming it. Used to render the confirmation page preview
+ * and validate prerequisites before executing the atomic confirmation mutation.
  */
 export async function verifyActionTokenForPreview(token: string) {
   if (!token) {
@@ -58,7 +63,7 @@ export async function verifyActionTokenForPreview(token: string) {
 
   const { data: tokenRecord, error } = await adminClient
     .from("email_action_tokens")
-    .select("*")
+    .select("id, entity_type, entity_id, action, expires_at, used_at")
     .eq("token_hash", tokenHash)
     .maybeSingle();
 
@@ -80,24 +85,22 @@ export async function verifyActionTokenForPreview(token: string) {
 }
 
 /**
- * Consumes the token by marking it as used. Called when the admin confirms the action.
+ * Atomically marks a verified token ID as used only if it is still unused and unexpired.
  */
-export async function consumeActionTokenForConfirmation(token: string, userId?: string) {
-  // First verify it is valid
-  const tokenRecord = await verifyActionTokenForPreview(token);
-
+export async function markActionTokenUsedById(tokenId: string, userId?: string) {
   const adminClient = createAdminClient();
-  const now = new Date().toISOString();
+  const nowIso = new Date().toISOString();
 
   const { data: updatedRecord, error: updateError } = await adminClient
     .from("email_action_tokens")
     .update({
-      used_at: now,
-      used_by: userId || null
+      used_at: nowIso,
+      used_by: userId || null,
     })
-    .eq("id", tokenRecord.id)
-    .is("used_at", null) // Prevent race condition/double use
-    .select()
+    .eq("id", tokenId)
+    .is("used_at", null)
+    .gte("expires_at", nowIso)
+    .select("id, entity_type, entity_id, action, used_at")
     .maybeSingle();
 
   if (updateError || !updatedRecord) {
@@ -105,4 +108,12 @@ export async function consumeActionTokenForConfirmation(token: string, userId?: 
   }
 
   return updatedRecord;
+}
+
+/**
+ * Consumes the token by marking it as used. Prefer transactional validation + conditional update first.
+ */
+export async function consumeActionTokenForConfirmation(token: string, userId?: string) {
+  const tokenRecord = await verifyActionTokenForPreview(token);
+  return markActionTokenUsedById(tokenRecord.id, userId);
 }

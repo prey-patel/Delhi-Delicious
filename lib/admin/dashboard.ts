@@ -1,6 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getWarsawDateDetails, isTimeBetween } from "@/lib/public/opening-hours";
+import { addDaysWarsaw, getWarsawDateStr, getWarsawDayUtcBounds } from "@/lib/time/warsaw";
+import { fromGrosz, isVoidOrderStatus, normalizeOrderTypeChannel, summarizeFinancialOrders, toGrosz } from "@/lib/orders/financials";
 
 export interface DashboardData {
   pendingReservations: number;
@@ -12,7 +14,13 @@ export interface DashboardData {
   yesterdayRevenue: number;
   deliveryCount: number;
   takeawayCount: number;
+  dineInCount: number;
   totalOrdersToday: number;
+  paidCashRevenue?: number;
+  paidCardRevenue?: number;
+  paidOnlineRevenue?: number;
+  unpaidOrdersCount?: number;
+  unpaidRevenue?: number;
   mostPopularItem: {
     namePl: string;
     nameEn: string;
@@ -48,58 +56,6 @@ export interface DashboardData {
   }[];
 }
 
-function getWarsawDateString(offsetDays: number = 0): string {
-  const offsetDate = new Date();
-  offsetDate.setDate(offsetDate.getDate() + offsetDays);
-  
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Warsaw",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(offsetDate);
-  
-  const yr = parts.find(p => p.type === 'year')!.value;
-  const mo = parts.find(p => p.type === 'month')!.value;
-  const dy = parts.find(p => p.type === 'day')!.value;
-  
-  return `${yr}-${mo}-${dy}`;
-}
-
-function getWarsawOffsetMinutes(dateStr: string): number {
-  const temp = new Date(`${dateStr}T12:00:00Z`);
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Warsaw",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-    hour12: false,
-  });
-  const parts = formatter.formatToParts(temp);
-  const getVal = (type: string) => parseInt(parts.find((p) => p.type === type)!.value);
-
-  const yr = getVal("year");
-  const mo = getVal("month") - 1;
-  const dy = getVal("day");
-  let hr = getVal("hour");
-  if (hr === 24) hr = 0;
-  const mn = getVal("minute");
-  const sc = getVal("second");
-
-  const warsawTimeUtc = Date.UTC(yr, mo, dy, hr, mn, sc);
-  return (warsawTimeUtc - temp.getTime()) / 60000;
-}
-
-function getUtcBoundsForWarsawDate(dateStr: string) {
-  const offset = getWarsawOffsetMinutes(dateStr);
-  const start = new Date(new Date(`${dateStr}T00:00:00.000Z`).getTime() - offset * 60000).toISOString();
-  const end = new Date(new Date(`${dateStr}T23:59:59.999Z`).getTime() - offset * 60000).toISOString();
-  return { start, end };
-}
-
 function getOrderIconKey(status: string): string {
   switch (status) {
     case 'pending': return 'orderPending';
@@ -129,19 +85,28 @@ function getReservationIconKey(status: string): string {
 export async function fetchDashboardData(locale: string = 'pl'): Promise<DashboardData> {
   const adminClient = createAdminClient();
 
-  const todayStr = getWarsawDateString(0);
-  const yesterdayStr = getWarsawDateString(-1);
+  const todayStr = getWarsawDateStr();
+  const yesterdayStr = addDaysWarsaw(todayStr, -1);
 
-  const todayBounds = getUtcBoundsForWarsawDate(todayStr);
-  const yesterdayBounds = getUtcBoundsForWarsawDate(yesterdayStr);
+  const todayRaw = getWarsawDayUtcBounds(todayStr);
+  const yesterdayRaw = getWarsawDayUtcBounds(yesterdayStr);
+  const todayBounds = {
+    start: todayRaw.startUtcIso,
+    end: new Date(Date.parse(todayRaw.endExclusiveUtcIso) - 1).toISOString(),
+  };
+  const yesterdayBounds = {
+    start: yesterdayRaw.startUtcIso,
+    end: new Date(Date.parse(yesterdayRaw.endExclusiveUtcIso) - 1).toISOString(),
+  };
 
   const last7DaysStrings: string[] = [];
   for (let i = 6; i >= 0; i--) {
-    last7DaysStrings.push(getWarsawDateString(-i));
+    last7DaysStrings.push(addDaysWarsaw(todayStr, -i));
   }
+  const trendRaw = getWarsawDayUtcBounds(last7DaysStrings[0], last7DaysStrings[6]);
   const trendBounds = {
-    start: getUtcBoundsForWarsawDate(last7DaysStrings[0]).start,
-    end: getUtcBoundsForWarsawDate(last7DaysStrings[6]).end
+    start: trendRaw.startUtcIso,
+    end: new Date(Date.parse(trendRaw.endExclusiveUtcIso) - 1).toISOString(),
   };
 
   // Run all queries in parallel
@@ -191,21 +156,21 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     // 5. Today's orders
     adminClient
       .from('orders')
-      .select('status, payment_status, total_amount, order_type, preparing_at, ready_at')
+      .select('id, status, payment_status, payment_method, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, preparing_at, ready_at')
       .gte('created_at', todayBounds.start)
       .lte('created_at', todayBounds.end),
 
     // 6. Yesterday's orders
     adminClient
       .from('orders')
-      .select('total_amount, status, payment_status')
+      .select('id, total_amount, status, payment_status')
       .gte('created_at', yesterdayBounds.start)
       .lte('created_at', yesterdayBounds.end),
 
     // 7. Last 7 days orders (for sales trend)
     adminClient
       .from('orders')
-      .select('created_at, total_amount, status, payment_status')
+      .select('id, created_at, total_amount, status, payment_status')
       .gte('created_at', trendBounds.start)
       .lte('created_at', trendBounds.end),
 
@@ -282,7 +247,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     // 13. Service hours
     adminClient
       .from('service_hours')
-      .select('*')
+      .select('service_type, day_of_week, slot_number, open_time, close_time, is_closed, display_order')
       .in('service_type', ['dine_in', 'delivery'])
       .order('day_of_week', { ascending: true })
       .order('display_order', { ascending: true }),
@@ -290,16 +255,14 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     // 14. Operational status
     adminClient
       .from('operational_status')
-      .select('*')
+      .select('delivery_enabled, takeaway_enabled, reservations_enabled, dine_in_status, dine_in_ordering_enabled, kitchen_busy_mode')
       .maybeSingle(),
 
     // 15. Holiday closures
     adminClient
       .from('holiday_closures')
-      .select('*')
+      .select('id, date, title_pl, title_en, affected_service, is_closed, custom_open_time, custom_close_time')
       .eq('date', todayStr)
-      .eq('is_closed', true)
-      .maybeSingle()
   ]);
 
   if (todayOrders.error) throw todayOrders.error;
@@ -314,24 +277,32 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
   const todayOrderItemsData = (todayOrderItems.data as any[]) || [];
   const upcomingResData = upcomingReservations.data || [];
 
-  // Calculate today's revenue
-  let todayRevenue = 0;
-  let todayPaidCompletedCount = 0;
+  // Calculate today's financials in integer grosz (excluding cancelled/rejected from sales)
+  const completedPaidToday = todayOrdersData.filter(
+    (o) => o.status === 'completed' && o.payment_status === 'paid'
+  );
+  const completedPaidSummary = summarizeFinancialOrders(completedPaidToday);
+  const todayFinancialSummary = summarizeFinancialOrders(todayOrdersData);
+
+  const todayRevenue = completedPaidSummary.paidRevenue;
+  const todayPaidCompletedCount = completedPaidSummary.completedCount;
   let deliveryCount = 0;
   let takeawayCount = 0;
+  let dineInCount = 0;
   let totalPrepTimeSum = 0;
   let totalPrepTimeCount = 0;
 
+  const seenTodayIds = new Set<string>();
   todayOrdersData.forEach(o => {
-    if (o.status === 'completed' && o.payment_status === 'paid') {
-      todayRevenue += o.total_amount || 0;
-      todayPaidCompletedCount++;
+    if (o.id) {
+      if (seenTodayIds.has(o.id)) return;
+      seenTodayIds.add(o.id);
     }
-
-    if (o.order_type === 'delivery') {
-      deliveryCount++;
-    } else if (o.order_type === 'takeaway') {
-      takeawayCount++;
+    if (!isVoidOrderStatus(o.status)) {
+      const channel = normalizeOrderTypeChannel(o.order_type);
+      if (channel === 'delivery') deliveryCount++;
+      else if (channel === 'takeaway') takeawayCount++;
+      else dineInCount++;
     }
 
     if (o.preparing_at && o.ready_at) {
@@ -343,13 +314,11 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     }
   });
 
-  // Calculate yesterday's revenue
-  let yesterdayRevenue = 0;
-  yesterdayOrdersData.forEach(o => {
-    if (o.status === 'completed' && o.payment_status === 'paid') {
-      yesterdayRevenue += o.total_amount || 0;
-    }
-  });
+  // Calculate yesterday's revenue safely in grosz
+  const yesterdayCompletedPaid = yesterdayOrdersData.filter(
+    (o) => o.status === 'completed' && o.payment_status === 'paid'
+  );
+  const yesterdayRevenue = summarizeFinancialOrders(yesterdayCompletedPaid).paidRevenue;
 
   // Calculate most popular item
   const popularItemMap = new Map<string, { namePl: string; nameEn: string; imageUrl: string | null; qty: number }>();
@@ -449,28 +418,36 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     }
   }
 
-  // Calculate Sales Trend (Last 7 days)
-  const salesTrendMap = new Map<string, { date: string; revenue: number; orders: number }>();
+  // Calculate Sales Trend (Last 7 days) using integer grosz
+  const salesTrendGrosz = new Map<string, { date: string; grosz: number; orders: number }>();
   last7DaysStrings.forEach(dStr => {
-    salesTrendMap.set(dStr, { date: dStr, revenue: 0, orders: 0 });
+    salesTrendGrosz.set(dStr, { date: dStr, grosz: 0, orders: 0 });
   });
 
+  const seenTrendIds = new Set<string>();
   trendOrdersData.forEach(o => {
+    if (o.id) {
+      if (seenTrendIds.has(o.id)) return;
+      seenTrendIds.add(o.id);
+    }
     if (o.status === 'completed' && o.payment_status === 'paid') {
-      const orderDateStr = new Date(o.created_at).toLocaleDateString("en-CA", {
-        timeZone: "Europe/Warsaw",
-      });
-      const point = salesTrendMap.get(orderDateStr);
+      const orderDateStr = getWarsawDateStr(o.created_at);
+      const point = salesTrendGrosz.get(orderDateStr);
       if (point) {
-        point.revenue += Number(o.total_amount) || 0;
+        point.grosz += toGrosz(o.total_amount);
         point.orders += 1;
       }
     }
   });
 
-  const salesTrend = Array.from(salesTrendMap.values());
+  const salesTrend = Array.from(salesTrendGrosz.values()).map((d) => ({
+    date: d.date,
+    revenue: fromGrosz(d.grosz),
+    orders: d.orders,
+  }));
 
-  const avgOrderValue = todayPaidCompletedCount > 0 ? todayRevenue / todayPaidCompletedCount : 0;
+  const avgOrderValue =
+    todayPaidCompletedCount > 0 ? fromGrosz(Math.round(completedPaidSummary.grosz.paidRevenue / todayPaidCompletedCount)) : 0;
   const avgPrepTimeMinutes = totalPrepTimeCount > 0 ? totalPrepTimeSum / totalPrepTimeCount : 0;
 
   // Process Recent Activity (Combine last 10 order, reservation, and admin events)
@@ -568,7 +545,13 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     yesterdayRevenue,
     deliveryCount,
     takeawayCount,
-    totalOrdersToday: todayOrdersData.length,
+    dineInCount,
+    totalOrdersToday: deliveryCount + takeawayCount + dineInCount,
+    paidCashRevenue: completedPaidSummary.paidCashTotal,
+    paidCardRevenue: completedPaidSummary.paidCardTotal,
+    paidOnlineRevenue: completedPaidSummary.paidOnlineTotal,
+    unpaidOrdersCount: todayFinancialSummary.unpaidCount,
+    unpaidRevenue: todayFinancialSummary.unpaidRevenue,
     mostPopularItem,
     openingStatus: {
       isOpen,

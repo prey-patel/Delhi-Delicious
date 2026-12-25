@@ -18,7 +18,7 @@ import { validateAdminAccess, validateDeliveryAccess } from '@/lib/auth/guards';
 async function getOrder(supabase: any, id: string) {
   const { data, error } = await supabase
     .from('orders')
-    .select('*')
+    .select('id, status, order_type, payment_status, payment_method, estimated_time, approved_at')
     .eq('id', id)
     .single();
 
@@ -59,7 +59,7 @@ export async function confirmOrderAction(id: string, etaMinutes: number) {
     const now = new Date();
     const estimatedTime = new Date(now.getTime() + etaMinutes * 60000);
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'approved', // database confirm status is 'approved'
@@ -67,11 +67,18 @@ export async function confirmOrderAction(id: string, etaMinutes: number) {
         approved_at: now.toISOString(),
         updated_at: now.toISOString()
       })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in confirmOrderAction:', updateError);
       throw new Error('Failed to update order status in database');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Please refresh.' };
     }
 
     // Trigger customer email notification
@@ -84,6 +91,7 @@ export async function confirmOrderAction(id: string, etaMinutes: number) {
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
+    revalidatePath('/admin/kds', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to confirm order:', err);
@@ -109,18 +117,25 @@ export async function rejectOrderAction(id: string, reason?: string | null) {
 
     const sanitizedReason = sanitizeInput(reason);
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'rejected',
         rejection_reason: sanitizedReason,
         updated_at: new Date().toISOString()
       })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in rejectOrderAction:', updateError);
       throw new Error('Failed to reject order');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Please refresh.' };
     }
 
     // Trigger customer email notification
@@ -128,6 +143,7 @@ export async function rejectOrderAction(id: string, reason?: string | null) {
 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
+    revalidatePath('/admin/kds', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to reject order:', err);
@@ -154,22 +170,31 @@ export async function cancelOrderAction(id: string, reason?: string | null) {
 
     const sanitizedReason = sanitizeInput(reason);
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'cancelled',
         cancellation_reason: sanitizedReason,
         updated_at: new Date().toISOString()
       })
-      .eq('id', id);
+      .eq('id', id)
+      .in('status', allowedStatuses)
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in cancelOrderAction:', updateError);
       throw new Error('Failed to cancel order');
     }
 
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Please refresh.' };
+    }
+
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
+    revalidatePath('/admin/kds', 'layout');
+    revalidatePath('/admin/delivery', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to cancel order:', err);
@@ -197,18 +222,25 @@ export async function markOrderReadyAction(id: string) {
 
     const now = new Date().toISOString();
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'ready_for_pickup',
         ready_at: now,
         updated_at: now
       })
-      .eq('id', id);
+      .eq('id', id)
+      .in('status', allowedStatuses)
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in markOrderReadyAction:', updateError);
       throw new Error('Failed to update order status');
+    }
+
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Please refresh.' };
     }
 
     if (order.order_type === 'takeaway') {
@@ -218,6 +250,7 @@ export async function markOrderReadyAction(id: string) {
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
     revalidatePath('/admin/delivery', 'layout');
+    revalidatePath('/admin/kds', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to mark order ready:', err);
@@ -252,23 +285,31 @@ export async function acceptDeliveryAction(id: string) {
 
     const now = new Date().toISOString();
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'out_for_delivery',
         dispatched_at: now,
         updated_at: now
       })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'ready_for_pickup')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in acceptDeliveryAction:', updateError);
       return { success: false, error: 'Failed to dispatch order.' };
     }
 
+    if (!updatedRow) {
+      return { success: false, error: 'Order was already dispatched or changed concurrently.' };
+    }
+
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
     revalidatePath('/admin/delivery', 'layout');
+    revalidatePath('/admin/kds', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to accept delivery:', err);
@@ -300,18 +341,25 @@ export async function completeOrderAction(id: string, paymentReceived: boolean) 
       updated_at: now
     };
 
-    if (paymentReceived) {
+    if (paymentReceived && order.payment_status !== 'paid') {
       updatePayload.payment_status = 'paid';
     }
 
-    const { error: updateError } = await supabase
+    const { data: completedRow, error: updateError } = await supabase
       .from('orders')
       .update(updatePayload)
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', requiredStatus)
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in completeOrderAction:', updateError);
       throw new Error('Failed to complete order');
+    }
+
+    if (!completedRow) {
+      return { success: false, error: 'Order status changed concurrently. Please refresh.' };
     }
 
     if (order.order_type === 'delivery') {
@@ -321,6 +369,7 @@ export async function completeOrderAction(id: string, paymentReceived: boolean) 
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
     revalidatePath('/admin/delivery', 'layout');
+    revalidatePath('/admin/kds', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to complete order:', err);
@@ -348,21 +397,29 @@ export async function updateOrderEtaAction(id: string, etaMinutes: number) {
     const now = new Date();
     const estimatedTime = new Date(now.getTime() + etaMinutes * 60000);
 
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         estimated_time: estimatedTime.toISOString(),
         updated_at: now.toISOString()
       })
-      .eq('id', id);
+      .eq('id', id)
+      .in('status', allowedStatuses)
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in updateOrderEtaAction:', updateError);
       throw new Error('Failed to update estimated time');
     }
 
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Please refresh.' };
+    }
+
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
+    revalidatePath('/admin/kds', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to update ETA:', err);
@@ -386,22 +443,30 @@ export async function startPreparingOrderAction(id: string) {
     }
 
     const now = new Date().toISOString();
-    const { error: updateError } = await supabase
+    const { data: updatedRow, error: updateError } = await supabase
       .from('orders')
       .update({
         status: 'preparing',
         preparing_at: now,
         updated_at: now
       })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'approved')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Database update failed in startPreparingOrderAction:', updateError);
       throw new Error('Failed to update order status to preparing');
     }
 
+    if (!updatedRow) {
+      return { success: false, error: 'Order status changed concurrently. Please refresh.' };
+    }
+
     revalidatePath('/[locale]/order/status', 'layout');
     revalidatePath('/admin/orders', 'layout');
+    revalidatePath('/admin/kds', 'layout');
     return { success: true };
   } catch (err: any) {
     console.error('Failed to start preparing order:', err);

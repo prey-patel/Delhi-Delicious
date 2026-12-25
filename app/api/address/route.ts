@@ -1,6 +1,5 @@
-import {createHmac} from 'node:crypto'
 import {NextRequest, NextResponse} from 'next/server'
-import {isRateLimited} from '@/lib/security/rate-limit'
+import {isRateLimited, hashRateLimitIdentifier} from '@/lib/security/rate-limit'
 import {z} from 'zod'
 
 const requestSchema=z.union([z.object({
@@ -88,8 +87,14 @@ export async function POST(req:NextRequest){
   const {locale}=parsed.data
   try{
     const ip=req.headers.get('x-forwarded-for')?.split(',')[0].trim()||req.headers.get('x-real-ip')||'unknown'
-    const hash=createHmac('sha256',secret).update('address:'+ip).digest('hex')
-    if((await isRateLimited(hash,'order_status_lookup',40,60)).limited)return reply({},429)
+    const isReverse='latitude' in parsed.data
+    const isPin='latitude' in parsed.data && Boolean(parsed.data.pin)
+    const bucket=isReverse?'reverse_geocode':'address_autocomplete'
+    const limit=isReverse?35:90
+    const windowSeconds=isReverse?300:600
+    const hash=hashRateLimitIdentifier(bucket,secret,ip)
+    // Protect paid Google Places / Geocoding calls fail-closed when limiter DB is unavailable
+    if((await isRateLimited(hash,bucket,limit,windowSeconds,{failClosed:!isPin})).limited)return reply({},429)
     if('latitude' in parsed.data){
       if(parsed.data.pin)return await reversePin(parsed.data.latitude,parsed.data.longitude)
       if(!mapsKey)return unavailable('CONFIG')

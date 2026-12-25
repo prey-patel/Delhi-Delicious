@@ -58,26 +58,42 @@ export async function calculateOrderTotalServerSide(
 ): Promise<PriceCalculationResult> {
   const adminClient = createAdminClient();
 
-  const itemIds = items.map(item => item.menu_item_id);
+  if (!items || items.length === 0) {
+    throw new Error('Order must include at least one item');
+  }
+
+  const quantityByItem = new Map<string, number>();
+  for (const item of items) {
+    if (!item.menu_item_id || !Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new Error('Invalid item quantity');
+    }
+    const nextQty = (quantityByItem.get(item.menu_item_id) || 0) + item.quantity;
+    if (nextQty > 50) {
+      throw new Error('Maximum quantity of 50 per menu item exceeded');
+    }
+    quantityByItem.set(item.menu_item_id, nextQty);
+  }
+
+  const uniqueItemIds = Array.from(quantityByItem.keys());
 
   const [{ data: dbItems, error: itemsError }, { data: packagingRules }, { data: itemPackagingMaps }] =
     await Promise.all([
       adminClient
         .from('menu_items')
         .select('id, name_pl, name_en, price, is_available, is_active, is_deleted, allergens, spiciness')
-        .in('id', itemIds),
+        .in('id', uniqueItemIds),
       adminClient
         .from('packaging_fee_rules')
-        .select('*')
+        .select('id, fee_type, amount, applies_to_delivery, applies_to_takeaway, applies_to_dine_in')
         .eq('is_active', true),
       adminClient
         .from('menu_item_packaging_rules')
-        .select('*')
-        .in('menu_item_id', itemIds)
+        .select('menu_item_id, packaging_fee_rule_id, default_quantity')
+        .in('menu_item_id', uniqueItemIds)
         .eq('is_required', true),
     ]);
 
-  if (itemsError || !dbItems || dbItems.length !== itemIds.length) {
+  if (itemsError || !dbItems || dbItems.length !== uniqueItemIds.length) {
     throw new Error('Some selected items are not available or do not exist');
   }
 

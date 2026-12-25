@@ -15,15 +15,15 @@ type Props = {
 
 const collection = [
   ['delhi-table.avif', 'At our table', 'Przy naszym stole'],
-  ['chef_craft.png', 'At the tandoor', 'Przy piecu tandoor'],
-  ['chicken_biryani.png', 'Chicken biryani', 'Biryani z kurczakiem'],
+  ['chef_craft.webp', 'At the tandoor', 'Przy piecu tandoor'],
+  ['chicken_biryani.webp', 'Chicken biryani', 'Biryani z kurczakiem'],
   ['mixed-sizzler.avif', 'Mixed sizzler', 'Skwierczący półmisek'],
-  ['deepak-chef.jpg', 'Chef Deepak Kumar', 'Szef kuchni Deepak Kumar'],
-  ['garlic_naan.png', 'Garlic naan', 'Naan z czosnkiem'],
-  ['butter_chicken.png', 'Butter chicken', 'Butter chicken'],
-  ['philosophy_curry.png', 'Spices in the kitchen', 'Przyprawy w kuchni'],
-  ['hero_kebabs.png', 'Seekh kebabs', 'Kebaby seekh'],
-  ['dal_makhani.png', 'Dal makhani', 'Dal makhani'],
+  ['deepak-chef.webp', 'Chef Deepak Kumar', 'Szef kuchni Deepak Kumar'],
+  ['garlic_naan.webp', 'Garlic naan', 'Naan z czosnkiem'],
+  ['butter_chicken.webp', 'Butter chicken', 'Butter chicken'],
+  ['philosophy_curry.webp', 'Spices in the kitchen', 'Przyprawy w kuchni'],
+  ['hero_kebabs.webp', 'Seekh kebabs', 'Kebaby seekh'],
+  ['dal_makhani.webp', 'Dal makhani', 'Dal makhani'],
   ['lamb-leg.avif', 'Leg of lamb', 'Udziec jagnięcy'],
 ] as const;
 
@@ -37,8 +37,8 @@ function openingSpread(album: Photo[], local: Photo[]) {
     const name = normalize(file.split('.')[0]);
     return normalize(photo.title).includes(name) || normalize(photo.src.split('?')[0]).includes(name);
   });
-  const extras = ['delhi-table.avif', 'mixed-sizzler.avif', 'garlic_naan.png', 'lamb-leg.avif',
-    'chicken_biryani.png', 'butter_chicken.png', 'dal_makhani.png']
+  const extras = ['delhi-table.avif', 'mixed-sizzler.avif', 'garlic_naan.webp', 'lamb-leg.avif',
+    'chicken_biryani.webp', 'butter_chicken.webp', 'dal_makhani.webp']
     .filter(file => !matches(file))
     .map(file => local.find(photo => photo.id === file))
     .filter((photo): photo is Photo => Boolean(photo));

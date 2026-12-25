@@ -9,6 +9,7 @@ import AdminTopbar from "./admin-topbar";
 import {LoaderCircle, Grid2X2, LayoutDashboard, ShoppingBag, CalendarDays, ChefHat, BookOpen, Settings, Users, ChartNoAxesCombined, Activity, ClipboardList, Truck, Mail, Layers, Star, X, Search, ArrowUpRight} from 'lucide-react';
 import {ROUTES} from '@/lib/routes/path';
 import {useAdminSidebarBadges} from '@/hooks/use-admin-sidebar-badges';
+import { canRoleSeeNavHref, getRoleLandingPage, type UserRole } from '@/lib/auth/roles';
 
 const a = ROUTES.admin;
 // Warm only JS on navigation intent. Fetch live records on the actual visit.
@@ -51,11 +52,22 @@ const groups = [
   ]}
 ];
 
-export default function AdminSidebar({isOpen,onOpen,onClose}:{isOpen:boolean;onOpen:()=>void;onClose:()=>void}) {
+export default function AdminSidebar({
+  isOpen,
+  onOpen,
+  onClose,
+  role = null,
+}: {
+  isOpen: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+  role?: UserRole | null;
+}) {
   const pathname = usePathname();
   const locale = useLocale();
   const i = locale==='pl' ? 1 : 0;
-  const {ordersApprovalCount,kdsCount,reservationsCount,deliveryCount,inquiriesCount}=useAdminSidebarBadges();
+  const {ordersApprovalCount,kdsCount,reservationsCount,deliveryCount,inquiriesCount,role:resolvedRole}=useAdminSidebarBadges(role);
+  const activeRole = role ?? resolvedRole;
   const counts:Record<string,number> = {
     [a.orders]:ordersApprovalCount,[a.kds]:kdsCount,[a.reservations]:reservationsCount,
     [a.delivery]:deliveryCount,[a.inquiries]:inquiriesCount
@@ -68,9 +80,24 @@ export default function AdminSidebar({isOpen,onOpen,onClose}:{isOpen:boolean;onO
   },[isOpen]);
   const active=(href:string)=>pathname===href || (href!==a.dashboard && pathname.startsWith(href+'/'));
   const normalize=(s:string)=>s.toLowerCase().replaceAll('ł','l').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const filtered=groups.map(group=>({...group,items:group.items.filter(item=>normalize(item.label.join(' ')).includes(normalize(query.trim())))}));
+  const allowedGroups = groups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => canRoleSeeNavHref(activeRole, item.href)),
+    }))
+    .filter(group => group.items.length > 0);
+  const filtered = allowedGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => normalize(item.label.join(' ')).includes(normalize(query.trim()))),
+    }))
+    .filter(group => group.items.length > 0);
   const badge=(href:string)=>counts[href]>0 ? <b>{counts[href]}</b> : null;
-  const primary=[...groups[0].items.slice(0,4),groups[1].items[2]];
+  const primary =
+    activeRole === 'owner' || activeRole === 'manager'
+      ? [...groups[0].items.slice(0, 4), groups[1].items[2]]
+      : allowedGroups.flatMap(g => g.items);
+  const landingHref = getRoleLandingPage(activeRole);
   const more=i?'Wszystkie narzędzia':'All tools';
   useEffect(()=>{
     function shortcut(e:KeyboardEvent){
@@ -85,8 +112,8 @@ export default function AdminSidebar({isOpen,onOpen,onClose}:{isOpen:boolean;onO
   },[onOpen]);
   return <>
     <header className="station">
-      <Link href={a.dashboard} className="station-name">
-        <Image src="/images/logo.png" width={44} height={44} alt=""/>
+      <Link href={landingHref} className="station-name">
+        <Image src="/images/logo.webp" width={44} height={44} alt=""/>
         <span>Delhi Delicious<small>Ząbki</small></span>
       </Link>
       <nav aria-label={i?'Obsługa':'Service'}>
@@ -95,9 +122,11 @@ export default function AdminSidebar({isOpen,onOpen,onClose}:{isOpen:boolean;onO
           aria-current={active(href)?'page':undefined}>
           <NavIcon icon={Icon}/><span>{label[i]}</span>{badge(href)}
         </Link>)}
-        <button onClick={onOpen} aria-expanded={isOpen} aria-haspopup="dialog" title={more+' (Ctrl K)'}>
-          <Grid2X2 size={18}/><span>{i?'Więcej':'More'}</span>
-        </button>
+        {allowedGroups.flatMap(g => g.items).length > primary.length && (
+          <button onClick={onOpen} aria-expanded={isOpen} aria-haspopup="dialog" title={more+' (Ctrl K)'}>
+            <Grid2X2 size={18}/><span>{i?'Więcej':'More'}</span>
+          </button>
+        )}
       </nav>
       <AdminTopbar/>
     </header>

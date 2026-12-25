@@ -1,23 +1,14 @@
 'use server';
 
+import { restaurant } from '@/config/restaurant';
+import { getPublicSystemSettings } from '@/lib/supabase/settings';
+import { escapeHtml, escapeHtmlMultiline, sanitizeEmailHeaderText } from '@/lib/security/html';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendEmailViaBrevo } from '@/lib/email/brevo';
 import { validateAdminAccess } from '@/lib/auth/guards';
 import { z } from 'zod';
-
-/**
- * Escapes HTML special characters to prevent HTML injection in email templates.
- */
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
 
 /**
  * Updates the status of a contact inquiry (e.g. read, archived).
@@ -57,7 +48,7 @@ export async function replyToInquiryAction(id: string, replyText: string) {
     // 1. Fetch original inquiry
     const { data: inquiry, error: fetchError } = await supabase
       .from('contact_inquiries')
-      .select('*')
+      .select('id, name, email, subject, message, status')
       .eq('id', id)
       .single();
 
@@ -65,27 +56,32 @@ export async function replyToInquiryAction(id: string, replyText: string) {
       throw new Error('Inquiry not found');
     }
 
+    const settings = await getPublicSystemSettings();
+    const signatureAddress = settings.restaurant_full_address || settings.restaurant_address || restaurant.address;
+    const signaturePhone = settings.restaurant_phone || '739 683 485';
+
     // 2. Send email via Brevo
-    const emailSubject = `Re: ${inquiry.subject}`;
+    const safeSubject = sanitizeEmailHeaderText(inquiry.subject || 'Inquiry', 160);
+    const emailSubject = `Re: ${safeSubject}`;
     const emailHtml = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eaeaea; border-radius: 12px; background-color: #ffffff;">
-        <h2 style="color: #d4af37; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 0;">Reply from Delhi Delicious</h2>
+        <h2 style="color: #963d14; border-bottom: 2px solid #d4af37; padding-bottom: 10px; margin-top: 0;">Reply from Delhi Delicious</h2>
         <p>Dear ${escapeHtml(inquiry.name)},</p>
         
-        <div style="background-color: #fafafa; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #eaeaea; color: #333; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(validatedReplyText)}</div>
+        <div style="background-color: #fafafa; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #eaeaea; color: #333; line-height: 1.6;">${escapeHtmlMultiline(validatedReplyText)}</div>
 
         <hr style="border: 0; border-top: 1px solid #eaeaea; margin: 25px 0;" />
         
         <p style="font-size: 12px; color: #777;"><strong>Original Message:</strong></p>
         <blockquote style="font-size: 12px; color: #555; background-color: #f9f9f9; padding: 12px; border-left: 3px solid #ccc; margin: 10px 0; font-style: italic;">
-          ${escapeHtml(inquiry.message).replace(/\n/g, '<br />')}
+          ${escapeHtmlMultiline(inquiry.message)}
         </blockquote>
         
         <p style="font-size: 12px; color: #777; margin-top: 25px;">
           Best regards,<br />
-          <strong>Delhi Delicious Team</strong><br />
-          ul. Władysława Sikorskiego 33/48, Ząbki<br />
-          Phone: 739683485
+          <strong>${escapeHtml(settings.restaurant_name || restaurant.name)} Team</strong><br />
+          ${escapeHtml(signatureAddress)}<br />
+          Phone: ${escapeHtml(signaturePhone)}
         </p>
       </div>
     `;

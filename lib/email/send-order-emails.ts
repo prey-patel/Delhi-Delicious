@@ -11,26 +11,10 @@ import {
   getOrderDeliveredCustomerTemplate,
   getOrderNewAdminTemplate
 } from "./templates/orders";
-import { headers } from "next/headers";
+import { getCanonicalAppUrl } from "@/lib/seo/site-url";
 
 async function getBaseUrl(): Promise<string> {
-  try {
-    const headersList = await headers();
-    const host = headersList.get("host");
-    const proto = headersList.get("x-forwarded-proto") || "http";
-    if (host) {
-      return `${proto}://${host}`;
-    }
-  } catch (e) {
-    // headers() throws if called outside request context (e.g. static rendering, background tasks)
-  }
-  return (
-    process.env.APP_BASE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "") ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    "http://localhost:3000"
-  );
+  return getCanonicalAppUrl();
 }
 
 const EMAIL_ENABLED = process.env.EMAIL_ENABLED === "true";

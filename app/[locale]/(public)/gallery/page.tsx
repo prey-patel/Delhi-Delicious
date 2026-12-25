@@ -1,8 +1,9 @@
 import { pageMetadata } from '@/lib/seo/metadata';
 import { setRequestLocale } from 'next-intl/server';
-import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { getPublicGalleryImages } from '@/lib/supabase/gallery';
 import GalleryClient from '@/components/public/gallery/gallery-client';
+
+export const revalidate = 1800;
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -16,40 +17,14 @@ export default async function GalleryPage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const dbImages: {
-    id: string;
-    url: string;
-    bucket: string;
-    alt_text_pl: string | null;
-    alt_text_en: string | null;
-  }[] = [];
-
-  // Query database-managed approved media gallery assets
-  try {
-    const supabase = await createClient();
-    const { data: assets } = await supabase
-      .from('media_assets')
-      .select('id, bucket, file_path, alt_text_pl, alt_text_en')
-      .eq('is_approved', true)
-      .eq('is_public', true)
-      .eq('bucket', 'gallery-images')
-      .order('created_at', { ascending: false });
-
-    if (assets && assets.length > 0) {
-      const adminClient = createAdminClient();
-      const { data: links, error } = await adminClient.storage
-        .from('gallery-images')
-        .createSignedUrls(assets.map(asset => asset.file_path), 3600);
-      if (error) throw error;
-      const urls = new Map(links.map(link => [link.path, link.signedUrl]));
-      for (const asset of assets) {
-        const url = urls.get(asset.file_path);
-        if (url) dbImages.push({ ...asset, url });
-      }
-    }
-  } catch (err) {
-    console.error('Gallery images unavailable:', err);
-  }
+  const images = await getPublicGalleryImages();
+  const dbImages = images.map((img) => ({
+    id: img.id,
+    url: img.src,
+    bucket: 'gallery-images',
+    alt_text_pl: img.alt_pl,
+    alt_text_en: img.alt_en,
+  }));
 
   return <GalleryClient locale={locale} dbImages={dbImages} />;
 }

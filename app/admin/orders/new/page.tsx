@@ -1,34 +1,14 @@
 import React from "react";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { requireAdminPageRoles } from "@/lib/auth/guards";
+import { MANAGEMENT_ROLES } from "@/lib/auth/roles";
 import ManualOrderForm from "./manual-order-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewManualOrderPage() {
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  // 1. Auth Check
-  if (authError || !user) {
-    redirect("/admin/login");
-  }
-
-  // 2. Role Check (Only owner and manager allowed)
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    redirect("/admin/login");
-  }
-
-  if (profile.role !== "owner" && profile.role !== "manager") {
-    // Strictly block kitchen and staff from accessing this page
-    redirect("/admin/login");
-  }
 
   // 3. Fetch menu items & categories in parallel
   const [menuItemsRes, categoriesRes] = await Promise.all([

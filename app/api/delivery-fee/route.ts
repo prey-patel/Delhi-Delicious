@@ -3,8 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { geocodeAddressGoogle, calculateRouteGoogle } from '@/lib/delivery/google-maps';
 import { geocodeRestaurantAddress } from '@/lib/delivery/distance';
 
-import crypto from 'crypto';
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
 
 export interface DeliveryFeeResult {
   success: true;
@@ -49,10 +48,10 @@ export async function POST(req: NextRequest): Promise<NextResponse<DeliveryFeeRe
       { status: 500 }
     );
   }
-  const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
+  const ipHash = hashRateLimitIdentifier('delivery_fee', secret, ip);
 
   try {
-    const rateCheck = await isRateLimited(ipHash, 'order_status_lookup', 30, 60); // max 30 lookups per minute
+    const rateCheck = await isRateLimited(ipHash, 'delivery_fee', 40, 300, { failClosed: true });
     if (rateCheck.limited) {
       return NextResponse.json(
         { success: false, error: 'Too many requests. Please wait a moment.', code: 'RATE_LIMITED' },
@@ -60,8 +59,11 @@ export async function POST(req: NextRequest): Promise<NextResponse<DeliveryFeeRe
       );
     }
   } catch (rateErr) {
-    console.error('[/api/delivery-fee] Rate check error:', rateErr);
-    // Continue gracefully if DB rate limiting is temporarily unavailable
+    console.error('[/api/delivery-fee] Rate limiter unavailable (protecting Maps API):', rateErr);
+    return NextResponse.json(
+      { success: false, error: 'Delivery calculation temporarily unavailable. Please try again shortly.', code: 'SERVER_ERROR' },
+      { status: 503 }
+    );
   }
 
   // 2. Parse + validate request body

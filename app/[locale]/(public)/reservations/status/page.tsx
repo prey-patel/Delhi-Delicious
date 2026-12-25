@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { isRateLimited } from '@/lib/security/rate-limit';
+import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
 import PageTransition from '@/components/ui/page-transition';
 import StatusPill from '@/components/ui/status-pill';
 import { Calendar, Users, Clock, AlertTriangle } from 'lucide-react';
@@ -61,15 +61,14 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
     const ip = headersList.get('x-forwarded-for')?.split(',')[0] || headersList.get('x-real-ip') || '127.0.0.1';
     const secret = process.env.RESERVATION_IP_HASH_SECRET;
     if (secret) {
-      const ipHash = crypto.createHmac('sha256', secret).update(ip).digest('hex');
+      const ipHash = hashRateLimitIdentifier('reservation_status_lookup', secret, ip);
       try {
-        const rateCheck = await isRateLimited(ipHash, 'reservation_status_lookup', 30, 60); // 30 requests per minute
+        const rateCheck = await isRateLimited(ipHash, 'reservation_status_lookup', 45, 60, { failClosed: false });
         if (rateCheck.limited) {
           isLimited = true;
           retryAfter = rateCheck.retryAfterSeconds;
         }
       } catch (err) {
-        // Fail-closed fallback: return rate limited
         isLimited = true;
         retryAfter = 60;
       }
@@ -83,7 +82,7 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
   if (isLimited) {
     return (
       <PageTransition>
-        <GuestScene image="dining_ambience.png">
+        <GuestScene image="dining_ambience.webp">
           <div className={styles.notice}>
             <AlertTriangle className="w-12 h-12 text-red-500 mx-auto" />
             <h1 className="text-2xl font-serif font-bold text-foreground">
@@ -118,7 +117,7 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
   if (!reservation) {
     return (
       <PageTransition>
-        <GuestScene image="dining_ambience.png">
+        <GuestScene image="dining_ambience.webp">
           <div className={styles.notice}>
             <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto" />
             <h1 className="text-2xl font-serif font-bold text-foreground">
@@ -152,18 +151,20 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
     year: 'numeric',
     month: 'long',
     day: 'numeric',
+    timeZone: 'Europe/Warsaw',
   });
 
   const formattedTime = startDateTime.toLocaleTimeString(locale === 'pl' ? 'pl-PL' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
+    timeZone: 'Europe/Warsaw',
   });
 
   return (
     <PageTransition>
       <ReservationStatusRealtimeListener reservationId={id!} />
-      <GuestScene image="dining_ambience.png">
+      <GuestScene image="dining_ambience.webp">
         <div className={styles.pass}>
           <div>
             <p className={styles.eyebrow}>{t('trackTitle')}</p>
@@ -198,11 +199,11 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
 
               {/* Rejection / Cancellation Reason (If available) */}
               {reservation.status === 'rejected' && reservation.rejection_reason && (
-                <div className="p-4 rounded border border-red-500/25 bg-red-500/5 text-sm text-red-300/90 space-y-1">
-                  <span className="font-bold uppercase tracking-wider text-sm block text-red-400">
+                <div className="p-4 rounded border border-red-200 bg-red-50 text-sm text-red-900 space-y-1">
+                  <span className="font-bold uppercase tracking-wider text-sm block text-red-900">
                     {locale === 'pl' ? 'Powód odrzucenia:' : 'Reason for rejection:'}
                   </span>
-                  <p className="italic font-light">&quot;{reservation.rejection_reason}&quot;</p>
+                  <p className="italic">&quot;{reservation.rejection_reason}&quot;</p>
                 </div>
               )}
               {reservation.status === 'cancelled' && reservation.cancellation_reason && (

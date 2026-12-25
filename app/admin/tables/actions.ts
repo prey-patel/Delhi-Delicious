@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import crypto from 'crypto';
 import { z } from 'zod';
-import { validateAdminAccess } from '@/lib/auth/guards';
+import { validateAdminAccess, validateDeliveryAccess } from '@/lib/auth/guards';
 
 export async function createTableAction(tableNumber: number, capacity: number, section: string, notes?: string | null) {
   try {
@@ -138,11 +138,55 @@ export async function regenerateQrTokenAction(id: string) {
   }
 }
 
-export async function closeTableSessionAction(sessionId: string) {
+export async function closeTableSessionAction(sessionId: string, expectedOrderIds?: string[]) {
   try {
-    await validateAdminAccess();
-    const { error } = await createAdminClient().rpc('settle_dining_visit',{p_visit:sessionId});
-    if (error) return { success: false, error: 'Could not settle table' };
+    await validateDeliveryAccess();
+    const adminClient = createAdminClient();
+
+    const { data: activeOrders, error: checkErr } = await adminClient
+      .from('orders')
+      .select('id, status, payment_status')
+      .eq('table_session_id', sessionId)
+      .eq('order_type', 'dine_in')
+      .not('status', 'in', '("cancelled","rejected")');
+
+    if (checkErr) throw checkErr;
+
+    const unfinished = (activeOrders || []).filter((o: any) =>
+      ['pending', 'approved', 'preparing'].includes(o.status)
+    );
+    if (unfinished.length > 0) {
+      return {
+        success: false,
+        error: 'Cannot close table while orders are still pending or in preparation.'
+      };
+    }
+
+    if (Array.isArray(expectedOrderIds)) {
+      const currentUnpaidIds = (activeOrders || [])
+        .filter((o: any) => o.payment_status !== 'paid')
+        .map((o: any) => o.id)
+        .sort();
+      const expectedSorted = [...expectedOrderIds].sort();
+      if (currentUnpaidIds.join(',') !== expectedSorted.join(',')) {
+        return {
+          success: false,
+          error: 'Orders for this table changed since last view. Refresh before settling.'
+        };
+      }
+    }
+
+    const rpcArgs = Array.isArray(expectedOrderIds)
+      ? { p_visit: sessionId, p_expected_order_ids: expectedOrderIds }
+      : { p_visit: sessionId };
+
+    let { error } = await adminClient.rpc('settle_dining_visit', rpcArgs);
+    if (error && (error.code === 'PGRST202' || error.message?.includes('p_expected_order_ids'))) {
+      const retry = await adminClient.rpc('settle_dining_visit', { p_visit: sessionId });
+      error = retry.error;
+    }
+
+    if (error) return { success: false, error: error.message || 'Could not settle table' };
     revalidatePath('/admin/tables', 'layout');
     revalidatePath('/admin/orders', 'layout');
     return { success: true };

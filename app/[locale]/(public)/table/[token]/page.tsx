@@ -6,6 +6,7 @@ import SectionContainer from '@/components/ui/section-container';
 import { getPublicMenuData } from '@/lib/supabase/menu';
 import { createAdminClient } from '@/lib/supabase/admin';
 import DineInOrderClient from '@/components/public/table/dine-in-order-client';
+import { addDaysWarsaw, getDayOfWeekWarsaw, getWarsawParts, isTimeInWindow } from '@/lib/time/warsaw';
 
 type Props = {
   params: Promise<{ locale: string; token: string }>;
@@ -44,41 +45,90 @@ export default async function TableOrderingPage({ params }: Props) {
     return notFound();
   }
 
-  // 3. Check service hours
-  const nowInWarsaw = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
-  const dayOfWeek = nowInWarsaw.getDay();
-  const currentHour = String(nowInWarsaw.getHours()).padStart(2, '0');
-  const currentMinute = String(nowInWarsaw.getMinutes()).padStart(2, '0');
-  const currentTimeStr = `${currentHour}:${currentMinute}:00`;
+  if (!table.is_active) {
+    return (
+      <PageTransition>
+        <SectionContainer className="py-16">
+          <div className="max-w-md mx-auto text-center space-y-4 rounded-2xl border border-amber-500/25 bg-card p-8">
+            <h1 className="text-2xl font-serif font-bold text-foreground">
+              {locale === 'pl' ? `Stolik ${table.table_number} jest obecnie niedostępny` : `Table ${table.table_number} is Currently Inactive`}
+            </h1>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {locale === 'pl'
+                ? 'Ten stolik został dezaktywowany przez obsługę restauracji. Poproś kelnera o aktywny stolik lub kod QR.'
+                : 'This table has been deactivated by restaurant staff. Please ask a waiter for an active table or QR code.'}
+            </p>
+          </div>
+        </SectionContainer>
+      </PageTransition>
+    );
+  }
 
-  const [{ data: opStatus }, { data: serviceHour }, { data: activeSession }, { categories, items }] = await Promise.all([
+  // 3. Check service hours & holidays in Europe/Warsaw
+  const nowParts = getWarsawParts();
+  const todayStr = nowParts.dateStr;
+  const yesterdayStr = addDaysWarsaw(todayStr, -1);
+  const dayOfWeek = getDayOfWeekWarsaw(todayStr);
+  const yesterdayDow = getDayOfWeekWarsaw(yesterdayStr);
+
+  const [{ data: opStatus }, { data: holidays }, { data: serviceHours }, { data: activeSession }, { categories, items }] = await Promise.all([
     adminClient
-    .from('operational_status')
-    .select('dine_in_ordering_enabled')
-    .single(),
+      .from('operational_status')
+      .select('dine_in_ordering_enabled, dine_in_status')
+      .single(),
     adminClient
-    .from('service_hours')
-    .select('open_time, close_time, is_closed')
-    .eq('service_type', 'dine_in')
-    .eq('day_of_week', dayOfWeek)
-    .maybeSingle(),
+      .from('holiday_closures')
+      .select('date, affected_service, is_closed, custom_open_time, custom_close_time')
+      .in('date', [todayStr, yesterdayStr])
+      .in('affected_service', ['all', 'dine_in']),
     adminClient
-    .from('table_sessions')
-    .select('id, customer_name, status')
-    .eq('table_id', table.id)
-    .eq('status', 'active')
-    .maybeSingle(),
+      .from('service_hours')
+      .select('day_of_week, open_time, close_time, is_closed')
+      .eq('service_type', 'dine_in')
+      .in('day_of_week', [dayOfWeek, yesterdayDow]),
+    adminClient
+      .from('table_sessions')
+      .select('id, customer_name, status')
+      .eq('table_id', table.id)
+      .eq('status', 'active')
+      .maybeSingle(),
     getPublicMenuData(),
   ]);
 
-  const isClosedToday = serviceHour?.is_closed ?? false;
-  const isOutsideHours = serviceHour 
-    ? (currentTimeStr < serviceHour.open_time || currentTimeStr > serviceHour.close_time) 
-    : false;
+  const todayHoliday = (holidays || []).find((h: any) => h.date === todayStr);
+  const yesterdayHoliday = (holidays || []).find((h: any) => h.date === yesterdayStr);
+  const todaySlots = (serviceHours || []).filter((h: any) => h.day_of_week === dayOfWeek);
+  const yesterdaySlots = (serviceHours || []).filter((h: any) => h.day_of_week === yesterdayDow);
 
-  const serviceHoursDisplay = serviceHour 
-    ? `${serviceHour.open_time.substring(0, 5)} - ${serviceHour.close_time.substring(0, 5)}`
-    : null;
+  const isHolidayClosed = !!todayHoliday?.is_closed;
+  const hasHolidayCustomHours = !!(todayHoliday && !todayHoliday.is_closed && todayHoliday.custom_open_time && todayHoliday.custom_close_time);
+  const activeTodaySlots = todaySlots.filter((h: any) => !h.is_closed);
+
+  const isClosedToday =
+    isHolidayClosed ||
+    opStatus?.dine_in_status === 'closed' ||
+    (!hasHolidayCustomHours && todaySlots.length > 0 && activeTodaySlots.length === 0);
+
+  const isOpenTodayNow = hasHolidayCustomHours && todayHoliday
+    ? isTimeInWindow(nowParts.timeMinutes, todayHoliday.custom_open_time, todayHoliday.custom_close_time)
+    : activeTodaySlots.length === 0
+      ? todaySlots.length === 0
+      : activeTodaySlots.some((s: any) => isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time));
+
+  const isCarryoverOpen = yesterdayHoliday
+    ? (!yesterdayHoliday.is_closed && !!yesterdayHoliday.custom_open_time && !!yesterdayHoliday.custom_close_time &&
+        isTimeInWindow(nowParts.timeMinutes, yesterdayHoliday.custom_open_time, yesterdayHoliday.custom_close_time, true))
+    : yesterdaySlots.some((s: any) =>
+        !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time, true)
+      );
+
+  const isOutsideHours = !isClosedToday && !isOpenTodayNow && !isCarryoverOpen;
+
+  const serviceHoursDisplay = hasHolidayCustomHours && todayHoliday
+    ? `${todayHoliday.custom_open_time.substring(0, 5)} - ${todayHoliday.custom_close_time.substring(0, 5)}`
+    : activeTodaySlots.length > 0
+      ? `${activeTodaySlots[0].open_time.substring(0, 5)} - ${activeTodaySlots[0].close_time.substring(0, 5)}`
+      : null;
 
   const availableItems = items.filter(item => item.is_available);
 

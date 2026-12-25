@@ -182,7 +182,9 @@ export default function OrderDetailsClient({
         const supabase = createClient();
         const { data: orderData, error: orderErr } = await supabase
           .from('orders')
-          .select('*')
+          .select(
+            'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_apartment, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at'
+          )
           .eq('id', activePastOrderId)
           .single();
 
@@ -190,7 +192,7 @@ export default function OrderDetailsClient({
 
         const { data: itemsData, error: itemsErr } = await supabase
           .from('order_items')
-          .select('*')
+          .select('id, menu_item_id, item_name_en, item_name_pl, quantity, unit_price, line_total, customer_notes')
           .eq('order_id', activePastOrderId);
 
         if (itemsErr) throw itemsErr;

@@ -34,30 +34,30 @@ export default async function Footer() {
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
   return (
-    <footer className="w-full border-t border-primary/20 bg-[#050B1E] py-12 text-muted-foreground mt-auto font-sans" aria-label="Footer">
+    <footer className="w-full border-t border-primary/20 bg-[#f9f2ea] py-12 text-[#271610] mt-auto font-sans" aria-label="Footer">
       <div className="container mx-auto px-4 grid grid-cols-1 md:grid-cols-3 gap-8">
         
         {/* Restaurant Contact Section */}
         <div className="flex flex-col space-y-3 text-left">
           <Link href={ROUTES.home} className="inline-block w-fit">
             <Image
-              src="/images/logo.png"
+              src="/images/logo.webp"
               alt="Delhi Delicious Logo"
               width={140}
               height={64}
-              className="h-16 w-auto object-contain hover:brightness-110 transition-all"
+              className="h-16 w-auto object-contain hover:brightness-105 transition-all"
             />
           </Link>
           <a 
             href={mapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs sm:text-sm leading-relaxed text-muted-foreground/80 hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded hover:underline"
+            className="text-xs sm:text-sm leading-relaxed text-[#5a4236] hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded hover:underline"
           >
             {address}
           </a>
-          <p className="text-xs sm:text-sm text-muted-foreground/80">Tel: <span className="font-semibold text-primary font-mono">{formatPhone(phone)}</span></p>
-          <p className="text-xs sm:text-sm text-muted-foreground/80">Email: {email}</p>
+          <p className="text-xs sm:text-sm text-[#5a4236]">Tel: <span className="font-semibold text-primary font-mono">{formatPhone(phone)}</span></p>
+          <p className="text-xs sm:text-sm text-[#5a4236]">Email: {email}</p>
         </div>
 
         {/* Column 2: Today's Hours (Dynamic Status) */}
@@ -70,23 +70,25 @@ export default async function Footer() {
 
         {/* Column 3: Quick Links */}
         <div className="flex flex-col space-y-3 text-left">
-          <h4 className="font-bold text-foreground text-xs uppercase tracking-widest border-b border-primary/10 pb-2">
+          <h4 className="font-bold text-[#271610] text-xs uppercase tracking-widest border-b border-primary/15 pb-2">
             {locale === 'pl' ? 'Szybkie Linki' : 'Quick Links'}
           </h4>
-          <nav className="grid grid-cols-2 gap-2 text-xs sm:text-sm" aria-label="Menu stópki / Footer navigation">
-            <Link href={ROUTES.home} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('home')}</Link>
-            <Link href={ROUTES.menu} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('menu')}</Link>
-            <Link href={ROUTES.delivery} className="hover:text-primary p-0.5">{locale === 'pl' ? 'Zasięg i koszty dostawy' : 'Delivery areas and fees'}</Link>
-            <Link href={ROUTES.order} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('orderOnline')}</Link>
-            <Link href={ROUTES.reservations} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('reservations')}</Link>
-            <Link href={ROUTES.story} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('story')}</Link>
-            <Link href={ROUTES.contact} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5">{t('contact')}</Link>
+          <nav className="grid grid-cols-2 gap-2 text-xs sm:text-sm text-[#4f3b31]" aria-label="Menu stopki / Footer navigation">
+            <Link href={ROUTES.home} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{t('home')}</Link>
+            <Link href={ROUTES.menu} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{t('menu')}</Link>
+            <Link href={ROUTES.gallery} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{t('gallery')}</Link>
+            <Link href={ROUTES.delivery} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{locale === 'pl' ? 'Zasięg dostawy' : 'Delivery areas'}</Link>
+            <Link href={ROUTES.order} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{t('orderOnline')}</Link>
+            <Link href="/my-status" className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{locale === 'pl' ? 'Śledź zamówienie' : 'Track order'}</Link>
+            <Link href={ROUTES.reservations} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{t('reservations')}</Link>
+            <Link href={ROUTES.story} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{t('story')}</Link>
+            <Link href={ROUTES.contact} className="hover:text-primary transition-colors focus-visible:ring-1 focus-visible:ring-primary rounded py-1.5 px-0.5">{t('contact')}</Link>
           </nav>
         </div>
       </div>
 
       {/* Footer Bottom: Copyright & Policies */}
-      <div className="container mx-auto px-4 mt-8 pt-6 border-t border-primary/10 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] sm:text-xs">
+      <div className="container mx-auto px-4 mt-8 pt-6 border-t border-primary/15 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] sm:text-xs text-[#5a4236]">
         <p>&copy; {new Date().getFullYear()} Delhi Delicious. Wszelkie prawa zastrzeżone / All rights reserved.</p>
         <nav className="flex flex-wrap gap-x-3 gap-y-1 justify-center" aria-label="Polityki / Policies">
           <Link href={ROUTES.privacy} className="hover:text-primary transition-colors">Polityka Prywatności / Privacy Policy</Link>

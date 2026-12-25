@@ -9,13 +9,21 @@ import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import { AdminAlertsProvider } from '@/components/admin/alerts/admin-alerts-context';
 import { AutoplayUnlockOverlay } from '@/components/admin/alerts/autoplay-unlock-overlay';
 import { useAdminPushRegister } from '@/hooks/use-admin-push-register';
+import type { UserRole } from '@/lib/auth/roles';
 
-export default function AdminLayoutClient({ children }: { children: ReactNode }) {
+export default function AdminLayoutClient({
+  children,
+  role = null,
+}: {
+  children: ReactNode;
+  role?: UserRole | null;
+}) {
   useScreenWakeLock();
   const pathname = usePathname();
-  const isLoginPage = pathname === '/admin/login';
+  const isLoginPage = pathname === '/admin/login' || pathname.startsWith('/admin/email-actions/');
   useAdminPushRegister(!isLoginPage);
   const isKdsPage = pathname === '/admin/kds';
+  const isManagerOrOwner = role === 'owner' || role === 'manager';
   const [kdsTheme, setKdsTheme] = useState<'dark' | 'light'>('light');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -73,34 +81,36 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
   }
 
   return (
-    <AdminAlertsProvider>
+    <AdminAlertsProvider enabled={isManagerOrOwner}>
 
       <div 
         className="dd-work flex flex-col w-full admin-theme bg-background text-foreground notranslate relative"
         translate="no"
       >
         <RealtimeTableListener
-          channelName="admin-global-realtime"
-          tables={[
-            'system_settings',
-            'operational_status',
-            'service_hours',
-            'holiday_closures',
-            'categories',
-            'menu_items',
-            'delivery_fee_rules',
-            'packaging_fee_rules',
-            'site_content',
-            'dining_tables',
-            // The live boards already subscribe and refresh their own data.
-            ...(['/admin/delivery', '/admin/orders'].includes(pathname) ? [] : ['orders', 'order_items']),
-            'reservations'
-          ]}
+          channelName={`admin-global-realtime-${role || 'guest'}`}
+          tables={
+            isManagerOrOwner
+              ? [
+                  'operational_status',
+                  // The live boards already subscribe and refresh their own data.
+                  ...(['/admin/delivery', '/admin/orders'].includes(pathname) ? [] : ['orders']),
+                  ...(pathname === '/admin/reservations' ? [] : ['reservations']),
+                ]
+              : role === 'staff' && pathname === '/admin/tables'
+              ? ['operational_status']
+              : []
+          }
         />
-        <AdminSidebar onOpen={() => setIsSidebarOpen(true)} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+        <AdminSidebar
+          role={role}
+          onOpen={() => setIsSidebarOpen(true)}
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
+        />
         
         <div className="dd-body min-w-0 flex-1 flex flex-col overflow-hidden">
-          <AutoplayUnlockOverlay />
+          {isManagerOrOwner && <AutoplayUnlockOverlay />}
           <main data-route={pathname.split('/')[2] || "home"} key={pathname} className="dd-main flex-1 overflow-auto bg-background">
             {children}
           </main>

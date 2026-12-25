@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { addDaysWarsaw, getWarsawDateStr } from "@/lib/time/warsaw";
 
 export interface MetricValue {
   value: number | null; // null represents "Not enough data"
@@ -72,12 +73,12 @@ export async function fetchPerformanceRawData(
   const [ordersRes, reservationsRes] = await Promise.all([
     adminClient
       .from("orders")
-      .select("*")
+      .select("id, order_type, approved_at, preparing_at, ready_at, dispatched_at, completed_at, estimated_time, created_at")
       .gte("created_at", startDateUtc)
       .lte("created_at", endDateUtc),
     adminClient
       .from("reservations")
-      .select("*")
+      .select("id, status, created_at")
       .gte("created_at", startDateUtc)
       .lte("created_at", endDateUtc),
   ]);
@@ -94,7 +95,7 @@ export async function fetchPerformanceRawData(
   if (resIds.length > 0) {
     const { data: events, error: eventsErr } = await adminClient
       .from("reservation_status_events")
-      .select("*")
+      .select("reservation_id, new_status, created_at")
       .in("reservation_id", resIds)
       .order("created_at", { ascending: true });
     if (!eventsErr && events) {
@@ -203,15 +204,12 @@ export async function fetchPerformanceRawData(
 
   // 5. Build Daily Performance Breakdown Table
   const dailyBreakdownMap = new Map<string, DailyPerformancePoint>();
-  const current = new Date(localStartDate);
-  const end = new Date(localEndDate);
+  let cursorDateStr = getWarsawDateStr(localStartDate);
+  const endDateStr = getWarsawDateStr(localEndDate);
 
-  while (current <= end) {
-    const dateStr = current.toLocaleDateString("en-CA", {
-      timeZone: "Europe/Warsaw",
-    });
-    dailyBreakdownMap.set(dateStr, {
-      date: dateStr,
+  while (cursorDateStr <= endDateStr) {
+    dailyBreakdownMap.set(cursorDateStr, {
+      date: cursorDateStr,
       totalOrders: 0,
       avgPrepTime: null,
       onTimeRate: null,
@@ -220,7 +218,7 @@ export async function fetchPerformanceRawData(
       reservationsNoShow: 0,
       flags: [],
     });
-    current.setDate(current.getDate() + 1);
+    cursorDateStr = addDaysWarsaw(cursorDateStr, 1);
   }
 
   // Daily grouping helpers
@@ -229,9 +227,7 @@ export async function fetchPerformanceRawData(
 
   // Group orders daily
   orders.forEach((o) => {
-    const orderDateStr = new Date(o.created_at).toLocaleDateString("en-CA", {
-      timeZone: "Europe/Warsaw",
-    });
+    const orderDateStr = getWarsawDateStr(new Date(o.created_at));
 
     const dayPoint = dailyBreakdownMap.get(orderDateStr);
     if (dayPoint) {
@@ -265,9 +261,7 @@ export async function fetchPerformanceRawData(
   let totalNoShow = 0;
 
   reservations.forEach((r) => {
-    const resDateStr = new Date(r.created_at).toLocaleDateString("en-CA", {
-      timeZone: "Europe/Warsaw",
-    });
+    const resDateStr = getWarsawDateStr(new Date(r.created_at));
 
     const dayPoint = dailyBreakdownMap.get(resDateStr);
     if (dayPoint) {

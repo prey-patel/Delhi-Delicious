@@ -21,7 +21,7 @@ export default function AdminLoginPage() {
         <AdminLanguageSwitcher/>
       </div>
       <section>
-        <Image src="/images/logo.png" alt="Delhi Delicious" width={76} height={76} priority/>
+        <Image src="/images/logo.webp" alt="Delhi Delicious" width={76} height={76} priority/>
         <small>{pl?'Panel zespołu':'Staff portal'}</small>
         <h1>{pl?'Witaj ponownie':'Welcome back'}</h1>
         <LoginForm/>

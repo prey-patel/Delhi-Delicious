@@ -28,6 +28,13 @@ const nextConfig = {
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [400, 480, 640, 750, 828, 1024, 1080, 1200, 1440, 1920, 2048, 3840],
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '*.supabase.co',
+        pathname: '/storage/v1/object/**',
+      },
+    ],
   },
   devIndicators: false,
   distDir: process.env.DD_BUILD_CHECK === '1' ? '.next-check' : '.next',

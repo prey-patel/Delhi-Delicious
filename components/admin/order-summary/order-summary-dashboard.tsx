@@ -43,7 +43,7 @@ type Order = {
   customer_name: string;
   customer_email: string;
   customer_phone: string;
-  order_type: 'delivery' | 'takeaway';
+  order_type: 'delivery' | 'takeaway' | 'dine_in';
   status: string;
   delivery_address: string | null;
   delivery_postal_code: string | null;
@@ -79,7 +79,7 @@ type PastOrder = {
   reference_code: string;
   id: string;
   created_at: string;
-  order_type: 'delivery' | 'takeaway';
+  order_type: 'delivery' | 'takeaway' | 'dine_in';
   total_amount: number;
   status: string;
   delivery_fee: number;
@@ -104,12 +104,16 @@ type Filters = {
 
 type OrderStats = {
   totalSales: number;
+  paidRevenue: number;
+  unpaidRevenue: number;
   totalOrders: number;
   avgOrderValue: number;
   deliveryCount: number;
   takeawayCount: number;
+  dineInCount: number;
   cancelledRejectedCount: number;
   cashTotal: number;
+  cardTotal: number;
   onlineTotal: number;
   avgDeliveryDistanceKm: number;
 };
@@ -214,6 +218,7 @@ const TYPE_OPTIONS = [
   { value: 'all', label: 'All Types' },
   { value: 'delivery', label: 'Delivery' },
   { value: 'takeaway', label: 'Takeaway' },
+  { value: 'dine_in', label: 'Dine-In' },
 ];
 
 const PAYMENT_OPTIONS = [
@@ -337,8 +342,17 @@ export default function OrderSummaryDashboard({
     try {
       const supabase = createClient();
       const [{ data: orderData }, { data: itemsData }] = await Promise.all([
-        supabase.from('orders').select('*').eq('id', orderId).single(),
-        supabase.from('order_items').select('*').eq('order_id', orderId),
+        supabase
+          .from('orders')
+          .select(
+            'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_apartment, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, payment_status, payment_method, customer_notes, rejection_reason, cancellation_reason, estimated_time, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at'
+          )
+          .eq('id', orderId)
+          .single(),
+        supabase
+          .from('order_items')
+          .select('id, item_name_en, item_name_pl, unit_price, quantity, line_total, customer_notes')
+          .eq('order_id', orderId),
       ]);
       setDrawerOrder(orderData ?? null);
       setDrawerItems(itemsData ?? []);
@@ -706,7 +720,7 @@ export default function OrderSummaryDashboard({
             <p className="text-[9px] text-muted-foreground/50">PLN / completed</p>
           </div>
 
-          {/* 4. Delivery vs Takeaway */}
+          {/* 4. Delivery / Takeaway / Dine-In */}
           <div className="group relative overflow-hidden rounded-xl border border-border bg-gradient-to-br from-violet-500/5 via-background to-violet-500/10 p-4 space-y-2 transition-all duration-300 hover:border-violet-500/30 hover:shadow-lg hover:shadow-violet-500/5">
             <div className="absolute top-0 right-0 w-16 h-16 bg-violet-500/5 rounded-full -translate-y-4 translate-x-4 group-hover:scale-150 transition-transform duration-500" />
             <div className="flex items-center gap-2">
@@ -714,13 +728,15 @@ export default function OrderSummaryDashboard({
                 <Truck className="w-4 h-4 text-violet-500" />
               </div>
             </div>
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">Delivery / Takeaway</p>
-            <div className="flex items-baseline gap-1.5">
-              <p className="text-xl font-bold font-mono text-foreground leading-none">{stats.deliveryCount}</p>
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">Del / Take / Dine</p>
+            <div className="flex items-baseline gap-1">
+              <p className="text-lg font-bold font-mono text-foreground leading-none">{stats.deliveryCount}</p>
               <span className="text-xs text-muted-foreground/40">/</span>
-              <p className="text-xl font-bold font-mono text-foreground leading-none">{stats.takeawayCount}</p>
+              <p className="text-lg font-bold font-mono text-foreground leading-none">{stats.takeawayCount}</p>
+              <span className="text-xs text-muted-foreground/40">/</span>
+              <p className="text-lg font-bold font-mono text-foreground leading-none">{stats.dineInCount}</p>
             </div>
-            <p className="text-[9px] text-muted-foreground/50">orders</p>
+            <p className="text-[9px] text-muted-foreground/50">active orders</p>
           </div>
 
           {/* 5. Cancelled / Rejected */}
@@ -736,7 +752,7 @@ export default function OrderSummaryDashboard({
             <p className="text-[9px] text-muted-foreground/50">orders</p>
           </div>
 
-          {/* 6. Cash / Online */}
+          {/* 6. Cash / Card / Online */}
           <div className="group relative overflow-hidden rounded-xl border border-border bg-gradient-to-br from-amber-500/5 via-background to-amber-500/10 p-4 space-y-2 transition-all duration-300 hover:border-amber-500/30 hover:shadow-lg hover:shadow-amber-500/5">
             <div className="absolute top-0 right-0 w-16 h-16 bg-amber-500/5 rounded-full -translate-y-4 translate-x-4 group-hover:scale-150 transition-transform duration-500" />
             <div className="flex items-center gap-2">
@@ -744,13 +760,17 @@ export default function OrderSummaryDashboard({
                 <Banknote className="w-4 h-4 text-amber-500" />
               </div>
             </div>
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">Cash / Online</p>
-            <div className="flex items-baseline gap-1">
-              <p className="text-lg font-bold font-mono text-foreground leading-none">{stats.cashTotal.toFixed(0)}</p>
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">Cash / Card / Online</p>
+            <div className="flex items-baseline gap-1 flex-wrap">
+              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.cashTotal.toFixed(0)}</p>
               <span className="text-[10px] text-muted-foreground/40">/</span>
-              <p className="text-lg font-bold font-mono text-foreground leading-none">{stats.onlineTotal.toFixed(0)}</p>
+              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.cardTotal.toFixed(0)}</p>
+              <span className="text-[10px] text-muted-foreground/40">/</span>
+              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.onlineTotal.toFixed(0)}</p>
             </div>
-            <p className="text-[9px] text-muted-foreground/50">PLN (completed)</p>
+            <p className="text-[9px] text-muted-foreground/50">
+              Paid {stats.paidRevenue.toFixed(0)} · Unpaid {stats.unpaidRevenue.toFixed(0)} PLN
+            </p>
           </div>
 
           {/* 7. Avg. Delivery Distance */}
