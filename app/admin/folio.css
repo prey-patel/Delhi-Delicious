@@ -274,6 +274,10 @@
 .dd-kitchen .kitchen-clear h2{font-size:clamp(25px,3vw,34px);font-weight:650;letter-spacing:-.03em}
 .kitchen-clear p{font-size:18px;color:var(--muted-ink)}
 .kitchen-alert,.kitchen-error{padding:14px 18px;border-radius:12px;font-size:18px;font-weight:600;background:#ffedc8;color:#482000;margin-bottom:16px}
+.kitchen-alert{border:2px solid #c2410c;box-shadow:0 0 0 3px #f9731630}
+.kitchen-audio-unlock{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 18px;border-radius:12px;background:#fef3c7;color:#78350f;border:2px dashed #d97706;font-size:16px;font-weight:650}
+.kitchen-audio-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;border-radius:10px;background:var(--wash);color:var(--ink);border:1px solid var(--rule);font-size:14px;font-weight:600}
+.kitchen-audio-unlock button,.kitchen-audio-bar button{padding:8px 14px;border-radius:9px;background:#943500;color:white;font-size:15px;font-weight:700;min-height:42px;cursor:pointer}
 .kitchen-error{background:#ffe5e5;color:#8a0011}
 .kitchen-alert button{background:#322010;color:white;font-size:16px;min-height:46px}
 .dd-kitchen .cookboard :is(button,a,summary):focus-visible{outline:3px solid var(--heat);outline-offset:3px}

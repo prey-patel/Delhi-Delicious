@@ -453,3 +453,71 @@ test('getSiteUrl and getCanonicalAppUrl follow active Vercel/env domain instead 
   });
   assert.equal(invalidMod.getSiteUrl(), 'https://delhi-delicious.vercel.app');
 });
+
+test('KDS alert logic enables sound by default, handles TIMED_OUT reconnects, and escalates alarms', () => {
+  const kds = loadModule('lib/kds/alert-logic.ts');
+
+  assert.equal(kds.shouldEnableKdsSoundByDefault(null), true);
+  assert.equal(kds.shouldEnableKdsSoundByDefault(undefined), true);
+  assert.equal(kds.shouldEnableKdsSoundByDefault('true'), true);
+  assert.equal(kds.shouldEnableKdsSoundByDefault('false'), false);
+
+  assert.equal(kds.readKdsVolume(null), 0.95);
+  assert.equal(kds.readKdsVolume('bad'), 0.95);
+  assert.equal(kds.readKdsVolume('2'), 1);
+  assert.equal(kds.readKdsVolume('0.01'), 0.15);
+
+  assert.equal(kds.isRealtimeDisconnectedStatus('SUBSCRIBED'), false);
+  assert.equal(kds.isRealtimeDisconnectedStatus('CLOSED'), true);
+  assert.equal(kds.isRealtimeDisconnectedStatus('CHANNEL_ERROR'), true);
+  assert.equal(kds.isRealtimeDisconnectedStatus('TIMED_OUT'), true);
+
+  assert.deepEqual(kds.getKdsAlarmIntervalMs(0), { intervalMs: 6000, escalated: false });
+  assert.deepEqual(kds.getKdsAlarmIntervalMs(29999), { intervalMs: 6000, escalated: false });
+  assert.deepEqual(kds.getKdsAlarmIntervalMs(30000), { intervalMs: 3500, escalated: true });
+
+  const seen = new Set(['old-1']);
+  assert.deepEqual(
+    kds.detectNewApprovedOrderIds(
+      [
+        { id: 'old-1', status: 'approved' },
+        { id: 'qr-new', status: 'approved' },
+        { id: 'prep-1', status: 'preparing' },
+      ],
+      seen,
+      false
+    ),
+    ['qr-new']
+  );
+  // Still unrecorded when commitSeen=false so suspended AudioContext won't drop it
+  assert.equal(seen.has('qr-new'), false);
+
+  assert.deepEqual(
+    kds.detectNewApprovedOrderIds(
+      [{ id: 'qr-new', status: 'approved' }],
+      seen,
+      true
+    ),
+    ['qr-new']
+  );
+  assert.equal(seen.has('qr-new'), true);
+  assert.deepEqual(
+    kds.detectNewApprovedOrderIds([{ id: 'qr-new', status: 'approved' }], seen, true),
+    []
+  );
+
+  assert.equal(
+    kds.hasIncompleteActiveOrderItems([
+      { id: 'qr-1', status: 'approved', items: [] },
+      { id: 'done-1', status: 'ready_for_pickup', items: [] },
+    ]),
+    true
+  );
+  assert.equal(
+    kds.hasIncompleteActiveOrderItems([
+      { id: 'qr-1', status: 'approved', items: [{ id: 'item-1' }] },
+      { id: 'done-1', status: 'ready_for_pickup', items: [] },
+    ]),
+    false
+  );
+});

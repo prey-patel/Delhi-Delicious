@@ -634,7 +634,13 @@
     "fullscreen": "Pełny ekran",
     "exitFullscreen": "Zamknij pełny ekran",
     "dismiss": "Zamknij",
-    "errorGeneric": "Wystąpił błąd. Spróbuj ponownie."
+    "errorGeneric": "Wystąpił błąd. Spróbuj ponownie.",
+    "enableSound": "Włącz dźwięk",
+    "tapToEnableSound": "Dźwięk zablokowany przez przeglądarkę — dotknij ekran lub kliknij Włącz dźwięk",
+    "testSound": "Testuj dzwonek",
+    "alarmActive": "Alarm aktywny",
+    "volumeLabel": "Głośność",
+    "acknowledge": "Potwierdź"
   },
   "openingHours": {
     "todaysHours": "Dzisiejsze godziny",

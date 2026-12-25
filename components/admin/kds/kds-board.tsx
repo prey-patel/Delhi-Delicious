@@ -11,7 +11,14 @@ import { logoutAdminAction } from '@/app/admin/actions';
 import AdminLanguageSwitcher from '@/components/admin/admin-language-switcher';
 import KdsOrderCard, { type KdsOrder } from './kds-order-card';
 import { kdsStartPreparingAction, kdsMarkReadyAction } from '@/app/admin/kds/actions';
-import { useKdsAlerts } from '@/hooks/use-kds-alerts';
+import { useKdsAlerts, type KdsAlertControls } from '@/hooks/use-kds-alerts';
+import {
+  KdsAudioState,
+  KDS_REALTIME_POLL_DISCONNECTED_MS,
+  KDS_REALTIME_SAFETY_HEARTBEAT_MS,
+  hasIncompleteActiveOrderItems,
+  isRealtimeDisconnectedStatus,
+} from '@/lib/kds/alert-logic';
 import NotificationPermissionCard from '@/components/admin/alerts/notification-permission-card';
 import KdsAlertBanner from '@/components/admin/alerts/kds-alert-banner';
 import {
@@ -47,11 +54,20 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   const [isConnected, setIsConnected] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [kdsAudioState, setKdsAudioState] = useState<KdsAudioState>('suspended');
+  const [kdsAlarmUnackedCount, setKdsAlarmUnackedCount] = useState(0);
+  const [kdsAlertControlsRef] = useState<{ current: KdsAlertControls | null }>(() => ({ current: null }));
+  const [incompleteRetryState] = useState(() => ({ signature: '', count: 0 }));
+
   const {
     soundEnabled,
     toggleSound,
     unlockAudio
-  } = useKdsAlerts(orders);
+  } = useKdsAlerts(orders, {
+    onAudioStateChange: setKdsAudioState,
+    onUnacknowledgedChange: setKdsAlarmUnackedCount,
+    controlsRef: kdsAlertControlsRef,
+  });
 
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -124,15 +140,103 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     }
   }, []);
 
+  // Follow-up sync for split order/item inserts, Screen Wake Lock, auth JWT & network recovery
+  useEffect(() => {
+    if (!hasIncompleteActiveOrderItems(orders)) {
+      incompleteRetryState.signature = '';
+      incompleteRetryState.count = 0;
+      return;
+    }
+
+    const sig = orders
+      .filter((o) => o.status === 'approved' || o.status === 'preparing')
+      .map((o) => `${o.id}:${o.items?.length ?? 0}`)
+      .join('|');
+    if (incompleteRetryState.signature !== sig) {
+      incompleteRetryState.signature = sig;
+      incompleteRetryState.count = 0;
+    }
+    if (incompleteRetryState.count >= 3) return;
+    incompleteRetryState.count += 1;
+
+    const timer = setTimeout(() => {
+      void fetchOrders();
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [orders, fetchOrders, incompleteRetryState]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.access_token) {
+        supabase.realtime.setAuth(session.access_token);
+      }
+      void fetchOrders();
+    });
+
+    const syncNow = () => {
+      if (!document.hidden) void fetchOrders();
+    };
+    window.addEventListener('online', syncNow);
+    window.addEventListener('focus', syncNow);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('dd-kds-sync');
+        bc.onmessage = () => {
+          void fetchOrders();
+        };
+      } catch {
+        bc = null;
+      }
+    }
+
+    let wakeSentinel: { release: () => Promise<void> } | null = null;
+    const requestWakeLock = async () => {
+      if (document.hidden || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+      try {
+        const wl = (navigator as Navigator & {
+          wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        }).wakeLock;
+        if (wl) wakeSentinel = await wl.request('screen');
+      } catch {
+        // Wake lock is a progressive enhancement; battery saver / permissions may decline
+      }
+    };
+    void requestWakeLock();
+
+    const onVisibilityWake = () => {
+      if (!document.hidden && !wakeSentinel) {
+        void requestWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityWake);
+
+    return () => {
+      authListener.subscription.unsubscribe();
+      window.removeEventListener('online', syncNow);
+      window.removeEventListener('focus', syncNow);
+      if (bc) bc.close();
+      document.removeEventListener('visibilitychange', onVisibilityWake);
+      if (wakeSentinel) void wakeSentinel.release().catch(() => {});
+    };
+  }, [fetchOrders]);
+
   // Realtime subscription + polling fallback
   useEffect(() => {
     const supabase = createClient();
 
     let connected = false;
+    let lastSyncAt = Date.now();
+    const runSync = () => {
+      lastSyncAt = Date.now();
+      void fetchOrders();
+    };
     let pending: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       if (pending) return;
-      pending = setTimeout(() => { pending = undefined; void fetchOrders() }, 120);
+      pending = setTimeout(() => { pending = undefined; runSync(); }, 120);
     };
     const channel = supabase.channel('kds-orders')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, schedule)
@@ -141,22 +245,28 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         if (status === 'SUBSCRIBED') {
           connected = true;
           setIsConnected(true);
-        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+          runSync();
+        } else if (isRealtimeDisconnectedStatus(status)) {
           connected = false;
           setIsConnected(false);
         }
       });
 
-    // Polling fallback every 30 seconds only when tab is visible and Realtime is disconnected
+    // Fast 5s polling when disconnected + 8s safety heartbeat while visible in case a socket stalls
     const pollInterval = setInterval(() => {
-      if (!document.hidden && !connected) {
-        void fetchOrders();
+      if (document.hidden) return;
+      if (!connected) {
+        supabase.realtime.connect();
+        runSync();
+      } else if (Date.now() - lastSyncAt >= KDS_REALTIME_SAFETY_HEARTBEAT_MS) {
+        runSync();
       }
-    }, POLL_INTERVAL);
+    }, Math.min(POLL_INTERVAL, KDS_REALTIME_POLL_DISCONNECTED_MS));
 
     const onVisibility = () => {
       if (!document.hidden) {
-        void fetchOrders();
+        if (!connected) supabase.realtime.connect();
+        runSync();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -323,10 +433,48 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
 
       {/* Notifications / Alert Banners */}
       <div className={`mx-${isFullscreen ? '6' : '0'} mb-6 space-y-4`}>
-        
+        {soundEnabled && kdsAudioState !== 'running' && (
+          <div className="kitchen-audio-unlock" role="status" aria-live="polite">
+            <span className="flex items-center gap-2">
+              <span aria-hidden="true">🔔</span>
+              <span>{t('tapToEnableSound')}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void kdsAlertControlsRef.current?.testBell().then((ok) => {
+                  if (!ok) unlockAudio();
+                });
+              }}
+            >
+              {t('enableSound')}
+            </button>
+          </div>
+        )}
+
+        {soundEnabled && kdsAudioState === 'running' && (
+          <div className="kitchen-audio-bar">
+            <span className="flex items-center gap-2">
+              <span aria-hidden="true">🔊</span>
+              <span>
+                {kdsAlarmUnackedCount > 0 ? t('alarmActive') : t('soundOn')}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void kdsAlertControlsRef.current?.testBell()}
+            >
+              {t('testSound')}
+            </button>
+          </div>
+        )}
+
         <KdsAlertBanner 
-          unseenCount={unseenOrderIds.size}
-          onMarkSeen={() => setUnseenOrderIds(new Set())}
+          unseenCount={Math.max(unseenOrderIds.size, kdsAlarmUnackedCount)}
+          onMarkSeen={() => {
+            kdsAlertControlsRef.current?.acknowledgeAll();
+            setUnseenOrderIds(new Set());
+          }}
         />
       </div>
 

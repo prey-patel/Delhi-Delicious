@@ -634,7 +634,13 @@
     "fullscreen": "Fullscreen",
     "exitFullscreen": "Exit Fullscreen",
     "dismiss": "Dismiss",
-    "errorGeneric": "An error occurred. Please try again."
+    "errorGeneric": "An error occurred. Please try again.",
+    "enableSound": "Enable Sound",
+    "tapToEnableSound": "Kitchen alarm muted by browser — tap anywhere or press Enable Sound",
+    "testSound": "Test Bell",
+    "alarmActive": "Alarm ringing",
+    "volumeLabel": "Volume",
+    "acknowledge": "Acknowledge"
   },
   "openingHours": {
     "todaysHours": "Today's Hours",
