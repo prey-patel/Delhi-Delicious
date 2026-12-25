@@ -119,10 +119,10 @@ export default async function ReservationEmailActionPage({ params, searchParams 
   });
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-6 text-[#121826] font-sans">
-      <div className="max-w-md w-full bg-white border border-[#EAE3D2] rounded-xl p-8 shadow-sm space-y-6">
+    <div className="min-h-screen bg-[#FAF5EC] flex items-center justify-center p-6 text-[#2E1913] font-sans">
+      <div className="max-w-md w-full bg-white border border-[#E8DFD1] rounded-xl p-8 shadow-sm space-y-6">
         <div className="text-center space-y-1.5">
-          <h2 className="text-xs font-bold uppercase tracking-widest text-[#9E690A]">
+          <h2 className="text-xs font-bold uppercase tracking-widest text-[#963D14]">
             Delhi Delicious Admin Control
           </h2>
           <h1 className="text-xl font-serif font-black">

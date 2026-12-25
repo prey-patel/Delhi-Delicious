@@ -104,8 +104,8 @@ export default function OrderConfirmForm({ token, action }: OrderConfirmFormProp
                 onClick={() => setEtaMinutes(mins)}
                 className={`py-2 px-3 border rounded-lg text-xs font-bold font-sans transition-all ${
                   etaMinutes === mins
-                    ? "bg-[#9E690A] border-[#9E690A] text-white shadow-sm"
-                    : "bg-white border-[#EAE3D2] text-[#121826] hover:bg-[#FAF9F5]"
+                    ? "bg-[#BF4A08] border-[#BF4A08] text-white shadow-sm"
+                    : "bg-white border-[#E8DFD1] text-[#2E1913] hover:bg-[#FAF5EC]"
                 }`}
               >
                 {mins} min
@@ -131,7 +131,7 @@ export default function OrderConfirmForm({ token, action }: OrderConfirmFormProp
             <select
               value={selectedReason}
               onChange={(e) => setSelectedReason(e.target.value)}
-              className="w-full bg-white border border-[#EAE3D2] rounded-lg px-3 py-2 text-sm text-[#121826] focus:outline-none focus:ring-1 focus:ring-[#9E690A] font-sans"
+              className="w-full bg-white border border-[#E8DFD1] rounded-lg px-3 py-2 text-sm text-[#2E1913] focus:outline-none focus:ring-1 focus:ring-[#BF4A08] font-sans"
             >
               {COMMON_REASONS.map((r) => (
                 <option key={r.value} value={r.value}>
@@ -150,7 +150,7 @@ export default function OrderConfirmForm({ token, action }: OrderConfirmFormProp
                 value={customReason}
                 onChange={(e) => setCustomReason(e.target.value)}
                 placeholder={isPl ? "np. Brak prądu, zamknięte z przyczyn technicznych..." : "e.g., Power outage, closed for maintenance..."}
-                className="w-full bg-white border border-[#EAE3D2] rounded-lg px-3 py-2 text-xs text-[#121826] focus:outline-none focus:ring-1 focus:ring-[#9E690A] h-20 resize-none font-sans"
+                className="w-full bg-white border border-[#E8DFD1] rounded-lg px-3 py-2 text-xs text-[#2E1913] focus:outline-none focus:ring-1 focus:ring-[#BF4A08] h-20 resize-none font-sans"
                 required
               />
             </div>
@@ -163,8 +163,8 @@ export default function OrderConfirmForm({ token, action }: OrderConfirmFormProp
         disabled={isPending}
         className={`w-full py-3 px-4 rounded-lg font-medium tracking-wide text-white transition-all shadow-sm flex items-center justify-center space-x-2 font-sans ${
           action === "approve"
-            ? "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 active:from-amber-700"
-            : "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 active:from-red-800"
+            ? "bg-[#BF4A08] hover:bg-[#963D14] active:bg-[#7A310F]"
+            : "bg-[#B83227] hover:bg-[#99281F] active:bg-[#7D2019]"
         } disabled:opacity-50 disabled:cursor-not-allowed`}
       >
         {isPending ? (

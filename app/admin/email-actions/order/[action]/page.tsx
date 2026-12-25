@@ -113,10 +113,10 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
   const items = order.order_items || [];
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-6 text-[#121826] font-sans">
-      <div className="max-w-md w-full bg-white border border-[#EAE3D2] rounded-xl p-8 shadow-sm space-y-6">
+    <div className="min-h-screen bg-[#FAF5EC] flex items-center justify-center p-6 text-[#2E1913] font-sans">
+      <div className="max-w-md w-full bg-white border border-[#E8DFD1] rounded-xl p-8 shadow-sm space-y-6">
         <div className="text-center space-y-1.5">
-          <h2 className="text-xs font-bold uppercase tracking-widest text-[#9E690A]">
+          <h2 className="text-xs font-bold uppercase tracking-widest text-[#963D14]">
             Delhi Delicious Admin Control
           </h2>
           <h1 className="text-xl font-serif font-black">
@@ -160,7 +160,7 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
             <span className="text-muted-foreground uppercase text-[10px] block font-bold">
               {isPl ? "Pozycje" : "Items"}
             </span>
-            <ul className="mt-1 space-y-1 text-xs text-[#121826]/80 list-disc list-inside">
+            <ul className="mt-1 space-y-1 text-xs text-[#2E1913]/80 list-disc list-inside">
               {items.map((item: any, index: number) => (
                 <li key={index}>
                   {item.quantity}x {menuName(locale, item.item_name_en, item.item_name_pl)}
@@ -172,7 +172,7 @@ export default async function OrderEmailActionPage({ params, searchParams }: Pag
             <span className="text-muted-foreground uppercase text-[10px] block font-bold">
               {isPl ? "Razem" : "Total Amount"}
             </span>
-            <span className="text-base font-bold text-[#9E690A]">{Number(order.total_amount).toFixed(2)} PLN</span>
+            <span className="text-base font-bold text-[#963D14]">{Number(order.total_amount).toFixed(2)} PLN</span>
           </p>
         </div>
 

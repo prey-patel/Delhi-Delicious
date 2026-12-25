@@ -66,8 +66,8 @@ export default function ReservationConfirmForm({ token, action }: ReservationCon
         disabled={isPending}
         className={`w-full py-3 px-4 rounded-lg font-medium tracking-wide text-white transition-all shadow-sm flex items-center justify-center space-x-2 font-sans ${
           action === "approve"
-            ? "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 active:from-amber-700"
-            : "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 active:from-red-800"
+            ? "bg-[#BF4A08] hover:bg-[#963D14] active:bg-[#7A310F]"
+            : "bg-[#B83227] hover:bg-[#99281F] active:bg-[#7D2019]"
         } disabled:opacity-50 disabled:cursor-not-allowed`}
       >
         {isPending ? (

@@ -118,7 +118,7 @@ test('rate-limit buckets isolate actions and protect paid endpoints fail-closed 
         in() { return this; },
         gte() { return this; },
         lt() { return this; },
-        delete() { return Promise.resolve({ error: null }); },
+        delete() { return this; },
         order() { return this; },
         then(resolve) {
           if (failDb) resolve({ count: 0, error: { message: 'db down' } });
