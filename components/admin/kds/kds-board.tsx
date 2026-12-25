@@ -4,12 +4,13 @@ import { loadKitchenBoardOrders } from '@/lib/admin/live-orders';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, CircleCheck, Bell, ChevronDown, LogOut, Layers } from 'lucide-react';
+import { ArrowLeft, CircleCheck, Bell, ChevronDown, LogOut, Layers, History } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import { logoutAdminAction } from '@/app/admin/actions';
 import AdminLanguageSwitcher from '@/components/admin/admin-language-switcher';
 import KdsOrderCard, { type KdsOrder } from './kds-order-card';
+import KdsHistoryPanel from './kds-history-panel';
 import { kdsStartPreparingAction, kdsMarkReadyAction } from '@/app/admin/kds/actions';
 import { useKdsAlerts, type KdsAlertControls } from '@/hooks/use-kds-alerts';
 import {
@@ -53,6 +54,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   const t = useTranslations('kds');
   const pl=useLocale()==='pl';
   const [lane, setLane] = useState<KdsLane>('all');
+  const [viewMode, setViewMode] = useState<'board' | 'history'>('board');
   const [groupByTable, setGroupByTable] = useState(true);
   const [pendingOrderIds, setPendingOrderIds] = useState<Set<string>>(() => new Set());
   const inFlightOrderIdsRef = useRef<Set<string>>(new Set());
@@ -612,19 +614,61 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       <div className="kitchen-queue">
         <div className="kitchen-controls">
           <nav aria-label={pl?'Etap przygotowania':'Ticket stage'}>
-            <button onClick={()=>setLane('all')} aria-pressed={lane==='all'}>{pl?'Wszystkie':'All tickets'}<strong>{allGroups.length}</strong></button>
-            <button onClick={()=>setLane('new')} aria-pressed={lane==='new'}>{pl?'Nowe':'New'}<strong>{newGroups.length}</strong></button>
-            <button onClick={()=>setLane('preparing')} aria-pressed={lane==='preparing'}>{t('columnPreparing')}<strong>{preparingGroups.length}</strong></button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('board');
+                setLane('all');
+              }}
+              aria-pressed={viewMode === 'board' && lane === 'all'}
+            >
+              {pl ? 'Wszystkie' : 'All tickets'}
+              <strong>{allGroups.length}</strong>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('board');
+                setLane('new');
+              }}
+              aria-pressed={viewMode === 'board' && lane === 'new'}
+            >
+              {pl ? 'Nowe' : 'New'}
+              <strong>{newGroups.length}</strong>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('board');
+                setLane('preparing');
+              }}
+              aria-pressed={viewMode === 'board' && lane === 'preparing'}
+            >
+              {t('columnPreparing')}
+              <strong>{preparingGroups.length}</strong>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('history')}
+              aria-pressed={viewMode === 'history'}
+            >
+              {t('historyTab')}
+              <strong className="kitchen-history-tab-icon">
+                <History size={18} aria-hidden="true" />
+              </strong>
+            </button>
           </nav>
-          <button
-            type="button"
-            className="kitchen-group-toggle"
-            aria-pressed={groupByTable}
-            onClick={toggleGroupByTable}
-          >
-            <Layers size={17} />
-            <span>{groupByTable ? t('groupByTable') : t('separateTickets')}</span>
-          </button>
+          {viewMode === 'board' && (
+            <button
+              type="button"
+              className="kitchen-group-toggle"
+              aria-pressed={groupByTable}
+              onClick={toggleGroupByTable}
+            >
+              <Layers size={17} />
+              <span>{groupByTable ? t('groupByTable') : t('separateTickets')}</span>
+            </button>
+          )}
           <details>
             <summary><Bell size={18}/>{pl?'D\u017awi\u0119k i powiadomienia':'Sound and notifications'}<ChevronDown size={18}/></summary>
         <NotificationPermissionCard
@@ -637,7 +681,9 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         </details>
         </div>
         <section>
-          {visibleGroups.length===0?<div className="kitchen-clear" role="status">
+          {viewMode === 'history' ? (
+            <KdsHistoryPanel />
+          ) : visibleGroups.length===0?<div className="kitchen-clear" role="status">
             {isConnected ? <CircleCheck size={52} strokeWidth={2}/> : <WifiOff size={52}/>}
             <h2>{!isConnected?t('reconnecting'):lane==='all'?(pl?'Brak aktywnych zam\u00f3wie\u0144':'No active tickets'):lane==='preparing'?t('noPreparingOrders'):t('noNewOrders')}</h2>
             {!isConnected ? <button onClick={handleRefresh}>{t('refresh')}</button> :

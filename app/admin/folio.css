@@ -313,9 +313,68 @@
 .kitchen-collapse-btn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 12px;font-size:13px;font-weight:700;border-radius:8px;background:transparent;color:var(--muted-ink);min-height:38px;cursor:pointer}
 .kitchen-group-toggle{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:8px 14px;border-radius:11px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);font-size:14px;font-weight:700;cursor:pointer}
 .kitchen-group-toggle[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.kitchen-history-tab-icon{display:inline-flex;align-items:center;justify-content:center}
+.kitchen-history{display:flex;flex-direction:column;gap:18px;min-width:0}
+.kitchen-history-toolbar{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
+.kitchen-history-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.kitchen-history-pills{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.kitchen-history-pills button{min-height:42px;padding:8px 14px;border-radius:10px;border:1px solid var(--rule);background:var(--wash);color:var(--ink);font-size:14px;font-weight:700;cursor:pointer}
+.kitchen-history-pills button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.kitchen-history-date{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:4px 12px;border-radius:10px;border:1px solid var(--rule);background:var(--wash);color:var(--ink);font-size:14px;font-weight:700}
+.kitchen-history-date[data-active=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.kitchen-history-date input[type=date]{background:transparent;border:0;color:inherit;font:inherit;min-height:32px;outline:none;cursor:pointer}
+.cookboard[data-night=false] .kitchen-history-date input[type=date]{color-scheme:light}
+.cookboard[data-night=true] .kitchen-history-date input[type=date]{color-scheme:dark}
+.cookboard[data-night=false] .kitchen-history-date[data-active=true] input[type=date]{color-scheme:dark}
+.cookboard[data-night=true] .kitchen-history-date[data-active=true] input[type=date]{color-scheme:light}
+.kitchen-history-search{display:flex;align-items:center;gap:8px;flex:1 1 280px;max-width:440px}
+.kitchen-history-search-box{display:flex;align-items:center;gap:8px;flex:1;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--wash);color:var(--ink)}
+.kitchen-history-search-box input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font-size:15px;font-weight:600;outline:none}
+.kitchen-history-search-box input::placeholder{color:var(--muted-ink);font-weight:500}
+.kitchen-history-search-clear{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:999px;border:0;background:transparent;color:var(--muted-ink);cursor:pointer}
+.kitchen-history-search-btn{min-height:42px;padding:0 16px;border-radius:10px;border:0;background:#943500;color:#fff;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+.kitchen-history-summary{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto;font-size:13px;font-weight:700;color:var(--muted-ink)}
+.kitchen-history-day-badge{padding:5px 10px;border-radius:8px;background:var(--wash);border:1px solid var(--rule);color:var(--ink)}
+.kitchen-history-refresh-btn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;border-radius:8px;border:1px solid var(--rule);background:var(--wash);color:var(--ink);cursor:pointer}
+.kitchen-history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+.kitchen-history-card{border:1px solid var(--rule);border-radius:14px;background:var(--paper);overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+.kitchen-history-card-stage{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;font-size:13px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:#fff;background:#334155}
+.kitchen-history-card[data-history-stage=ready] .kitchen-history-card-stage{background:#00573f}
+.kitchen-history-card[data-history-stage=completed] .kitchen-history-card-stage{background:#2d2522}
+.cookboard[data-night=true] .kitchen-history-card[data-history-stage=completed] .kitchen-history-card-stage{background:#475569}
+.kitchen-history-card[data-history-stage=void] .kitchen-history-card-stage{background:#9f1239}
+.kitchen-history-stage-badge{display:inline-flex;align-items:center;gap:6px}
+.kitchen-history-stage-time{font-variant-numeric:tabular-nums}
+.kitchen-history-card-body{padding:14px;display:flex;flex-direction:column;gap:12px}
+.kitchen-history-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.kitchen-history-ref{margin:0;font-size:21px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums;color:var(--ink)}
+.kitchen-history-meta-line{margin:6px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.kitchen-history-type-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:var(--wash);border:1px solid var(--rule);font-size:13px;font-weight:700;color:var(--ink)}
+.kitchen-history-guest{font-size:14px;font-weight:600;color:var(--muted-ink)}
+.kitchen-history-prep-pill{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:#fef3c7;color:#78350f;font-size:13px;font-weight:800;white-space:nowrap}
+.cookboard[data-night=true] .kitchen-history-prep-pill{background:rgba(245,158,11,.2);color:#fcd34d}
+.kitchen-history-times{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 10px;border-radius:10px;background:var(--wash);font-size:13px;color:var(--muted-ink)}
+.kitchen-history-times strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.kitchen-history-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.kitchen-history-item{display:flex;align-items:flex-start;gap:10px;padding-top:10px;border-top:1px solid var(--rule)}
+.kitchen-history-item:first-child{padding-top:0;border-top:0}
+.kitchen-history-qty{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:8px;background:var(--ink);color:var(--paper);font-size:16px;font-weight:800;flex-shrink:0}
+.kitchen-history-item-text{min-width:0;flex:1}
+.kitchen-history-item-name{font-size:16px;font-weight:700;line-height:1.3;color:var(--ink)}
+.kitchen-history-item-tag{margin-top:3px;font-size:13px;font-weight:600;color:#843100}
+.cookboard[data-night=true] .kitchen-history-item-tag{color:#fdba74}
+.kitchen-history-item-note{margin-top:3px;font-size:13px;color:var(--muted-ink)}
+.kitchen-history-order-note{padding:8px 10px;border-radius:10px;border:1px solid #f59e0b80;background:#ffedc8;color:#78350f;font-size:13px;line-height:1.4}
+.cookboard[data-night=true] .kitchen-history-order-note{background:rgba(245,158,11,.15);color:#fde68a;border-color:rgba(245,158,11,.35)}
+.kitchen-history-skeleton{height:220px;border-radius:14px;background:var(--wash);border:1px solid var(--rule);opacity:.7}
+.kitchen-history-more{display:flex;justify-content:center;padding:8px 0}
+.kitchen-history-more-btn{min-height:46px;padding:0 22px;border-radius:12px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}
+.kitchen-history-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 @media(max-width:720px){
  .kitchen-heading>div:last-child{width:100%;justify-content:space-between}
- .kitchen-controls nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px;align-items:stretch}
+ .kitchen-controls nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px;align-items:stretch}
+ .kitchen-history-search{max-width:none;width:100%}
+ .kitchen-history-summary{margin-left:0}
  .kitchen-controls nav button{flex-direction:column-reverse;justify-content:end;gap:4px;padding:9px 2px;font-size:15px;line-height:1.2;overflow-wrap:anywhere}
  .kitchen-controls nav button strong{font-size:20px;margin-bottom:auto}
  .kitchen-controls details{width:100%}
