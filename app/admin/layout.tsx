@@ -8,6 +8,7 @@ import plMessages from '@/messages/pl.json';
 import enMessages from '@/messages/en.json';
 import { cookies } from 'next/headers';
 import { getCurrentAdminProfile } from '@/lib/auth/guards';
+import { ADMIN_CLIENT_NAMESPACES, pickClientMessages } from '@/lib/i18n/client-messages';
 
 type Props = {
   children: ReactNode;
@@ -26,7 +27,10 @@ export default async function AdminLayout({ children }: Props) {
     getCurrentAdminProfile(),
   ]);
   const locale = cookieStore.get('NEXT_LOCALE')?.value || 'pl';
-  const messages = locale === 'en' ? enMessages : plMessages;
+  const messages = pickClientMessages(
+    locale === 'en' ? enMessages : plMessages,
+    ADMIN_CLIENT_NAMESPACES
+  );
 
   return (
     <NextIntlClientProvider locale={locale} messages={messages}>

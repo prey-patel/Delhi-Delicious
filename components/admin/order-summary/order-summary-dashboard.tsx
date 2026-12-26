@@ -4,7 +4,7 @@ import {menuName} from '@/lib/admin/menu-name';
 import {useLocale} from 'next-intl';
 import React, { useState, useCallback, useTransition, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, LazyMotion, domAnimation, m } from 'framer-motion';
 import { createClient } from '@/lib/supabase/client';
 import StatusPill from '@/components/ui/status-pill';
 import GoldSpinner from '@/components/ui/gold-spinner';
@@ -1189,26 +1189,27 @@ export default function OrderSummaryDashboard({
       </div>
 
       {/* ── Side Drawer ── */}
-      <AnimatePresence>
-        {activePastOrderId && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.55 }}
-              exit={{ opacity: 0 }}
-              onClick={closeDrawer}
-              className="fixed inset-0 bg-black backdrop-blur-sm z-40 cursor-pointer"
-            />
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence>
+          {activePastOrderId && (
+            <>
+              {/* Backdrop */}
+              <m.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 0.55 }}
+                exit={{ opacity: 0 }}
+                onClick={closeDrawer}
+                className="fixed inset-0 bg-black backdrop-blur-sm z-40 cursor-pointer"
+              />
 
-            {/* Panel */}
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 220 }}
-              className="fixed inset-y-0 right-0 w-full max-w-md bg-card border-l border-border shadow-2xl z-50 flex flex-col font-sans"
-            >
+              {/* Panel */}
+              <m.div
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ type: 'spring', damping: 28, stiffness: 220 }}
+                className="fixed inset-y-0 right-0 w-full max-w-md bg-card border-l border-border shadow-2xl z-50 flex flex-col font-sans"
+              >
               {/* Drawer Header */}
               <div className="flex justify-between items-center px-6 py-4 border-b border-border bg-muted/20 shrink-0">
                 <div>
@@ -1370,10 +1371,11 @@ export default function OrderSummaryDashboard({
                   </div>
                 )}
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              </m.div>
+            </>
+          )}
+        </AnimatePresence>
+      </LazyMotion>
     </div>
   );
 }

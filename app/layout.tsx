@@ -1,4 +1,3 @@
-import { headers } from 'next/headers';
 import { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import { getSiteUrl } from '@/lib/seo/site-url';
@@ -34,10 +33,9 @@ type Props = {
   children: ReactNode;
 };
 
-export default async function RootLayout({ children }: Props) {
-  const locale = (await headers()).get('x-next-intl-locale') === 'en' ? 'en' : 'pl';
+export default function RootLayout({ children }: Props) {
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang="pl" suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-background text-foreground flex flex-col font-sans" suppressHydrationWarning>
         <DomSafetyPatch />
         <a

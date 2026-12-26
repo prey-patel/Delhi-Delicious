@@ -30,72 +30,104 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
   const openStreetMapUrl = `https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`;
 
   useEffect(() => {
-    if (!isVerified || !mapContainerRef.current) return;
+    const container = mapContainerRef.current;
+    if (!isVerified || !container) return;
 
     // Prevent duplicate map initialization
     if (mapInstanceRef.current) return;
 
-    // 1. Inject Leaflet CSS
-    const linkId = 'leaflet-css-cdn';
-    let link = document.getElementById(linkId) as HTMLLinkElement;
-    if (!link) {
-      link = document.createElement('link');
-      link.id = linkId;
-      link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      document.head.appendChild(link);
-    }
+    let cancelled = false;
+    let loadScriptEl: HTMLScriptElement | null = null;
+    let loadHandler: (() => void) | null = null;
 
-    // 2. Inject Leaflet Script
-    const scriptId = 'leaflet-js-cdn';
-    let script = document.getElementById(scriptId) as HTMLScriptElement;
-    if (!script) {
-      script = document.createElement('script');
-      script.id = scriptId;
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      script.async = true;
-      document.body.appendChild(script);
-    }
+    const mountLeaflet = () => {
+      if (cancelled || mapInstanceRef.current) return;
 
-    const initMap = () => {
-      const L = (window as any).L;
-      if (L && mapContainerRef.current) {
-        try {
-          const map = L.map(mapContainerRef.current, {
-            scrollWheelZoom: false,
-          }).setView([latitude, longitude], 16);
+      // 1. Inject Leaflet CSS
+      const linkId = 'leaflet-css-cdn';
+      if (!document.getElementById(linkId)) {
+        const link = document.createElement('link');
+        link.id = linkId;
+        link.rel = 'stylesheet';
+        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        document.head.appendChild(link);
+      }
 
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-          }).addTo(map);
+      // 2. Inject Leaflet Script
+      const scriptId = 'leaflet-js-cdn';
+      let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+      if (!script) {
+        script = document.createElement('script');
+        script.id = scriptId;
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.async = true;
+        document.body.appendChild(script);
+      }
+      loadScriptEl = script;
 
-          // Custom marker icon using safe DOM nodes to avoid raw HTML injection in Leaflet popup
-          const marker = L.marker([latitude, longitude]).addTo(map);
-          const popupEl = document.createElement('div');
-          const titleEl = document.createElement('strong');
-          titleEl.textContent = 'Delhi Delicious';
-          const brEl = document.createElement('br');
-          const addressNode = document.createTextNode(address);
-          popupEl.appendChild(titleEl);
-          popupEl.appendChild(brEl);
-          popupEl.appendChild(addressNode);
-          marker.bindPopup(popupEl).openPopup();
+      const initMap = () => {
+        if (cancelled || mapInstanceRef.current) return;
+        const L = (window as any).L;
+        if (L && mapContainerRef.current) {
+          try {
+            const map = L.map(mapContainerRef.current, {
+              scrollWheelZoom: false,
+            }).setView([latitude, longitude], 16);
 
-          mapInstanceRef.current = map;
-        } catch (err) {
-          console.error('Leaflet Map Initialization error:', err);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            }).addTo(map);
+
+            // Custom marker icon using safe DOM nodes to avoid raw HTML injection in Leaflet popup
+            const marker = L.marker([latitude, longitude]).addTo(map);
+            const popupEl = document.createElement('div');
+            const titleEl = document.createElement('strong');
+            titleEl.textContent = 'Delhi Delicious';
+            const brEl = document.createElement('br');
+            const addressNode = document.createTextNode(address);
+            popupEl.appendChild(titleEl);
+            popupEl.appendChild(brEl);
+            popupEl.appendChild(addressNode);
+            marker.bindPopup(popupEl).openPopup();
+
+            mapInstanceRef.current = map;
+          } catch (err) {
+            console.error('Leaflet Map Initialization error:', err);
+          }
         }
+      };
+
+      loadHandler = initMap;
+      if ((window as any).L) {
+        initMap();
+      } else {
+        script.addEventListener('load', initMap);
       }
     };
 
-    if ((window as any).L) {
-      initMap();
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            observer?.disconnect();
+            observer = null;
+            mountLeaflet();
+          }
+        },
+        { rootMargin: '250px' }
+      );
+      observer.observe(container);
     } else {
-      script.addEventListener('load', initMap);
+      mountLeaflet();
     }
 
     return () => {
-      script.removeEventListener('load', initMap);
+      cancelled = true;
+      observer?.disconnect();
+      if (loadScriptEl && loadHandler) {
+        loadScriptEl.removeEventListener('load', loadHandler);
+      }
       // Clean up Leaflet Map instance on unmount
       if (mapInstanceRef.current) {
         try {

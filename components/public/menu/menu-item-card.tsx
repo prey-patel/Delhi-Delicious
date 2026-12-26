@@ -95,12 +95,13 @@ export default function MenuItemCard({ item, locale }: MenuItemCardProps) {
         {/* Image Container / Premium Placeholder */}
         <div className="relative aspect-[16/10] w-full rounded overflow-hidden bg-[#0A1128] border border-primary/10">
           {item.signed_image_url ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
+            <Image
               src={item.signed_image_url}
               alt={name}
-              className="object-cover w-full h-full transition-transform duration-500 hover:scale-105 cursor-pointer hover:opacity-90"
-              loading="lazy"
+              fill
+              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              unoptimized={item.signed_image_url.endsWith('.avif')}
+              className="object-cover transition-transform duration-500 hover:scale-105 cursor-pointer hover:opacity-90"
               onClick={() => setIsLightboxOpen(true)}
             />
           ) : (
@@ -210,7 +211,7 @@ export default function MenuItemCard({ item, locale }: MenuItemCardProps) {
               alt={name}
               width={800}
               height={600}
-              unoptimized
+              unoptimized={item.signed_image_url.endsWith('.avif')}
               className="max-w-full max-h-[85vh] w-auto h-auto object-contain rounded-md shadow-2xl border border-primary/20 animate-scale-up"
             />
           </div>

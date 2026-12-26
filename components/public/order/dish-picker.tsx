@@ -56,7 +56,7 @@ export const DishPicker = memo(function DishPicker({pl,items,categories,basket,q
    const desc=pl?i.description_pl:i.description_en;
    return <article className={hero?'signature':'meal'} key={i.id}>
     <button className="dish-open" aria-label={name(i)+' · '+amount(i.price)} onClick={()=>open(i)}>
-    {i.signed_image_url&&<Image src={i.signed_image_url} alt="" width={400} height={260} unoptimized={i.signed_image_url.startsWith('http')||i.signed_image_url.endsWith('.avif')}/>}
+    {i.signed_image_url&&<Image src={i.signed_image_url} alt="" width={400} height={260} sizes="(max-width:760px) 24vw, 120px" unoptimized={i.signed_image_url.endsWith('.avif')}/>}
     <span><strong>{name(i)}</strong>{!hero&&desc&&<small>{desc}</small>}
     {!hero&&(i.is_vegetarian||i.is_vegan)&&<small className="herb"><Leaf size={13}/> {i.is_vegan?'Vegan':'Vege'}</small>}
     <b>{amount(i.price)}</b></span></button>
@@ -82,7 +82,7 @@ export const DishPicker = memo(function DishPicker({pl,items,categories,basket,q
  </div>
  <dialog ref={dialog} onClose={()=>setActive('')} onClick={e=>{if(e.target===dialog.current)dialog.current.close()}} aria-label={dish?name(dish):'Menu'} className="dish-sheet">
  {dish&&<div><button className="dismiss" aria-label={pl?'Zamknij':'Close'} onClick={()=>dialog.current?.close()}><X/></button>
- {dish.signed_image_url&&<Image src={dish.signed_image_url} width={600} height={320} alt={name(dish)} unoptimized={dish.signed_image_url.startsWith('http')||dish.signed_image_url.endsWith('.avif')}/>}
+ {dish.signed_image_url&&<Image src={dish.signed_image_url} width={600} height={320} sizes="(max-width:600px) 94vw, 560px" alt={name(dish)} unoptimized={dish.signed_image_url.endsWith('.avif')}/>}
  <div className="sheet-content"><h2>{name(dish)}</h2><p>{pl?dish.description_pl:dish.description_en}</p>
  <p>{dish.allergens?.length>0&&(pl?'Alergeny · ':'Allergens · ')}{dish.allergens?.join(', ')}</p>
  <p>{pl?'W sprawie alergii zadzwoń przed zamówieniem.':'For allergies, call before ordering.'} <a href={'tel:'+phone}>{phone}</a></p>

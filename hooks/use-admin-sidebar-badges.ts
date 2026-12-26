@@ -153,53 +153,72 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
   }, [supabase]);
 
   // 3. Debounced Refetch triggers
+  const refreshAllVisibleBadges = useCallback(async () => {
+    if (role === 'owner' || role === 'manager') {
+      await Promise.all([
+        fetchKdsCount(),
+        fetchReservationsCount(),
+        fetchDeliveryCount(),
+        fetchInquiriesCount(),
+      ]);
+    } else if (role === 'kitchen') {
+      await fetchKdsCount();
+    } else if (role === 'staff') {
+      await fetchDeliveryCount();
+    }
+  }, [role, fetchKdsCount, fetchReservationsCount, fetchDeliveryCount, fetchInquiriesCount]);
+
+  const pendingRefreshRef = useRef(false);
+
   const triggerOrdersRefetch = useCallback(() => {
+    if (document.hidden) {
+      pendingRefreshRef.current = true;
+      return;
+    }
     if (ordersDebounceRef.current) clearTimeout(ordersDebounceRef.current);
     ordersDebounceRef.current = setTimeout(() => {
       if (role === 'owner' || role === 'manager') {
-        fetchKdsCount();
-        fetchDeliveryCount();
+        void Promise.all([fetchKdsCount(), fetchDeliveryCount()]);
       } else if (role === 'kitchen') {
-        fetchKdsCount();
+        void fetchKdsCount();
       } else if (role === 'staff') {
-        fetchDeliveryCount();
+        void fetchDeliveryCount();
       }
-    }, 300);
+    }, 600);
   }, [role, fetchKdsCount, fetchDeliveryCount]);
 
   const triggerReservationsRefetch = useCallback(() => {
+    if (document.hidden) {
+      pendingRefreshRef.current = true;
+      return;
+    }
     if (reservationsDebounceRef.current) clearTimeout(reservationsDebounceRef.current);
     reservationsDebounceRef.current = setTimeout(() => {
       if (role === 'owner' || role === 'manager') {
-        fetchReservationsCount();
+        void fetchReservationsCount();
       }
-    }, 300);
+    }, 600);
   }, [role, fetchReservationsCount]);
 
   const triggerInquiriesRefetch = useCallback(() => {
+    if (document.hidden) {
+      pendingRefreshRef.current = true;
+      return;
+    }
     if (inquiriesDebounceRef.current) clearTimeout(inquiriesDebounceRef.current);
     inquiriesDebounceRef.current = setTimeout(() => {
       if (role === 'owner' || role === 'manager') {
-        fetchInquiriesCount();
+        void fetchInquiriesCount();
       }
-    }, 300);
+    }, 600);
   }, [role, fetchInquiriesCount]);
 
   // 4. Set up Realtime listener & Polling fallback
   useEffect(() => {
     if (loading || !isActive || !role) return;
 
-    // Run initial fetches
-    if (role === 'owner' || role === 'manager') {
-      fetchKdsCount();
-      fetchReservationsCount();
-      fetchDeliveryCount();
-      fetchInquiriesCount();
-    } else if (role === 'kitchen') {
-      fetchKdsCount();
-    } else if (role === 'staff') {
-      fetchDeliveryCount();
-    }
+    // Run initial fetches concurrently
+    void refreshAllVisibleBadges();
 
     const channel = supabase.channel('admin-sidebar-badges-channel');
 
@@ -210,8 +229,7 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
       channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders' },
-        (payload) => {
-          console.log('[Sidebar Badges Realtime] orders change detected:', payload.eventType);
+        () => {
           triggerOrdersRefetch();
         }
       );
@@ -221,8 +239,7 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
       channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'reservations' },
-        (payload) => {
-          console.log('[Sidebar Badges Realtime] reservations change detected:', payload.eventType);
+        () => {
           triggerReservationsRefetch();
         }
       );
@@ -233,36 +250,34 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
       channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'contact_inquiries' },
-        (payload) => {
-          console.log('[Sidebar Badges Realtime] contact_inquiries change detected:', payload.eventType);
+        () => {
           triggerInquiriesRefetch();
         }
       );
     }
 
     channel.subscribe((status) => {
-      console.log('[Sidebar Badges Realtime] Channel status update:', status);
       channelStatusRef.current = status;
     });
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden && pendingRefreshRef.current) {
+        pendingRefreshRef.current = false;
+        void refreshAllVisibleBadges();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // Polling fallback runs only if tab is visible and realtime channel is disconnected
     const interval = setInterval(() => {
       if (document.hidden) return;
       if (channelStatusRef.current !== 'SUBSCRIBED') {
-        if (role === 'owner' || role === 'manager') {
-          fetchKdsCount();
-          fetchReservationsCount();
-          fetchDeliveryCount();
-          fetchInquiriesCount();
-        } else if (role === 'kitchen') {
-          fetchKdsCount();
-        } else if (role === 'staff') {
-          fetchDeliveryCount();
-        }
+        void refreshAllVisibleBadges();
       }
     }, 20000); // 20 seconds polling fallback
 
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (ordersDebounceRef.current) clearTimeout(ordersDebounceRef.current);
       if (reservationsDebounceRef.current) clearTimeout(reservationsDebounceRef.current);
       if (inquiriesDebounceRef.current) clearTimeout(inquiriesDebounceRef.current);
@@ -273,10 +288,7 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
     role,
     isActive,
     loading,
-    fetchKdsCount,
-    fetchDeliveryCount,
-    fetchReservationsCount,
-    fetchInquiriesCount,
+    refreshAllVisibleBadges,
     triggerOrdersRefetch,
     triggerReservationsRefetch,
     triggerInquiriesRefetch

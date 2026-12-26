@@ -12,7 +12,7 @@ import StatusPill from '@/components/ui/status-pill';
 import PremiumCard from '@/components/ui/premium-card';
 import GoldSpinner from '@/components/ui/gold-spinner';
 import { createClient } from '@/lib/supabase/client';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, LazyMotion, domAnimation, m } from 'framer-motion';
 import {
   confirmOrderAction,
   rejectOrderAction,
@@ -1479,26 +1479,27 @@ export default function OrderDetailsClient({
       )}
 
       {/* Past Order Side Drawer */}
-      <AnimatePresence>
-        {activePastOrderId && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.6 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setActivePastOrderId(null)}
-              className="fixed inset-0 bg-black backdrop-blur-xs z-50 cursor-pointer"
-            />
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence>
+          {activePastOrderId && (
+            <>
+              {/* Backdrop */}
+              <m.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 0.6 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setActivePastOrderId(null)}
+                className="fixed inset-0 bg-black backdrop-blur-xs z-50 cursor-pointer"
+              />
 
-            {/* Sliding Panel */}
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 right-0 w-full max-w-lg bg-card border-l border-border shadow-2xl z-50 flex flex-col h-full font-sans"
-            >
+              {/* Sliding Panel */}
+              <m.div
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                className="fixed inset-y-0 right-0 w-full max-w-lg bg-card border-l border-border shadow-2xl z-50 flex flex-col h-full font-sans"
+              >
               {/* Drawer Header */}
               <div className="flex justify-between items-center px-6 py-4 border-b border-border bg-muted/20">
                 <div>
@@ -1656,10 +1657,11 @@ export default function OrderDetailsClient({
                   </div>
                 )}
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              </m.div>
+            </>
+          )}
+        </AnimatePresence>
+      </LazyMotion>
 
       {/* Modals */}
       {modalType === 'confirm' && (

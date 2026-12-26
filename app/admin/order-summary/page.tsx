@@ -3,8 +3,9 @@ import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import { getWarsawDayUtcBounds } from '@/lib/time/warsaw';
 import { fromGrosz, summarizeFinancialOrders, toGrosz } from '@/lib/orders/financials';
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminPageRoles } from '@/lib/auth/guards';
+import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import OrderSummaryDashboard from '@/components/admin/order-summary/order-summary-dashboard';
 
 export const dynamic = 'force-dynamic';
@@ -44,24 +45,8 @@ function warsawRange(date: string): [string, string] {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default async function AdminOrderSummaryPage({ searchParams }: Props) {
+  await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
-
-  // 1. Auth guard
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-  if (authError || !user) redirect('/admin/login');
-
-  // 2. Role guard (owner / manager only)
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) redirect('/admin/login');
-  if (profile.role !== 'owner' && profile.role !== 'manager') redirect('/admin/login');
 
   // 3. Parse search params
   const sp = await searchParams;

@@ -71,6 +71,8 @@
 .cuisine-list button:hover{background:#ffe5cb}.cuisine-list button[aria-pressed=true]{background:var(--ink);color:white}
 .market{display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,26vw,380px);gap:30px;align-items:start}
 .shelves,.market section{min-width:0}.market section{margin-top:25px}
+.shelves>section{content-visibility:auto;contain-intrinsic-size:auto 480px}
+.meals>article{content-visibility:auto;contain-intrinsic-size:auto 150px}
 .market h2,.dish-sheet h2{font:600 clamp(25px,2.1vw,36px)/1.24 var(--font-playfair);letter-spacing:-.035em;color:var(--wine);margin:0 0 18px}
 .market h2 small{font:400 15px var(--font-outfit);color:#805943;letter-spacing:0}
 .order-rail{position:sticky;top:153px;box-shadow:0 12px 42px #5e300911;border:1px solid var(--line);padding:22px;border-radius:24px;background:white;margin-top:24px}

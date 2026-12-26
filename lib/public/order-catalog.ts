@@ -44,8 +44,14 @@ export const getPublicCatalogPageData = cache(async (locale: string, useCache: b
     useCache ? getCachedOrderCatalogStatic() : fetchOrderCatalogStatic(),
   ]);
 
+  const pl = locale === 'pl';
+  const localizedItems = menuData.items.map((item) =>
+    pl ? { ...item, description_en: null } : { ...item, description_pl: null }
+  );
+
   return {
     ...menuData,
+    items: localizedItems,
     settings,
     openingHoursData,
     ...staticCatalog,

@@ -16,29 +16,26 @@ export default async function AdminOrderDetailPage({ params }: Props) {
   await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
 
-  // 3. Load order
-  const { data: order, error: orderError } = await supabase
-    .from('orders')
-    .select(
-      'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_geocoded_address, delivery_geocoding_status, delivery_distance_car_meters, delivery_duration_car_seconds, delivery_distance_walk_meters, delivery_duration_walk_seconds, delivery_distance_calculated_at, delivery_distance_error, suggested_delivery_fee_amount, delivery_latitude, delivery_longitude, dining_tables(table_number)'
-    )
-    .eq('id', id)
-    .single();
-
-  if (orderError || !order) {
-    notFound();
-  }
-
-  // 4. Load order items
-  const { data: items } = await supabase
-    .from('order_items')
-    .select('id, menu_item_id, item_name_en, item_name_pl, quantity, unit_price, line_total, customer_notes')
-    .eq('order_id', id);
-
-  // 5. Load order status timeline logs
-  const { data: timeline } = await supabase
-    .from('order_status_events')
-    .select(`
+  // 3-5. Load order, items, and status timeline in parallel
+  const [
+    { data: order, error: orderError },
+    { data: items },
+    { data: timeline },
+  ] = await Promise.all([
+    supabase
+      .from('orders')
+      .select(
+        'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_geocoded_address, delivery_geocoding_status, delivery_distance_car_meters, delivery_duration_car_seconds, delivery_distance_walk_meters, delivery_duration_walk_seconds, delivery_distance_calculated_at, delivery_distance_error, suggested_delivery_fee_amount, delivery_latitude, delivery_longitude, dining_tables(table_number)'
+      )
+      .eq('id', id)
+      .single(),
+    supabase
+      .from('order_items')
+      .select('id, menu_item_id, item_name_en, item_name_pl, quantity, unit_price, line_total, customer_notes')
+      .eq('order_id', id),
+    supabase
+      .from('order_status_events')
+      .select(`
       id,
       new_status,
       created_at,
@@ -48,10 +45,15 @@ export default async function AdminOrderDetailPage({ params }: Props) {
         role
       )
     `)
-    .eq('order_id', id)
-    .order('created_at', { ascending: true });
+      .eq('order_id', id)
+      .order('created_at', { ascending: true }),
+  ]);
 
-  // 6. Gather customer CRM stats
+  if (orderError || !order) {
+    notFound();
+  }
+
+  // 6. Gather customer CRM stats in parallel
   let crmStats = {
     totalOrders: 0,
     ltv: 0,
@@ -61,11 +63,29 @@ export default async function AdminOrderDetailPage({ params }: Props) {
   let favoriteDishes: any[] = [];
 
   if (order.customer_email) {
-    const { data: statsData } = await supabase
-      .from('orders')
-      .select('total_amount')
-      .eq('customer_email', order.customer_email)
-      .eq('status', 'completed');
+    const [
+      { data: statsData },
+      { data: pastOrdersData },
+      { data: customerOrderItems },
+    ] = await Promise.all([
+      supabase
+        .from('orders')
+        .select('total_amount')
+        .eq('customer_email', order.customer_email)
+        .eq('status', 'completed'),
+      supabase
+        .from('orders')
+        .select('id, reference_code, created_at, order_type, total_amount, status, delivery_fee, payment_method, payment_status')
+        .eq('customer_email', order.customer_email)
+        .neq('id', id)
+        .order('created_at', { ascending: false })
+        .limit(50),
+      supabase
+        .from('order_items')
+        .select('item_name_pl, item_name_en, quantity, orders!inner(customer_email)')
+        .eq('orders.customer_email', order.customer_email)
+        .limit(300),
+    ]);
 
     if (statsData && statsData.length > 0) {
       const totalAmountList = statsData.map(o => Number(o.total_amount));
@@ -79,21 +99,9 @@ export default async function AdminOrderDetailPage({ params }: Props) {
       };
     }
 
-    const { data: pastOrdersData } = await supabase
-      .from('orders')
-      .select('id, reference_code, created_at, order_type, total_amount, status, delivery_fee, payment_method, payment_status')
-      .eq('customer_email', order.customer_email)
-      .neq('id', id)
-      .order('created_at', { ascending: false });
-
     if (pastOrdersData) {
       pastOrders = pastOrdersData;
     }
-
-    const { data: customerOrderItems } = await supabase
-      .from('order_items')
-      .select('item_name_pl, item_name_en, quantity, orders!inner(customer_email)')
-      .eq('orders.customer_email', order.customer_email);
 
     if (customerOrderItems) {
       const dishCounts: Record<string, { nameEn: string; namePl: string; count: number }> = {};

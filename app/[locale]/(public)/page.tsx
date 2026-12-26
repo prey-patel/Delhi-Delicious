@@ -50,8 +50,8 @@ export default async function HomePage({ params }: Props) {
     '@context': 'https://schema.org',
     '@type': 'Restaurant',
     'name': settings.public_display_name || restaurant.name,
-    image: ['butter_chicken.png', 'delhi-table.avif', 'chicken_biryani.png'].map(file => siteUrl + '/images/' + file),
-    logo: siteUrl + '/images/logo.png',
+    image: ['butter_chicken.webp', 'delhi-table.avif', 'chicken_biryani.webp'].map(file => siteUrl + '/images/' + file),
+    logo: siteUrl + '/images/logo.webp',
     sameAs: ['https://instagram.com/pysznedelhi', 'https://facebook.com/pysznedelhi'],
     '@id': siteUrl + '/#restaurant',
     url: publicUrl(locale),
@@ -86,7 +86,7 @@ export default async function HomePage({ params }: Props) {
       <div className="dd-eyebrow">{pl?'Wybór szefa kuchni':'Chef’s selection'}</div><div className="dd-heading"><h2>{pl?'Z naszej kuchni':'From our kitchen'}</h2><Link href={ROUTES.menu}>{pl?'Całe menu':'Full menu'} <ArrowRight size={18}/></Link></div>
       {menu.preview && <small>{pl?'Podgląd lokalny · zamówienia wyłączone':'Local preview · ordering disabled'}</small>}
       <div className="dd-tiles">{dishes.map(d=><Link key={d.id} href={{pathname:'/order',query:{dish:d.id}}}>
-       <div>{d.signed_image_url?<Image unoptimized={d.signed_image_url.startsWith('http')||d.signed_image_url.endsWith('.avif')} src={d.signed_image_url} alt="" fill sizes="(max-width:760px) 65vw, 25vw"/>:<span>Delhi Delicious</span>}</div>
+       <div>{d.signed_image_url?<Image unoptimized={d.signed_image_url.endsWith('.avif')} src={d.signed_image_url} alt="" fill sizes="(max-width:760px) 65vw, 25vw"/>:<span>Delhi Delicious</span>}</div>
        <h3>{pl?d.name_pl:d.name_en}<ArrowRight size={19}/></h3>{Number(d.price).toFixed(2).replace('.',pl?',':'.')} zł
       </Link>)}</div>
     </section>}

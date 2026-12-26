@@ -38,7 +38,9 @@ export default async function MenuPage({ params }: Props) {
     '@id': url + '#menu',
     url,
     inLanguage: locale,
-    hasMenuSection: sections.map(({ category, dishes }) => menuSection(locale, category, dishes))
+    hasMenuSection: sections.map(({ category, dishes }) =>
+      menuSection(locale, category, dishes, { includeDescription: false })
+    )
   };
 
   const address = settings.restaurant_full_address || settings.restaurant_address || restaurant.address;

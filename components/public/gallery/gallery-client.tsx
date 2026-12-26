@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect, useRef, useState, type TouchEvent} from 'react';
-import {motion, useReducedMotion} from 'framer-motion';
+import {LazyMotion, domAnimation, m, useReducedMotion} from 'framer-motion';
 import {ArrowLeft, ArrowRight, GalleryHorizontalEnd, Grid3X3, Maximize2, X} from 'lucide-react';
 import Image from 'next/image';
 import {Link} from '@/i18n/routing';
@@ -47,7 +47,7 @@ function openingSpread(album: Photo[], local: Photo[]) {
 
 function Picture({photo, sizes, priority = false}: {photo: Photo; sizes: string; priority?: boolean}) {
   return <Image src={photo.src} alt={photo.title} fill sizes={sizes} priority={priority}
-    unoptimized={!photo.src.startsWith('/')} draggable={false}/>;
+    unoptimized={photo.src.endsWith('.avif')} draggable={false}/>;
 }
 
 export default function GalleryClient({locale, dbImages}: Props) {
@@ -103,7 +103,7 @@ export default function GalleryClient({locale, dbImages}: Props) {
     <button className={styles.circle} aria-label={pl?'Następne zdjęcie':'Next photo'} onClick={()=>step(1)}><ArrowRight/></button>
   </>;
 
-  return <div className={styles.gallery}>
+  return <LazyMotion features={domAnimation}><div className={styles.gallery}>
     <section className={styles.album} id="album">
       <div className={styles.heading}>
         <h1>{pl ? 'Smaki' : 'A Taste'} <em>{pl ? 'Delhi' : 'of Delhi'}</em></h1>
@@ -116,7 +116,7 @@ export default function GalleryClient({locale, dbImages}: Props) {
         </div>
       </div>
       <div className={styles.wall} data-compact={compact} data-spread={!compact && count >= 4}>
-        {photos.map((photo,i)=><motion.button key={photo.id} className={styles.print}
+        {photos.map((photo,i)=><m.button key={photo.id} className={styles.print}
           layout={reduced?false:'position'} transition={{duration:.48,ease:[.22,1,.36,1]}}
           onClick={()=>setSelected(i)} aria-label={photo.title}>
           <span className={styles.frame}>
@@ -126,7 +126,7 @@ export default function GalleryClient({locale, dbImages}: Props) {
             <span className={styles.zoom}><Maximize2 size={18}/></span>
           </span>
           <span className={styles.caption}><small>{number(i+1)}</small>{photo.title}</span>
-        </motion.button>)}
+        </m.button>)}
       </div>
       <Link className={styles.order} href="/order">{pl?'Zobacz menu':'Explore the menu'}<ArrowRight/></Link>
     </section>
@@ -137,9 +137,9 @@ export default function GalleryClient({locale, dbImages}: Props) {
       {index!==null && <>
         <button className={styles.close} onClick={()=>setSelected(null)} aria-label={pl?'Zamknij':'Close'}><X/></button>
         <div className={styles.stage} {...swipe}>
-          <motion.div key={photos[index].id} initial={reduced?false:{opacity:0,scale:.975}} animate={{opacity:1,scale:1}} transition={{duration:.32}}>
+          <m.div key={photos[index].id} initial={reduced?false:{opacity:0,scale:.975}} animate={{opacity:1,scale:1}} transition={{duration:.32}}>
             <Picture photo={photos[index]} sizes="100vw" priority/>
-          </motion.div>
+          </m.div>
         </div>
         <div className={styles.legend}>
           <div aria-live="polite"><small>{number(index+1)} / {number(count)}</small>{photos[index].title}</div>
@@ -147,5 +147,5 @@ export default function GalleryClient({locale, dbImages}: Props) {
         </div>
       </>}
     </dialog>
-  </div>;
+  </div></LazyMotion>;
 }

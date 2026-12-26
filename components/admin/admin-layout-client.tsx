@@ -94,8 +94,8 @@ export default function AdminLayoutClient({
               ? [
                   'operational_status',
                   // The live boards already subscribe and refresh their own data.
-                  ...(['/admin/delivery', '/admin/orders'].includes(pathname) ? [] : ['orders']),
-                  ...(pathname === '/admin/reservations' ? [] : ['reservations']),
+                  ...(['/admin/delivery', '/admin/orders', '/admin/kds'].includes(pathname) ? [] : ['orders']),
+                  ...(['/admin/reservations', '/admin/kds'].includes(pathname) ? [] : ['reservations']),
                 ]
               : role === 'staff' && pathname === '/admin/tables'
               ? ['operational_status']

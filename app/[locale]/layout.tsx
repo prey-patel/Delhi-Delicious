@@ -3,6 +3,7 @@ import {getMessages, setRequestLocale} from 'next-intl/server';
 import {ReactNode} from 'react';
 import {routing} from '@/i18n/routing';
 import {NextIntlClientProvider} from 'next-intl';
+import {PUBLIC_CLIENT_NAMESPACES, pickClientMessages} from '@/lib/i18n/client-messages';
 
 type Props = {
   children: ReactNode;
@@ -24,12 +25,21 @@ export default async function LocaleLayout({children, params}: Props) {
   // Set request locale for server caching
   setRequestLocale(locale);
 
-  // Load the parsed dictionary messages
-  const messages = await getMessages();
+  // Load only the client-side namespaces needed by public storefront routes
+  const messages = pickClientMessages(await getMessages(), PUBLIC_CLIENT_NAMESPACES);
 
   return (
     <NextIntlClientProvider messages={messages}>
-      {children}
+      {locale !== 'pl' && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `document.documentElement.lang=${JSON.stringify(locale)};`,
+          }}
+        />
+      )}
+      <div lang={locale} className="flex-1 flex flex-col">
+        {children}
+      </div>
     </NextIntlClientProvider>
   );
 }

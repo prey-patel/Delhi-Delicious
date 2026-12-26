@@ -4,17 +4,14 @@ import React from 'react';
 import { setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
 import SectionContainer from '@/components/ui/section-container';
-import { getStoreMenu } from '@/lib/store-menu';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { getPublicCatalogPageData } from '@/lib/public/order-catalog';
 import OrderingWorkflowClient from '@/components/public/order/ordering-workflow-client';
-import { getPublicSystemSettings } from '@/lib/supabase/settings';
-import { getPublicOpeningHours } from '@/lib/public/opening-hours';
 
 type Props = {
   params: Promise<{ locale: string }>;
 };
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 120;
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   return pageMetadata((await params).locale, 'order');
@@ -24,18 +21,16 @@ export default async function PublicOrderPage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-
-
-  const adminClient = createAdminClient();
-  const [{ categories, items: availableItems, preview }, opStatusRes, settings, openingHoursData, packagingRulesRes, menuItemPackagingRulesRes] = await Promise.all([
-    getStoreMenu(),
-    adminClient.from('operational_status').select('delivery_enabled, takeaway_enabled').single(),
-    getPublicSystemSettings(),
-    getPublicOpeningHours(locale),
-    adminClient.from('packaging_fee_rules').select('id, fee_type, name_pl, name_en, amount, applies_to_delivery, applies_to_takeaway, applies_to_dine_in, is_active').eq('is_active', true),
-    adminClient.from('menu_item_packaging_rules').select('menu_item_id, packaging_fee_rule_id, default_quantity, is_required').eq('is_required', true)
-  ]);
-  const opStatus = opStatusRes.data;
+  const {
+    categories,
+    items: availableItems,
+    preview,
+    opStatus,
+    settings,
+    openingHoursData,
+    packagingRules,
+    menuItemPackagingRules,
+  } = await getPublicCatalogPageData(locale, true);
 
 
   const address = settings.restaurant_full_address || settings.restaurant_address || restaurant.address;
@@ -55,8 +50,8 @@ export default async function PublicOrderPage({ params }: Props) {
           restaurantInfo={{ address, phone }}
           deliveryHours={openingHoursData.delivery}
           deliveryMinimumOrderValue={settings.delivery_minimum_order_value}
-          packagingRules={packagingRulesRes.data || []}
-          menuItemPackagingRules={menuItemPackagingRulesRes.data || []}
+          packagingRules={packagingRules || []}
+          menuItemPackagingRules={menuItemPackagingRules || []}
         />
       </SectionContainer>
     </PageTransition>

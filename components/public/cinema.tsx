@@ -28,7 +28,9 @@ export default function Cinema({city,title,accent,sub}:{city:string;title?:strin
  const [warm,setWarm]=useState(false);
  useEffect(()=>{
    if(!playing||!firstReady||warm)return;
-   const timer=setTimeout(()=>setWarm(true),1200);
+   const conn = (navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+   if(conn?.saveData || conn?.effectiveType==='2g' || conn?.effectiveType==='slow-2g') return;
+   const timer=setTimeout(()=>setWarm(true),1800);
    return ()=>clearTimeout(timer);
  },[firstReady,playing,warm]);
  const scene=scenes[index];

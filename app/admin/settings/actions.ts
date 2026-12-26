@@ -45,6 +45,8 @@ function revalidateAllPaths() {
     '/en/reservations',
     '/pl/order',
     '/en/order',
+    '/pl/menu',
+    '/en/menu',
     '/pl/delivery',
     '/en/delivery',
     '/pl/gallery',
