@@ -96,6 +96,7 @@ export function AdminAlertsProvider({
                 intervalSec?: number;
                 ownerSec?: number;
                 continuous?: boolean;
+                managedKinds?: string[];
               };
             };
             const alerts = payload.alerts || [];
@@ -109,6 +110,11 @@ export function AdminAlertsProvider({
             } catch {
               // Ignore storage errors
             }
+            const managedKinds = payload.config?.managedKinds ?? [
+              'pending-admin',
+              'delivery-ready',
+              'table-service',
+            ];
             if (soundEnabled) {
               void syncNativeOrderAlarms(alerts, {
                 sound: payload.config?.sound || soundSettingRef.current,
@@ -117,9 +123,14 @@ export function AdminAlertsProvider({
                 continuous: payload.config?.continuous ?? true,
                 repeatSec: payload.config?.intervalSec,
                 escalateSec: payload.config?.ownerSec,
+                pruneMissing: true,
+                managedKinds,
               });
             } else {
-              void syncNativeOrderAlarms([]);
+              void syncNativeOrderAlarms([], {
+                pruneMissing: true,
+                managedKinds,
+              });
             }
             return;
           }

@@ -67,6 +67,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
   const alarmBufferLoadingRef = useRef(false);
 
   const seenOrderIdsRef = useRef<Set<string>>(new Set());
+  const knownApprovedIdsRef = useRef<Set<string>>(new Set());
   const unacknowledgedIdsRef = useRef<Set<string>>(new Set());
   const manuallyAckedIdsRef = useRef<Set<string>>(new Set());
   const firstUnackedAtRef = useRef<Map<string, number>>(new Map());
@@ -138,6 +139,13 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
     }
     const nextState =
       (ctx.state as string) === 'interrupted' ? 'suspended' : (ctx.state as KdsAudioState);
+    if (nextState === 'running') {
+      try {
+        sessionStorage.setItem('admin_audio_unlocked_session', 'true');
+      } catch {
+        // Ignore storage errors
+      }
+    }
     setAudioState(nextState);
     return nextState === 'running';
   };
@@ -179,7 +187,10 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
   const syncOrdersToNative = (orders: KdsOrderSimple[]) => {
     if (!isNativeAndroidApp()) return;
     if (!soundEnabledRef.current) {
-      void syncNativeOrderAlarms([]);
+      void syncNativeOrderAlarms([], {
+        pruneMissing: true,
+        managedKinds: ['approved-kds'],
+      });
       return;
     }
     const cfg = nativeConfigRef.current;
@@ -206,6 +217,8 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
         vibrate: cfg.vibrate,
       }));
 
+    if (activePayload.length === 0) return;
+
     void syncNativeOrderAlarms(activePayload, {
       sound: cfg.sound,
       volume: Math.round(volumeRef.current * 100),
@@ -213,17 +226,20 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       repeatSec: cfg.repeatSec,
       escalateSec: cfg.escalateSec,
       vibrate: cfg.vibrate,
+      pruneMissing: false,
+      managedKinds: ['approved-kds'],
     });
   };
 
   // 1. Initialize seen orders on first load so we don't chime for old history
   useEffect(() => {
-    if (isFirstLoadRef.current && currentOrders.length > 0) {
+    if (isFirstLoadRef.current) {
       currentOrders.forEach((order) => {
         seenOrderIdsRef.current.add(order.id);
+        if (order.status === 'approved') {
+          knownApprovedIdsRef.current.add(order.id);
+        }
       });
-      isFirstLoadRef.current = false;
-    } else if (isFirstLoadRef.current && currentOrders.length === 0) {
       isFirstLoadRef.current = false;
     }
   }, [currentOrders]);
@@ -274,7 +290,29 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
 
     const ctx = handlersRef.current.getOrInitAudioContext();
     if (ctx) {
-      setAudioState((ctx.state as string) === 'interrupted' ? 'suspended' : (ctx.state as KdsAudioState));
+      const mapped =
+        (ctx.state as string) === 'interrupted' ? 'suspended' : (ctx.state as KdsAudioState);
+      setAudioState(mapped);
+      // Silently resume on mount when prior navigation/MEI permits audio without requiring another tap
+      if (mapped === 'suspended') {
+        void ctx
+          .resume()
+          .then(() => {
+            const nextState =
+              (ctx.state as string) === 'interrupted'
+                ? 'suspended'
+                : (ctx.state as KdsAudioState);
+            setAudioState(nextState);
+            if (nextState === 'running') {
+              try {
+                sessionStorage.setItem('admin_audio_unlocked_session', 'true');
+              } catch {
+                // Ignore storage errors
+              }
+            }
+          })
+          .catch(() => {});
+      }
     }
 
     const handleGestureUnlock = () => {
@@ -289,6 +327,15 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       });
     };
 
+    const handleVisibilityResume = () => {
+      if (document.visibilityState === 'visible') {
+        const currentCtx = audioContextRef.current;
+        if (currentCtx && (currentCtx.state as string) === 'suspended') {
+          void currentCtx.resume().catch(() => {});
+        }
+      }
+    };
+
     const events: ReadonlyArray<keyof DocumentEventMap> = [
       'click',
       'pointerdown',
@@ -296,12 +343,14 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       'keydown',
     ];
     events.forEach((evt) =>
-      document.addEventListener(evt, handleGestureUnlock, { capture: true, passive: true })
+      document.addEventListener(evt, handleGestureUnlock, { capture: true })
     );
+    document.addEventListener('visibilitychange', handleVisibilityResume);
     return () => {
       events.forEach((evt) =>
         document.removeEventListener(evt, handleGestureUnlock, { capture: true })
       );
+      document.removeEventListener('visibilitychange', handleVisibilityResume);
     };
   }, []);
 
@@ -416,13 +465,24 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       }
     }
 
-    for (const trackedId of Array.from(unacknowledgedIdsRef.current)) {
+    for (const trackedId of Array.from(knownApprovedIdsRef.current)) {
       if (!activeApprovedIds.has(trackedId)) {
+        knownApprovedIdsRef.current.delete(trackedId);
         unacknowledgedIdsRef.current.delete(trackedId);
         firstUnackedAtRef.current.delete(trackedId);
         if (isNativeAndroidApp()) {
           void acknowledgeNativeOrderAlarm(`approved-kds:${trackedId}`);
         }
+      }
+    }
+    for (const id of activeApprovedIds) {
+      knownApprovedIdsRef.current.add(id);
+    }
+
+    for (const trackedId of Array.from(unacknowledgedIdsRef.current)) {
+      if (!activeApprovedIds.has(trackedId)) {
+        unacknowledgedIdsRef.current.delete(trackedId);
+        firstUnackedAtRef.current.delete(trackedId);
       }
     }
 

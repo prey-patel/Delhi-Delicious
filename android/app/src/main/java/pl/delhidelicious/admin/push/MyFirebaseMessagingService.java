@@ -1,7 +1,11 @@
 package pl.delhidelicious.admin.push;
 
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import androidx.annotation.NonNull;
+import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import com.capacitorjs.plugins.pushnotifications.MessagingService;
 import com.google.firebase.messaging.RemoteMessage;
@@ -10,6 +14,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import pl.delhidelicious.admin.MainActivity;
+import pl.delhidelicious.admin.R;
+import pl.delhidelicious.admin.alarm.NotificationChannels;
 import pl.delhidelicious.admin.alarm.OrderAlarmService;
 import pl.delhidelicious.admin.alarm.OrderAlarmStore;
 import pl.delhidelicious.admin.security.TrustedOriginGuard;
@@ -76,6 +83,12 @@ public class MyFirebaseMessagingService extends MessagingService {
             } catch (Exception ignored) {}
         }
 
+        // One-shot test, reservation, and cancellation pushes stay in the shade without repeating alarm pruning
+        if (!isRepeatingAlarmKind(kind)) {
+            postOneShotNotification(data, alertKey, kind, entityId, logId);
+            return;
+        }
+
         if (OrderAlarmStore.wasRecentlyAcknowledged(this, alertKey)) {
             return;
         }
@@ -107,6 +120,62 @@ public class MyFirebaseMessagingService extends MessagingService {
         intent.putExtra(OrderAlarmService.EXTRA_ESCALATED, "true".equalsIgnoreCase(data.get("escalated")));
 
         ContextCompat.startForegroundService(this, intent);
+    }
+
+    private static boolean isRepeatingAlarmKind(String kind) {
+        return "pending-admin".equals(kind)
+            || "approved-kds".equals(kind)
+            || "table-service".equals(kind)
+            || "delivery-ready".equals(kind);
+    }
+
+    private void postOneShotNotification(
+        Map<String, String> data,
+        String alertKey,
+        String kind,
+        String entityId,
+        String logId
+    ) {
+        NotificationChannels.ensureCreated(this);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null) return;
+
+        String title = data.getOrDefault("title", "Delhi Delicious · Notification");
+        String body = data.getOrDefault("body", "Tap to open");
+        String clickPath = TrustedOriginGuard.sanitizeClickPath(data.get("clickPath"));
+        int notifId = "test".equals(kind)
+            ? (int) ((System.currentTimeMillis() & 0x7fff) + 900000)
+            : (Math.abs(alertKey.hashCode() & 0x7fffffff) + 500000);
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        openIntent.putExtra(MainActivity.EXTRA_CLICK_PATH, clickPath);
+        openIntent.putExtra(MainActivity.EXTRA_ALERT_KEY, alertKey);
+
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            this,
+            notifId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, NotificationChannels.channelForKind(kind))
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setContentIntent(contentIntent);
+
+        nm.notify(notifId, builder.build());
+
+        if (!logId.isEmpty()) {
+            LifecycleReporter.reportEventAsync(this, "displayed", logId, entityId, kind, false);
+        }
     }
 
     private static int parseIntSafe(String raw, int fallback) {

@@ -226,6 +226,8 @@ export async function syncNativeOrderAlarms(
     continuous?: boolean;
     repeatSec?: number;
     escalateSec?: number;
+    pruneMissing?: boolean;
+    managedKinds?: string[];
   }
 ): Promise<boolean> {
   if (!isNativeAndroidApp()) return false;

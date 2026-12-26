@@ -99,6 +99,8 @@ public class OrderAlarmService extends Service {
         NotificationChannels.ensureCreated(this);
         OrderAlarmStore.ensureLoaded(this);
         soundPlayer = new AlarmSoundPlayer(this);
+        // Delay first background reconciliation tick so fresh FCM arrivals are never wiped mid-flight
+        lastServerReconcileMs = System.currentTimeMillis();
     }
 
     @Override
@@ -268,6 +270,17 @@ public class OrderAlarmService extends Service {
             boolean continuous = cfg != null
                 ? cfg.optBoolean("continuous", OrderAlarmStore.getDefaultContinuous(this))
                 : OrderAlarmStore.getDefaultContinuous(this);
+            boolean pruneMissing = cfg == null || cfg.optBoolean("pruneMissing", true);
+            List<String> managedKinds = new ArrayList<>();
+            if (cfg != null) {
+                JSONArray mk = cfg.optJSONArray("managedKinds");
+                if (mk != null) {
+                    for (int i = 0; i < mk.length(); i++) {
+                        String val = mk.optString(i, "");
+                        if (!val.isEmpty()) managedKinds.add(val);
+                    }
+                }
+            }
             OrderAlarmStore.saveDefaults(this, sound, continuous);
 
             List<String> activeKeysFromServer = new ArrayList<>();
@@ -305,13 +318,16 @@ public class OrderAlarmService extends Service {
                 }
             }
 
-            // Stop any active alarm (except test alarm) that is no longer active on server
+            // Only prune alarms within the explicit managedKinds scope that are no longer active on server
             NotificationManager nm = getSystemService(NotificationManager.class);
-            for (OrderAlarmStore.AlarmItem current : OrderAlarmStore.listActive(this)) {
-                if (TEST_ALERT_KEY.equals(current.alertKey)) continue;
-                if (!activeKeysFromServer.contains(current.alertKey)) {
-                    OrderAlarmStore.acknowledgeAlarm(this, current.alertKey);
-                    if (nm != null) nm.cancel(current.notificationId());
+            if (pruneMissing && !managedKinds.isEmpty()) {
+                for (OrderAlarmStore.AlarmItem current : OrderAlarmStore.listActive(this)) {
+                    if (TEST_ALERT_KEY.equals(current.alertKey) || "test".equals(current.kind)) continue;
+                    if (!managedKinds.contains(current.kind)) continue;
+                    if (!activeKeysFromServer.contains(current.alertKey)) {
+                        OrderAlarmStore.acknowledgeAlarm(this, current.alertKey);
+                        if (nm != null) nm.cancel(current.notificationId());
+                    }
                 }
             }
             if (OrderAlarmStore.listActive(this).isEmpty()) {

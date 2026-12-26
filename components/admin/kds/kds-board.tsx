@@ -103,6 +103,11 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     'none' | 'navigate_admin' | 'logout'
   >('none');
 
+  const [isClient, setIsClient] = useState(false);
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
   const [kdsAudioState, setKdsAudioState] = useState<KdsAudioState>(
     nativeAndroid ? 'running' : 'suspended'
   );
@@ -287,6 +292,8 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
             vibrationEnabled?: boolean;
             kdsRepeatSec?: number;
             ownerSec?: number;
+            continuous?: boolean;
+            managedKinds?: string[];
           };
         };
         const activeKdsAlerts = (body.alerts || []).filter((a) =>
@@ -297,8 +304,11 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
             sound: body.config?.sound,
             volume: body.config?.defaultVolume,
             vibrate: body.config?.vibrationEnabled,
+            continuous: body.config?.continuous ?? true,
             repeatSec: body.config?.kdsRepeatSec,
             escalateSec: body.config?.ownerSec,
+            pruneMissing: false,
+            managedKinds: body.config?.managedKinds ?? ['approved-kds'],
           });
         }
       } catch {
@@ -811,12 +821,12 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       )}
 
       {/* Urgent / Actionable Alert Banners only (keeps board compact) */}
-      {((!nativeAndroid && soundEnabled && kdsAudioState !== 'running') ||
+      {((isClient && !nativeAndroid && soundEnabled && kdsAudioState !== 'running') ||
         Math.max(unseenOrderIds.size, kdsAlarmUnackedCount) > 0) && (
-        <div className={`${isFullscreen ? 'mx-2 sm:mx-4' : 'mx-0'} mb-3 space-y-2`}>
-          {!nativeAndroid && soundEnabled && kdsAudioState !== 'running' && (
+        <div className={`${isFullscreen ? 'mx-2 sm:mx-4' : 'mx-0'} mb-2 space-y-2`}>
+          {isClient && !nativeAndroid && soundEnabled && kdsAudioState !== 'running' && (
             <div className="kitchen-audio-unlock" role="status" aria-live="polite">
-              <span className="flex items-center gap-2">
+              <span className="flex items-center gap-1.5">
                 <span aria-hidden="true">🔔</span>
                 <span>{t('tapToEnableSound')}</span>
               </span>

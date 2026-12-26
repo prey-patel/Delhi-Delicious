@@ -15,6 +15,7 @@ public final class NotificationChannels {
     public static final String CHANNEL_KDS_TICKETS = "dd_kds_tickets";
     public static final String CHANNEL_TABLE_SERVICE = "dd_table_service";
     public static final String CHANNEL_DELIVERY = "dd_delivery";
+    public static final String CHANNEL_INFO_ALERTS = "dd_order_updates";
     public static final String CHANNEL_ALARM_SERVICE = "dd_alarm_service";
 
     private NotificationChannels() {}
@@ -77,6 +78,18 @@ public final class NotificationChannels {
         delivery.setSound(alarmSound, alarmAttr);
         nm.createNotificationChannel(delivery);
 
+        NotificationChannel infoAlerts = new NotificationChannel(
+            CHANNEL_INFO_ALERTS,
+            "Order Updates, Reservations & Tests",
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        infoAlerts.setDescription("Test pushes, table reservations and order cancellation notices");
+        infoAlerts.enableVibration(true);
+        infoAlerts.setVibrationPattern(new long[]{0, 350, 150, 350});
+        infoAlerts.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        infoAlerts.setSound(alarmSound, alarmAttr);
+        nm.createNotificationChannel(infoAlerts);
+
         NotificationChannel fgService = new NotificationChannel(
             CHANNEL_ALARM_SERVICE,
             "Active Order Alarm Monitor",
@@ -92,6 +105,12 @@ public final class NotificationChannels {
         if ("approved-kds".equals(kind)) return CHANNEL_KDS_TICKETS;
         if ("table-service".equals(kind)) return CHANNEL_TABLE_SERVICE;
         if ("delivery-ready".equals(kind)) return CHANNEL_DELIVERY;
+        if ("test".equals(kind)
+            || "reservation".equals(kind)
+            || "order-cancelled".equals(kind)
+            || "reservation-cancelled".equals(kind)) {
+            return CHANNEL_INFO_ALERTS;
+        }
         return CHANNEL_ORDERS_URGENT;
     }
 

@@ -61,6 +61,17 @@ export async function GET(request: Request) {
     db.from('system_settings').select('value').eq('key', 'android_alarm_mode').maybeSingle(),
   ]);
 
+  const isManager = user.role === 'owner' || user.role === 'manager';
+  const wantsKds = scopeParam === 'kds' || user.role === 'kitchen';
+  const wantsAdmin = isManager && scopeParam !== 'kds';
+  const wantsService = (isManager || user.role === 'staff') && scopeParam !== 'kds';
+
+  const managedKinds: Kind[] = [
+    ...(wantsAdmin ? (['pending-admin'] as Kind[]) : []),
+    ...(wantsKds ? (['approved-kds'] as Kind[]) : []),
+    ...(wantsService ? (['delivery-ready', 'table-service'] as Kind[]) : []),
+  ];
+
   const config = {
     intervalSec: runtimeRes.data?.interval_sec ?? 30,
     kdsRepeatSec: runtimeRes.data?.kds_repeat_sec ?? runtimeRes.data?.interval_sec ?? 30,
@@ -68,6 +79,7 @@ export async function GET(request: Request) {
     vibrationEnabled: runtimeRes.data?.vibration_enabled ?? true,
     defaultVolume: runtimeRes.data?.default_volume ?? 95,
     continuous: modeRes.data?.value !== 'interval',
+    managedKinds,
     sound:
       typeof soundRes.data?.value === 'string' && soundRes.data.value.trim().length > 0
         ? soundRes.data.value.trim()
@@ -75,10 +87,6 @@ export async function GET(request: Request) {
   };
 
   const alerts: ActiveAlertItem[] = [];
-  const isManager = user.role === 'owner' || user.role === 'manager';
-  const wantsKds = scopeParam === 'kds' || user.role === 'kitchen';
-  const wantsAdmin = isManager && scopeParam !== 'kds';
-  const wantsService = isManager || user.role === 'staff';
 
   const queries: Promise<void>[] = [];
 
