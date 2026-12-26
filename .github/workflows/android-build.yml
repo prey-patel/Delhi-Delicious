@@ -83,6 +83,20 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > android/app/release-keystore.jks
+            if ! keytool -list -keystore android/app/release-keystore.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              ENTRY_COUNT=$(keytool -list -keystore android/app/release-keystore.jks -storepass "$KEYSTORE_PASS" 2>/dev/null | grep -c 'PrivateKeyEntry' || true)
+              FIRST_ALIAS=$(keytool -list -keystore android/app/release-keystore.jks -storepass "$KEYSTORE_PASS" 2>/dev/null \
+                | awk -F',' '/PrivateKeyEntry/{gsub(/^[ \t]+|[ \t]+$/, "", $1); print $1; exit}')
+              if [ "$ENTRY_COUNT" = "1" ] && [ -n "$FIRST_ALIAS" ]; then
+                keytool -changealias \
+                  -alias "$FIRST_ALIAS" \
+                  -destalias "$KEY_ALIAS" \
+                  -keystore android/app/release-keystore.jks \
+                  -storepass "$KEYSTORE_PASS" \
+                  -keypass "$KEY_PASS"
+              fi
+            fi
+            keytool -list -keystore android/app/release-keystore.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
