@@ -171,7 +171,7 @@ function RoundBlock({
     >
       {/* Round Header Ribbon (shown for add-ons, served history, or multi-round visits) */}
       {(isGroupedSession && totalRounds > 1) || isServed ? (
-        <div className="px-4 pt-3">
+        <div className="px-3 pt-2">
           {isServed ? (
             <div className="kitchen-served-banner">
               <span className="inline-flex items-center gap-1.5">
@@ -198,7 +198,7 @@ function RoundBlock({
 
       {/* Time Bar (single-round or Round 1 active header) */}
       {!isServed && !(isGroupedSession && roundIndex > 0) && (
-        <div className={`ticket-time px-4 py-2.5 flex items-center justify-between text-xs ${subBgClass} border-b ${borderClass}`}>
+        <div className={`ticket-time px-3 py-1.5 flex items-center justify-between text-xs ${subBgClass} border-b ${borderClass}`}>
           <div className="flex items-center gap-1.5 text-muted-foreground/70">
             <Clock className="w-3.5 h-3.5" />
             <span>
@@ -227,10 +227,10 @@ function RoundBlock({
       )}
 
       {/* Items List */}
-      <div className="ticket-dishes p-4 space-y-2">
+      <div className="ticket-dishes px-3 py-2.5 space-y-1.5">
         {round.items.map((item) => (
-          <div key={item.id} className="flex items-start gap-3">
-            <span className={`flex-shrink-0 w-8 h-8 rounded flex items-center justify-center text-base font-black ${qtyBgClass}`}>
+          <div key={item.id} className="flex items-start gap-2.5">
+            <span className={`flex-shrink-0 w-7 h-7 rounded flex items-center justify-center text-sm font-black ${qtyBgClass}`}>
               {item.quantity}
             </span>
 
@@ -277,9 +277,9 @@ function RoundBlock({
 
       {/* Round Customer Notes */}
       {round.customer_notes && !isServed && (
-        <div className="px-4 pb-3">
+        <div className="px-3 pb-2">
           <div
-            className={`p-2.5 rounded text-[11px] italic ${
+            className={`p-2 rounded text-[11px] italic ${
               isLight ? 'bg-amber-50 border border-amber-200 text-amber-800' : 'bg-amber-500/5 border border-amber-500/15 text-amber-300/80'
             }`}
           >
@@ -293,7 +293,7 @@ function RoundBlock({
 
       {/* Action Button (instant optimistic per-round) */}
       {!isServed && (
-        <div className={`px-4 pb-4 pt-2 border-t ${borderClass} space-y-2`}>
+        <div className={`px-3 pb-3 pt-2 border-t ${borderClass} space-y-1.5`}>
           {isUnseenRound && onAcknowledgeOrder && (
             <button
               type="button"
@@ -309,7 +309,7 @@ function RoundBlock({
               type="button"
               onClick={() => onStartPreparing(round.id)}
               disabled={isPending || isOffline}
-              className={`kitchen-round-action w-full py-3.5 rounded-lg bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-black font-black text-sm uppercase tracking-widest transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 ${offsetRingClass}`}
+              className={`kitchen-round-action w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-black font-black text-sm uppercase tracking-widest transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 ${offsetRingClass}`}
               aria-label={`${t('startPreparing')} ${roundRef}`}
             >
               <span className="flex items-center justify-center gap-2">
@@ -324,7 +324,7 @@ function RoundBlock({
               type="button"
               onClick={() => onMarkReady(round.id)}
               disabled={isPending || isOffline}
-              className={`kitchen-round-action w-full py-3.5 rounded-lg font-black text-sm uppercase tracking-widest transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 ${offsetRingClass} ${
+              className={`kitchen-round-action w-full py-2.5 rounded-lg font-black text-sm uppercase tracking-widest transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 ${offsetRingClass} ${
                 isDelivery
                   ? 'bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white focus:ring-blue-400'
                   : isDineIn
@@ -440,8 +440,8 @@ export default function KdsOrderCard({
       </div>
 
       {/* Header */}
-      <div className={`ticket-heading p-4 pb-3 flex items-center justify-between gap-2 border-b ${borderClass}`}>
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <div className={`ticket-heading px-3 py-2 flex items-center justify-between gap-2 border-b ${borderClass}`}>
+        <div className="flex items-center gap-2 flex-wrap">
           {resolvedGroup.isGroupedSession && resolvedGroup.tableNumber != null ? (
             <>
               <span className={`text-xl tracking-wider ${textClass}`}>

@@ -630,7 +630,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       data-night={theme === 'dark'}
       className={`cookboard notranslate ${
         isFullscreen
-          ? `fixed inset-0 z-50 overflow-auto p-6 transition-colors duration-300 ${
+          ? `fixed inset-0 z-50 overflow-auto p-3 sm:p-4 transition-colors duration-300 ${
               theme === 'light'
                 ? 'admin-theme bg-background text-foreground'
                 : 'bg-[#231711] text-white'
@@ -669,7 +669,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
             <button
               type="button"
               onClick={() => void handleKioskToggle()}
-              className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border transition-colors ${
+              className={`ml-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border transition-colors ${
                 kioskActive
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-border bg-muted/50 text-muted-foreground'
@@ -698,7 +698,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
           )}
         </div>
         <div>
-          <small>
+          <small className="hidden sm:inline">
             {pl ? 'Aktualizacja' : 'Updated'} {lastUpdated ? formatTime(lastUpdated) : ''}
           </small>
           {userRole === 'kitchen' && <AdminLanguageSwitcher />}
@@ -810,55 +810,38 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         </div>
       )}
 
-      {/* Notifications / Alert Banners */}
-      <div className={`mx-${isFullscreen ? '6' : '0'} mb-6 space-y-4`}>
-        {!nativeAndroid && soundEnabled && kdsAudioState !== 'running' && (
-          <div className="kitchen-audio-unlock" role="status" aria-live="polite">
-            <span className="flex items-center gap-2">
-              <span aria-hidden="true">🔔</span>
-              <span>{t('tapToEnableSound')}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                void kdsAlertControlsRef.current?.testBell().then((ok) => {
-                  if (!ok) unlockAudio();
-                });
-              }}
-            >
-              {t('enableSound')}
-            </button>
-          </div>
-        )}
-
-        {soundEnabled && (nativeAndroid || kdsAudioState === 'running') && (
-          <div className="kitchen-audio-bar">
-            <span className="flex items-center gap-2">
-              <span aria-hidden="true">🔊</span>
-              <span>
-                {kdsAlarmUnackedCount > 0
-                  ? t('alarmActive')
-                  : nativeAndroid
-                    ? pl
-                      ? 'Natywny alarm KDS aktywny'
-                      : 'Native Always-On KDS Alarm Ready'
-                    : t('soundOn')}
+      {/* Urgent / Actionable Alert Banners only (keeps board compact) */}
+      {((!nativeAndroid && soundEnabled && kdsAudioState !== 'running') ||
+        Math.max(unseenOrderIds.size, kdsAlarmUnackedCount) > 0) && (
+        <div className={`${isFullscreen ? 'mx-2 sm:mx-4' : 'mx-0'} mb-3 space-y-2`}>
+          {!nativeAndroid && soundEnabled && kdsAudioState !== 'running' && (
+            <div className="kitchen-audio-unlock" role="status" aria-live="polite">
+              <span className="flex items-center gap-2">
+                <span aria-hidden="true">🔔</span>
+                <span>{t('tapToEnableSound')}</span>
               </span>
-            </span>
-            <button type="button" onClick={() => void kdsAlertControlsRef.current?.testBell()}>
-              {t('testSound')}
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => {
+                  void kdsAlertControlsRef.current?.testBell().then((ok) => {
+                    if (!ok) unlockAudio();
+                  });
+                }}
+              >
+                {t('enableSound')}
+              </button>
+            </div>
+          )}
 
-        <KdsAlertBanner
-          unseenCount={Math.max(unseenOrderIds.size, kdsAlarmUnackedCount)}
-          onMarkSeen={() => {
-            kdsAlertControlsRef.current?.acknowledgeAll();
-            setUnseenOrderIds(new Set());
-          }}
-        />
-      </div>
+          <KdsAlertBanner
+            unseenCount={Math.max(unseenOrderIds.size, kdsAlarmUnackedCount)}
+            onMarkSeen={() => {
+              kdsAlertControlsRef.current?.acknowledgeAll();
+              setUnseenOrderIds(new Set());
+            }}
+          />
+        </div>
+      )}
 
       <div className="kitchen-queue">
         <div className="kitchen-controls">
@@ -903,7 +886,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
             >
               {t('historyTab')}
               <strong className="kitchen-history-tab-icon">
-                <History size={18} aria-hidden="true" />
+                <History size={15} aria-hidden="true" />
               </strong>
             </button>
           </nav>
@@ -914,15 +897,32 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
               aria-pressed={groupByTable}
               onClick={toggleGroupByTable}
             >
-              <Layers size={17} />
+              <Layers size={15} />
               <span>{groupByTable ? t('groupByTable') : t('separateTickets')}</span>
             </button>
           )}
+          {soundEnabled && (nativeAndroid || kdsAudioState === 'running') && (
+            <button
+              type="button"
+              className="kitchen-test-bell"
+              onClick={() => void kdsAlertControlsRef.current?.testBell()}
+              title={
+                nativeAndroid
+                  ? pl
+                    ? 'Natywny alarm KDS aktywny'
+                    : 'Native Always-On KDS Alarm Ready'
+                  : t('soundOn')
+              }
+            >
+              <Volume2 size={15} />
+              <span>{t('testSound')}</span>
+            </button>
+          )}
           <details>
-            <summary>
-              <Bell size={18} />
-              {pl ? 'Dźwięk i powiadomienia' : 'Sound and notifications'}
-              <ChevronDown size={18} />
+            <summary title={pl ? 'Dźwięk i powiadomienia' : 'Sound and notifications'}>
+              <Bell size={15} />
+              <span>{pl ? 'Alerty' : 'Alerts'}</span>
+              <ChevronDown size={15} />
             </summary>
             <NotificationPermissionCard
               soundEnabled={soundEnabled}
