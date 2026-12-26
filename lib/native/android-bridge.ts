@@ -25,6 +25,7 @@ export interface NativeSyncAlertPayload {
   orderType?: string;
   tableNumber?: string;
   escalated?: boolean;
+  continuous?: boolean;
   repeatSec?: number;
   escalateSec?: number;
   sound?: string;
@@ -222,6 +223,7 @@ export async function syncNativeOrderAlarms(
     sound?: string;
     volume?: number;
     vibrate?: boolean;
+    continuous?: boolean;
     repeatSec?: number;
     escalateSec?: number;
   }
@@ -253,6 +255,7 @@ export async function triggerNativeTestAlarm(options?: {
   sound?: string;
   volume?: number;
   vibrate?: boolean;
+  continuous?: boolean;
 }): Promise<boolean> {
   if (!isNativeAndroidApp()) return false;
   const alarm = getPlugin('OrderAlarm');

@@ -99,10 +99,15 @@ public class OrderAlarmPlugin extends Plugin {
         if (!TrustedOriginGuard.ensureTrusted(getBridge(), call)) return;
         int volume = call.getInt("volume", 95);
         boolean vibrate = call.getBoolean("vibrate", true);
+        String sound = call.getString("sound", OrderAlarmStore.getDefaultSound(getContext()));
+        boolean continuous = call.getBoolean("continuous", OrderAlarmStore.getDefaultContinuous(getContext()));
+        OrderAlarmStore.saveDefaults(getContext(), sound, continuous);
         Intent intent = new Intent(getContext(), OrderAlarmService.class);
         intent.setAction(OrderAlarmService.ACTION_TEST_START);
         intent.putExtra(OrderAlarmService.EXTRA_VOLUME, volume);
         intent.putExtra(OrderAlarmService.EXTRA_VIBRATE, vibrate);
+        intent.putExtra(OrderAlarmService.EXTRA_SOUND, sound);
+        intent.putExtra(OrderAlarmService.EXTRA_CONTINUOUS, continuous);
         ContextCompat.startForegroundService(getContext(), intent);
         call.resolve();
     }

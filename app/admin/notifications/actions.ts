@@ -170,7 +170,7 @@ export async function getAlertPanel() {
           .limit(20)
       : Promise.resolve({ data: [], error: null });
 
-  const [d, l, c, j] = await Promise.all([
+  const [d, l, c, modeRes, j] = await Promise.all([
     devices,
     logs,
     db
@@ -179,6 +179,7 @@ export async function getAlertPanel() {
         'interval_sec,kds_repeat_sec,owner_sec,vibration_enabled,default_volume,last_run,kiosk_pin_hash,kiosk_pin_updated_at'
       )
       .single(),
+    db.from('system_settings').select('value').eq('key', 'android_alarm_mode').maybeSingle(),
     jobsQuery,
   ]);
 
@@ -192,6 +193,7 @@ export async function getAlertPanel() {
     pendingJobs: j.data || [],
     config: {
       ...safeConfig,
+      androidAlarmMode: modeRes.data?.value === 'interval' ? ('interval' as const) : ('continuous' as const),
       hasKioskPin: Boolean(kiosk_pin_hash),
     },
     owner: role === 'owner',
@@ -227,9 +229,10 @@ export async function setSchedule(
     kdsRepeatSec?: number;
     vibrationEnabled?: boolean;
     defaultVolume?: number;
+    androidAlarmMode?: 'continuous' | 'interval';
   }
 ) {
-  const { db, role } = await access();
+  const { db, userId, role } = await access();
   if (role !== 'owner' && role !== 'manager') throw Error('Unauthorized');
 
   const payload: Record<string, unknown> = {
@@ -248,6 +251,16 @@ export async function setSchedule(
 
   const { error } = await db.from('alert_runtime').update(payload).eq('singleton', true);
   if (error) throw error;
+
+  if (options?.androidAlarmMode === 'continuous' || options?.androidAlarmMode === 'interval') {
+    const { error: modeErr } = await db.from('system_settings').upsert({
+      key: 'android_alarm_mode',
+      value: options.androidAlarmMode,
+      updated_by: userId,
+      updated_at: new Date().toISOString(),
+    });
+    if (modeErr) throw modeErr;
+  }
 }
 
 export async function testDevice(id: string, immediate = false) {

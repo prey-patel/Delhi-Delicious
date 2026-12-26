@@ -225,6 +225,8 @@ test('multi-transport dispatch supports Web Push and FCM, cross-device acknowled
   assert.equal(sentFcm.length, 1);
   assert.equal(sentFcm[0].data.alertKey, 'pending-admin:ord-1');
   assert.equal(sentFcm[0].data.orderNumber, 'D261225001');
+  assert.equal(sentFcm[0].data.continuous, true);
+  assert.equal(sentFcm[0].data.sound, 'alarm-drum-bass');
   assert.ok(!JSON.stringify(sentWeb).includes('PRIVATE'));
   assert.ok(!JSON.stringify(sentFcm).includes('PRIVATE'));
 

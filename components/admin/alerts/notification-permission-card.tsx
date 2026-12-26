@@ -119,7 +119,22 @@ export default function NotificationPermissionCard({
       setAlarmTesting(false);
       setTest(pl ? 'Alarm testowy zatrzymany.' : 'Test alarm stopped.');
     } else {
-      const ok = await triggerNativeTestAlarm({ volume: 95, vibrate: true });
+      let sound = 'digital-beeps';
+      let continuous = true;
+      let vol = 95;
+      try {
+        sound = localStorage.getItem('admin_notification_sound') || 'digital-beeps';
+        continuous = localStorage.getItem('dd-android-alarm-mode') !== 'interval';
+        vol = Number(localStorage.getItem('dd-alarm-volume') || 95);
+      } catch {
+        // Ignore storage read errors
+      }
+      const ok = await triggerNativeTestAlarm({
+        sound,
+        volume: Number.isFinite(vol) ? vol : 95,
+        vibrate: true,
+        continuous,
+      });
       setAlarmTesting(ok);
       setTest(
         ok

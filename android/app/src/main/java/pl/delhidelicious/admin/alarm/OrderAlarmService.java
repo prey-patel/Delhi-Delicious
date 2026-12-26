@@ -7,9 +7,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.content.res.AssetFileDescriptor;
-import android.media.AudioAttributes;
-import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -53,6 +50,8 @@ public class OrderAlarmService extends Service {
     public static final String EXTRA_ORDER_TYPE = "orderType";
     public static final String EXTRA_TABLE_NUMBER = "tableNumber";
     public static final String EXTRA_LOG_ID = "logId";
+    public static final String EXTRA_SOUND = "sound";
+    public static final String EXTRA_CONTINUOUS = "continuous";
     public static final String EXTRA_REPEAT_SEC = "repeatSec";
     public static final String EXTRA_ESCALATE_SEC = "escalateSec";
     public static final String EXTRA_VOLUME = "volume";
@@ -66,13 +65,23 @@ public class OrderAlarmService extends Service {
     private static final long TICK_INTERVAL_MS = 2000L;
     private static final long SERVER_RECONCILE_INTERVAL_MS = 30000L;
     private static final long TEST_TIMEOUT_MS = 90000L;
+    private static final long BURST_DURATION_MS = 10000L;
+    private static final long CONTINUOUS_VIBRATE_INTERVAL_MS = 8000L;
+    private static final long ESCALATED_VIBRATE_INTERVAL_MS = 4000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
-    private MediaPlayer mediaPlayer;
+    private AlarmSoundPlayer soundPlayer;
     private PowerManager.WakeLock wakeLock;
     private boolean foregroundStarted = false;
     private long lastServerReconcileMs = 0L;
+    private long lastVibrateAtMs = 0L;
+
+    private final Runnable stopBurstRunnable = () -> {
+        if (soundPlayer != null) {
+            soundPlayer.stop();
+        }
+    };
 
     private final Runnable tickRunnable = new Runnable() {
         @Override
@@ -89,6 +98,7 @@ public class OrderAlarmService extends Service {
         super.onCreate();
         NotificationChannels.ensureCreated(this);
         OrderAlarmStore.ensureLoaded(this);
+        soundPlayer = new AlarmSoundPlayer(this);
     }
 
     @Override
@@ -178,6 +188,9 @@ public class OrderAlarmService extends Service {
         String alertKey = intent.getStringExtra(EXTRA_ALERT_KEY);
         if (alertKey == null || alertKey.isEmpty()) return;
 
+        String sound = nonNull(intent.getStringExtra(EXTRA_SOUND), OrderAlarmStore.getDefaultSound(this));
+        boolean continuous = intent.getBooleanExtra(EXTRA_CONTINUOUS, OrderAlarmStore.getDefaultContinuous(this));
+
         OrderAlarmStore.AlarmItem item = new OrderAlarmStore.AlarmItem(
             alertKey,
             nonNull(intent.getStringExtra(EXTRA_KIND), "pending-admin"),
@@ -190,6 +203,8 @@ public class OrderAlarmService extends Service {
             nonNull(intent.getStringExtra(EXTRA_TABLE_NUMBER), ""),
             nonNull(intent.getStringExtra(EXTRA_LOG_ID), ""),
             System.currentTimeMillis(),
+            sound,
+            continuous,
             intent.getIntExtra(EXTRA_REPEAT_SEC, 30),
             intent.getIntExtra(EXTRA_ESCALATE_SEC, 60),
             intent.getIntExtra(EXTRA_VOLUME, 95),
@@ -247,6 +262,13 @@ public class OrderAlarmService extends Service {
             int escalateSec = cfg != null ? cfg.optInt("escalateSec", 60) : 60;
             int volume = cfg != null ? cfg.optInt("volume", 95) : 95;
             boolean vibrate = cfg == null || cfg.optBoolean("vibrate", true);
+            String sound = cfg != null
+                ? cfg.optString("sound", OrderAlarmStore.getDefaultSound(this))
+                : OrderAlarmStore.getDefaultSound(this);
+            boolean continuous = cfg != null
+                ? cfg.optBoolean("continuous", OrderAlarmStore.getDefaultContinuous(this))
+                : OrderAlarmStore.getDefaultContinuous(this);
+            OrderAlarmStore.saveDefaults(this, sound, continuous);
 
             List<String> activeKeysFromServer = new ArrayList<>();
             if (alerts != null) {
@@ -268,6 +290,8 @@ public class OrderAlarmService extends Service {
                         obj.optString("tableNumber", ""),
                         "",
                         System.currentTimeMillis(),
+                        obj.optString("sound", sound),
+                        obj.optBoolean("continuous", continuous),
                         obj.optInt("repeatSec", repeatSec),
                         obj.optInt("escalateSec", escalateSec),
                         obj.optInt("volume", volume),
@@ -290,11 +314,16 @@ public class OrderAlarmService extends Service {
                     if (nm != null) nm.cancel(current.notificationId());
                 }
             }
+            if (OrderAlarmStore.listActive(this).isEmpty()) {
+                shutdownServiceCleanly();
+            }
         } catch (Exception ignored) {}
     }
 
     private void handleStartTestAlarm(Intent intent) {
         OrderAlarmStore.clearAcknowledgementMemory(this, TEST_ALERT_KEY);
+        String sound = nonNull(intent.getStringExtra(EXTRA_SOUND), OrderAlarmStore.getDefaultSound(this));
+        boolean continuous = intent.getBooleanExtra(EXTRA_CONTINUOUS, OrderAlarmStore.getDefaultContinuous(this));
         OrderAlarmStore.AlarmItem item = new OrderAlarmStore.AlarmItem(
             TEST_ALERT_KEY,
             "test",
@@ -307,7 +336,9 @@ public class OrderAlarmService extends Service {
             "",
             "",
             System.currentTimeMillis(),
-            15,
+            sound,
+            continuous,
+            continuous ? 0 : 15,
             30,
             intent.getIntExtra(EXTRA_VOLUME, 95),
             intent.getBooleanExtra(EXTRA_VIBRATE, true),
@@ -379,35 +410,78 @@ public class OrderAlarmService extends Service {
             return;
         }
 
+        acquireShortWakeLock();
+
         long now = System.currentTimeMillis();
-        boolean shouldRingNow = false;
+        boolean anyContinuous = false;
+        boolean shouldRingBurst = false;
         boolean anyEscalated = false;
-        int maxVolume = 95;
+        int maxVolume = 15;
         boolean anyVibrate = false;
+        String activeSound = OrderAlarmStore.getDefaultSound(this);
 
         for (OrderAlarmStore.AlarmItem item : items) {
             if (TEST_ALERT_KEY.equals(item.alertKey) && now - item.createdAtMs > TEST_TIMEOUT_MS) {
                 handleAcknowledgeKey(TEST_ALERT_KEY);
                 continue;
             }
+            if (item.sound != null && !item.sound.isEmpty()) {
+                activeSound = item.sound;
+            }
+
             long ageSec = Math.max(0L, (now - item.createdAtMs) / 1000L);
             boolean escalatedNow = item.escalated || ageSec >= item.escalateSec;
-            long repeatMs = item.repeatSec * 1000L;
-            if (item.lastRangAtMs == 0L || (now - item.lastRangAtMs) >= repeatMs) {
-                shouldRingNow = true;
-                anyEscalated = anyEscalated || escalatedNow;
-                maxVolume = Math.max(maxVolume, item.volume);
-                anyVibrate = anyVibrate || item.vibrate;
-                OrderAlarmStore.markRang(this, item.alertKey, now, escalatedNow);
-                if (escalatedNow && !item.escalated) {
-                    item.escalated = true;
-                    postOrderNotification(item);
+            anyEscalated = anyEscalated || escalatedNow;
+            maxVolume = Math.max(maxVolume, item.volume);
+            anyVibrate = anyVibrate || item.vibrate;
+
+            boolean isContinuous = item.continuous || item.repeatSec <= 0;
+            if (isContinuous) {
+                anyContinuous = true;
+                if (item.lastRangAtMs == 0L || (escalatedNow && !item.escalated)) {
+                    OrderAlarmStore.markRang(this, item.alertKey, now, escalatedNow);
                 }
+            } else {
+                long repeatMs = item.repeatSec * 1000L;
+                if (item.lastRangAtMs == 0L || (now - item.lastRangAtMs) >= repeatMs) {
+                    shouldRingBurst = true;
+                    OrderAlarmStore.markRang(this, item.alertKey, now, escalatedNow);
+                }
+            }
+
+            if (escalatedNow && !item.escalated) {
+                item.escalated = true;
+                postOrderNotification(item);
             }
         }
 
-        if (shouldRingNow) {
-            playAlarmSound(maxVolume, anyEscalated, anyVibrate);
+        if (OrderAlarmStore.listActive(this).isEmpty()) {
+            shutdownServiceCleanly();
+            return;
+        }
+
+        int effectiveVolume = anyEscalated ? 100 : maxVolume;
+
+        if (anyContinuous) {
+            handler.removeCallbacks(stopBurstRunnable);
+            if (soundPlayer != null) {
+                soundPlayer.startContinuous(activeSound, effectiveVolume, anyEscalated);
+            }
+            long vibInterval = anyEscalated ? ESCALATED_VIBRATE_INTERVAL_MS : CONTINUOUS_VIBRATE_INTERVAL_MS;
+            if (anyVibrate && (lastVibrateAtMs == 0L || now - lastVibrateAtMs >= vibInterval)) {
+                lastVibrateAtMs = now;
+                triggerVibration(anyEscalated);
+            }
+        } else if (shouldRingBurst) {
+            handler.removeCallbacks(stopBurstRunnable);
+            if (soundPlayer != null) {
+                soundPlayer.startContinuous(activeSound, effectiveVolume, anyEscalated);
+            }
+            handler.postDelayed(stopBurstRunnable, BURST_DURATION_MS);
+            if (anyVibrate) {
+                lastVibrateAtMs = now;
+                triggerVibration(anyEscalated);
+            }
         }
 
         if (now - lastServerReconcileMs >= SERVER_RECONCILE_INTERVAL_MS) {
@@ -420,54 +494,21 @@ public class OrderAlarmService extends Service {
         networkExecutor.execute(() -> {
             JSONObject resp = LifecycleReporter.fetchActiveAlertsSync(this, "");
             if (resp != null && resp.optBoolean("ok", false)) {
-                Intent syncIntent = new Intent(this, OrderAlarmService.class);
-                syncIntent.setAction(ACTION_SYNC_SNAPSHOT);
-                syncIntent.putExtra(EXTRA_SNAPSHOT_JSON, resp.toString());
                 handler.post(() -> handleSyncSnapshot(resp.toString()));
             }
         });
     }
 
-    private void playAlarmSound(int volumePct, boolean escalated, boolean vibrate) {
-        acquireShortWakeLock();
+    private void triggerVibration(boolean escalated) {
         try {
-            stopMediaPlayer();
-            AssetFileDescriptor afd = getResources().openRawResourceFd(R.raw.dd_order_alarm);
-            if (afd != null) {
-                MediaPlayer mp = new MediaPlayer();
-                mp.setAudioAttributes(
-                    new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                );
-                mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-                afd.close();
-                float level = Math.max(0.15f, Math.min(1.0f, (escalated ? Math.max(volumePct, 95) : volumePct) / 100f));
-                mp.setVolume(level, level);
-                mp.setLooping(false);
-                mp.setOnCompletionListener(player -> stopMediaPlayer());
-                mp.prepare();
-                mp.start();
-                mediaPlayer = mp;
-
-                handler.postDelayed(this::stopMediaPlayer, 7000L);
+            Vibrator vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (vib != null && vib.hasVibrator()) {
+                long[] pattern = escalated
+                    ? new long[]{0, 600, 150, 600, 150, 600}
+                    : new long[]{0, 450, 200, 450};
+                vib.vibrate(VibrationEffect.createWaveform(pattern, -1));
             }
-        } catch (Exception ignored) {
-            stopMediaPlayer();
-        }
-
-        if (vibrate) {
-            try {
-                Vibrator vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                if (vib != null && vib.hasVibrator()) {
-                    long[] pattern = escalated
-                        ? new long[]{0, 600, 150, 600, 150, 600}
-                        : new long[]{0, 450, 200, 450};
-                    vib.vibrate(VibrationEffect.createWaveform(pattern, -1));
-                }
-            } catch (Exception ignored) {}
-        }
+        } catch (Exception ignored) {}
     }
 
     private void acquireShortWakeLock() {
@@ -478,26 +519,18 @@ public class OrderAlarmService extends Service {
                     wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DelhiDelicious:AlarmRing");
                     wakeLock.setReferenceCounted(false);
                 }
-                wakeLock.acquire(8000L);
+                wakeLock.acquire(10000L);
             }
         } catch (Exception ignored) {}
     }
 
-    private void stopMediaPlayer() {
-        if (mediaPlayer != null) {
-            try {
-                if (mediaPlayer.isPlaying()) mediaPlayer.stop();
-            } catch (Exception ignored) {}
-            try {
-                mediaPlayer.release();
-            } catch (Exception ignored) {}
-            mediaPlayer = null;
-        }
-    }
-
     private void shutdownServiceCleanly() {
         handler.removeCallbacks(tickRunnable);
-        stopMediaPlayer();
+        handler.removeCallbacks(stopBurstRunnable);
+        lastVibrateAtMs = 0L;
+        if (soundPlayer != null) {
+            soundPlayer.stop();
+        }
         try {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         } catch (Exception ignored) {}
@@ -511,7 +544,10 @@ public class OrderAlarmService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(tickRunnable);
-        stopMediaPlayer();
+        handler.removeCallbacks(stopBurstRunnable);
+        if (soundPlayer != null) {
+            soundPlayer.stop();
+        }
         try {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         } catch (Exception ignored) {}

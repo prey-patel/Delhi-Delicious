@@ -70,7 +70,7 @@ export default function AlertPanel() {
   const pl = useLocale() === 'pl';
   const state = useDeviceStatus();
   const nativeAndroid = typeof window !== 'undefined' && isNativeAndroidApp();
-  const { soundEnabled, toggleSound, unlockAudio } = useAdminAlerts();
+  const { soundEnabled, toggleSound, unlockAudio, soundSetting } = useAdminAlerts();
   const [panel, setPanel] = useState<Panel>();
   const [diag, setDiag] = useState<NativeDeviceDiagnostics | null>(null);
   const [notice, setNotice] = useState('');
@@ -138,7 +138,13 @@ export default function AlertPanel() {
       setAlarmTesting(false);
       setNotice(pl ? 'Alarm testowy zatrzymany.' : 'Test alarm stopped.');
     } else {
-      const ok = await triggerNativeTestAlarm({ volume, vibrate: true });
+      const mode = panel?.config.androidAlarmMode || 'continuous';
+      const ok = await triggerNativeTestAlarm({
+        sound: soundSetting,
+        volume,
+        vibrate: panel?.config.vibration_enabled ?? true,
+        continuous: mode !== 'interval',
+      });
       setAlarmTesting(ok);
       setNotice(ok ? (pl ? 'Alarm testowy dzwoni…' : 'Loud native test alarm active…') : 'Unable to start test alarm');
     }
@@ -366,11 +372,19 @@ export default function AlertPanel() {
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
+              const androidAlarmMode =
+                String(f.get('androidAlarmMode')) === 'interval' ? 'interval' : 'continuous';
+              try {
+                localStorage.setItem('dd-android-alarm-mode', androidAlarmMode);
+              } catch {
+                // Ignore storage errors
+              }
               void save(
                 setSchedule(Number(f.get('interval')), Number(f.get('owner')), {
                   kdsRepeatSec: Number(f.get('kdsRepeat')),
                   vibrationEnabled: f.has('vibrationEnabled'),
                   defaultVolume: Number(f.get('defaultVolume')),
+                  androidAlarmMode,
                 })
               );
             }}
@@ -380,12 +394,32 @@ export default function AlertPanel() {
             </h3>
             <p className="text-xs text-muted-foreground">
               {pl
-                ? 'Domyślnie: powtarzanie alarmu co 30 s aż do akceptacji/odrzucenia i eskalacja do menedżera po 60 s.'
-                : 'Default: repeat every 30s until accepted/rejected, and escalate to manager/owner after 60s.'}
+                ? 'Domyślnie: ciągły alarm w aplikacji Android aż do obsługi zamówienia, przypomnienia push w tle co 30 s i eskalacja do menedżera po 60 s.'
+                : 'Default: continuous alarm loop on Android until handled, background push reminders every 30s, and manager/owner escalation at 60s.'}
             </p>
             <div className="grid sm:grid-cols-2 gap-3">
+              <label className="block sm:col-span-2">
+                {pl ? 'Tryb dźwięku alarmu w aplikacji Android' : 'Android app alarm playback'}
+                <select
+                  className="mt-1 block w-full border rounded-lg p-2 bg-background"
+                  name="androidAlarmMode"
+                  disabled={!panel.manager}
+                  defaultValue={panel.config.androidAlarmMode ?? 'continuous'}
+                >
+                  <option value="continuous">
+                    {pl
+                      ? 'Ciągła pętla bez przerw aż do obsługi (Zalecane)'
+                      : 'Continuous loop until handled — no silent gaps (Recommended)'}
+                  </option>
+                  <option value="interval">
+                    {pl
+                      ? 'Krótkie dzwonki według harmonogramu push (15s–120s)'
+                      : 'Timed bursts at background push interval (15s–120s)'}
+                  </option>
+                </select>
+              </label>
               <label className="block">
-                {pl ? 'Powtarzanie zamówień co' : 'Order alert repeat interval'}
+                {pl ? 'Przypomnienie push zamówień co' : 'Background order push reminder'}
                 <select
                   className="mt-1 block w-full border rounded-lg p-2 bg-background"
                   name="interval"

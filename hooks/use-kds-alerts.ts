@@ -75,6 +75,13 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
   const isFirstLoadRef = useRef(true);
   const soundEnabledRef = useRef(soundEnabled);
   const volumeRef = useRef(volume);
+  const nativeConfigRef = useRef({
+    sound: 'high-chime',
+    continuous: true,
+    repeatSec: 30,
+    escalateSec: 60,
+    vibrate: true,
+  });
   soundEnabledRef.current = soundEnabled;
   volumeRef.current = volume;
 
@@ -175,6 +182,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       void syncNativeOrderAlarms([]);
       return;
     }
+    const cfg = nativeConfigRef.current;
     const activePayload = orders
       .filter((o) => o.status === 'approved' && unacknowledgedIdsRef.current.has(o.id))
       .map((o) => ({
@@ -190,16 +198,21 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
         orderNumber: o.reference_code || '',
         orderType: o.order_type || '',
         tableNumber: o.table_number != null ? String(o.table_number) : '',
-        repeatSec: 30,
-        escalateSec: 60,
+        sound: cfg.sound,
+        continuous: cfg.continuous,
+        repeatSec: cfg.repeatSec,
+        escalateSec: cfg.escalateSec,
         volume: Math.round(volumeRef.current * 100),
+        vibrate: cfg.vibrate,
       }));
 
     void syncNativeOrderAlarms(activePayload, {
+      sound: cfg.sound,
       volume: Math.round(volumeRef.current * 100),
-      repeatSec: 30,
-      escalateSec: 60,
-      vibrate: true,
+      continuous: cfg.continuous,
+      repeatSec: cfg.repeatSec,
+      escalateSec: cfg.escalateSec,
+      vibrate: cfg.vibrate,
     });
   };
 
@@ -227,7 +240,36 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
 
     if (isNativeAndroidApp()) {
       setAudioState('running');
-      return;
+      try {
+        const cachedSound = localStorage.getItem('admin_notification_sound');
+        const cachedMode = localStorage.getItem('dd-android-alarm-mode');
+        if (cachedSound) nativeConfigRef.current.sound = cachedSound;
+        if (cachedMode) nativeConfigRef.current.continuous = cachedMode !== 'interval';
+      } catch {
+        // Ignore storage read errors
+      }
+      const loadNativeConfig = () => {
+        if (!navigator.onLine) return;
+        void fetch('/api/notifications/active-alerts?scope=kds', { cache: 'no-store' })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((payload) => {
+            const cfg = payload?.config;
+            if (!cfg) return;
+            nativeConfigRef.current = {
+              sound: typeof cfg.sound === 'string' && cfg.sound ? cfg.sound : nativeConfigRef.current.sound,
+              continuous: cfg.continuous !== false,
+              repeatSec: typeof cfg.kdsRepeatSec === 'number' ? cfg.kdsRepeatSec : 30,
+              escalateSec: typeof cfg.ownerSec === 'number' ? cfg.ownerSec : 60,
+              vibrate: cfg.vibrationEnabled !== false,
+            };
+          })
+          .catch(() => {});
+      };
+      loadNativeConfig();
+      window.addEventListener('online', loadNativeConfig);
+      return () => {
+        window.removeEventListener('online', loadNativeConfig);
+      };
     }
 
     const ctx = handlersRef.current.getOrInitAudioContext();
@@ -328,8 +370,10 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       testBell: async () => {
         if (isNativeAndroidApp()) {
           return await triggerNativeTestAlarm({
+            sound: nativeConfigRef.current.sound,
             volume: Math.round(volumeRef.current * 100),
-            vibrate: true,
+            vibrate: nativeConfigRef.current.vibrate,
+            continuous: nativeConfigRef.current.continuous,
           });
         }
         const running = await handlersRef.current.ensureAudioRunning();

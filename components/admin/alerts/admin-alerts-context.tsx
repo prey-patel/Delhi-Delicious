@@ -35,6 +35,8 @@ export function AdminAlertsProvider({
   const [pendingCount, setPendingCount] = useState(0);
   const [soundSetting, setSoundSetting] = useState<string>('alarm-drum-bass');
   const [soundSettingReady, setSoundSettingReady] = useState(false);
+  const soundSettingRef = React.useRef(soundSetting);
+  soundSettingRef.current = soundSetting;
 
   const {
     soundEnabled,
@@ -93,16 +95,26 @@ export function AdminAlertsProvider({
                 vibrationEnabled?: boolean;
                 intervalSec?: number;
                 ownerSec?: number;
+                continuous?: boolean;
               };
             };
             const alerts = payload.alerts || [];
             const pendingOrders = alerts.filter((a) => a.kind === 'pending-admin');
             setPendingCount(pendingOrders.length);
+            try {
+              localStorage.setItem(
+                'dd-android-alarm-mode',
+                payload.config?.continuous === false ? 'interval' : 'continuous'
+              );
+            } catch {
+              // Ignore storage errors
+            }
             if (soundEnabled) {
               void syncNativeOrderAlarms(alerts, {
-                sound: payload.config?.sound,
+                sound: payload.config?.sound || soundSettingRef.current,
                 volume: payload.config?.defaultVolume,
                 vibrate: payload.config?.vibrationEnabled,
+                continuous: payload.config?.continuous ?? true,
                 repeatSec: payload.config?.intervalSec,
                 escalateSec: payload.config?.ownerSec,
               });
@@ -174,12 +186,15 @@ export function AdminAlertsProvider({
       .channel('admin-global-settings-alert')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'system_settings', filter: 'key=eq.admin_notification_sound' },
+        { event: '*', schema: 'public', table: 'system_settings' },
         (payload) => {
-          const val = (payload.new as any)?.value;
-          if (typeof val === 'string' && val.trim().length > 0) {
-            applySoundSetting(val);
+          const row = payload.new as { key?: string; value?: unknown } | undefined;
+          if (row?.key === 'admin_notification_sound' && typeof row.value === 'string' && row.value.trim().length > 0) {
+            applySoundSetting(row.value);
             setSoundSettingReady(true);
+            if (isNativeAndroidApp()) void fetchPendingCount();
+          } else if (row?.key === 'android_alarm_mode') {
+            if (isNativeAndroidApp()) void fetchPendingCount();
           }
         }
       )
@@ -190,6 +205,7 @@ export function AdminAlertsProvider({
       if (typeof next === 'string' && next.trim().length > 0) {
         applySoundSetting(next);
         setSoundSettingReady(true);
+        if (isNativeAndroidApp()) void fetchPendingCount();
       }
     };
     window.addEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);

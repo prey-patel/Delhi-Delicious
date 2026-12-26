@@ -51,13 +51,14 @@ export async function GET(request: Request) {
   const db = createAdminClient();
   const nowMs = Date.now();
 
-  const [runtimeRes, soundRes] = await Promise.all([
+  const [runtimeRes, soundRes, modeRes] = await Promise.all([
     db
       .from('alert_runtime')
       .select('interval_sec, kds_repeat_sec, owner_sec, vibration_enabled, default_volume')
       .eq('singleton', true)
       .maybeSingle(),
     db.from('system_settings').select('value').eq('key', 'admin_notification_sound').maybeSingle(),
+    db.from('system_settings').select('value').eq('key', 'android_alarm_mode').maybeSingle(),
   ]);
 
   const config = {
@@ -66,6 +67,7 @@ export async function GET(request: Request) {
     ownerSec: runtimeRes.data?.owner_sec ?? 60,
     vibrationEnabled: runtimeRes.data?.vibration_enabled ?? true,
     defaultVolume: runtimeRes.data?.default_volume ?? 95,
+    continuous: modeRes.data?.value !== 'interval',
     sound:
       typeof soundRes.data?.value === 'string' && soundRes.data.value.trim().length > 0
         ? soundRes.data.value.trim()

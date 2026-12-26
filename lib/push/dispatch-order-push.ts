@@ -36,6 +36,7 @@ type Message = {
   escalateSec?: number;
   sound?: string;
   volume?: number;
+  continuous?: boolean;
   stopKinds?: Kind[];
 };
 
@@ -69,6 +70,7 @@ function dishSummary(items: KitchenItem[]) {
 
 async function resolveDefaultSoundAndConfig(): Promise<{
   sound: string;
+  continuous: boolean;
   intervalSec: number;
   kdsRepeatSec: number;
   ownerSec: number;
@@ -76,8 +78,9 @@ async function resolveDefaultSoundAndConfig(): Promise<{
   defaultVolume: number;
 }> {
   const db = createAdminClient();
-  const [soundRes, runtimeRes] = await Promise.all([
+  const [soundRes, modeRes, runtimeRes] = await Promise.all([
     db.from('system_settings').select('value').eq('key', 'admin_notification_sound').maybeSingle(),
+    db.from('system_settings').select('value').eq('key', 'android_alarm_mode').maybeSingle(),
     db
       .from('alert_runtime')
       .select('interval_sec, kds_repeat_sec, owner_sec, vibration_enabled, default_volume')
@@ -92,6 +95,7 @@ async function resolveDefaultSoundAndConfig(): Promise<{
 
   return {
     sound: soundVal,
+    continuous: modeRes.data?.value !== 'interval',
     intervalSec: runtimeRes.data?.interval_sec ?? 30,
     kdsRepeatSec: runtimeRes.data?.kds_repeat_sec ?? runtimeRes.data?.interval_sec ?? 30,
     ownerSec: runtimeRes.data?.owner_sec ?? 60,
@@ -197,6 +201,7 @@ export async function deliver(
           dishSummary: msg.dishSummary || '',
           entityStatus: msg.entityStatus || '',
           escalated: Boolean(msg.escalated),
+          continuous: msg.continuous !== false,
           repeatSec: msg.repeatSec ?? prefs.repeatSec,
           escalateSec: msg.escalateSec ?? prefs.escalateSec,
           sound: msg.sound || prefs.sound,
@@ -308,6 +313,7 @@ export async function dispatchEvent(
         orderType: 'delivery',
         sound: cfg.sound,
         volume: cfg.defaultVolume,
+        continuous: cfg.continuous,
         repeatSec: cfg.intervalSec,
         escalateSec: ownerSec,
       }));
@@ -390,6 +396,7 @@ export async function dispatchEvent(
             tableNumber: tableNum != null ? String(tableNum) : '',
             entityStatus: row.state,
             escalated: slot >= ownerSec,
+            continuous: cfg.continuous,
             repeatSec: cfg.intervalSec,
             escalateSec: ownerSec,
             sound: cfg.sound,
@@ -542,6 +549,7 @@ export async function dispatchEvent(
           dishSummary: summary,
           entityStatus: row.status,
           escalated: isEscalated,
+          continuous: cfg.continuous,
           repeatSec: kitchen ? cfg.kdsRepeatSec : cfg.intervalSec,
           escalateSec: ownerSec,
           sound: cfg.sound,

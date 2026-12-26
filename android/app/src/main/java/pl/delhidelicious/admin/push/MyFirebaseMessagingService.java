@@ -92,6 +92,14 @@ public class MyFirebaseMessagingService extends MessagingService {
         intent.putExtra(OrderAlarmService.EXTRA_ORDER_TYPE, data.getOrDefault("orderType", ""));
         intent.putExtra(OrderAlarmService.EXTRA_TABLE_NUMBER, data.getOrDefault("tableNumber", ""));
         intent.putExtra(OrderAlarmService.EXTRA_LOG_ID, logId);
+        intent.putExtra(
+            OrderAlarmService.EXTRA_SOUND,
+            data.getOrDefault("sound", OrderAlarmStore.getDefaultSound(this))
+        );
+        intent.putExtra(
+            OrderAlarmService.EXTRA_CONTINUOUS,
+            !"false".equalsIgnoreCase(data.getOrDefault("continuous", String.valueOf(OrderAlarmStore.getDefaultContinuous(this))))
+        );
         intent.putExtra(OrderAlarmService.EXTRA_REPEAT_SEC, parseIntSafe(data.get("repeatSec"), 30));
         intent.putExtra(OrderAlarmService.EXTRA_ESCALATE_SEC, parseIntSafe(data.get("escalateSec"), 60));
         intent.putExtra(OrderAlarmService.EXTRA_VOLUME, parseIntSafe(data.get("volume"), 95));

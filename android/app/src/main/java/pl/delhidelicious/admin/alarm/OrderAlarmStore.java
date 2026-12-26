@@ -20,6 +20,8 @@ public final class OrderAlarmStore {
     private static final String KEY_ACTIVE = "active_alarms_json";
     private static final String KEY_ACKED = "acked_alarms_json";
     private static final String KEY_SERVER_BASE = "server_base_url";
+    private static final String KEY_DEFAULT_SOUND = "default_alarm_sound";
+    private static final String KEY_DEFAULT_CONTINUOUS = "default_alarm_continuous";
     private static final long ACK_MEMORY_TTL_MS = 20 * 60 * 1000L;
 
     public static final class AlarmItem {
@@ -34,6 +36,8 @@ public final class OrderAlarmStore {
         public final String tableNumber;
         public final String logId;
         public final long createdAtMs;
+        public String sound;
+        public boolean continuous;
         public int repeatSec;
         public int escalateSec;
         public int volume;
@@ -53,6 +57,8 @@ public final class OrderAlarmStore {
             String tableNumber,
             String logId,
             long createdAtMs,
+            String sound,
+            boolean continuous,
             int repeatSec,
             int escalateSec,
             int volume,
@@ -71,7 +77,9 @@ public final class OrderAlarmStore {
             this.tableNumber = tableNumber;
             this.logId = logId;
             this.createdAtMs = createdAtMs;
-            this.repeatSec = Math.max(15, repeatSec);
+            this.sound = AlarmSoundPlayer.normalizeSound(sound);
+            this.continuous = continuous;
+            this.repeatSec = repeatSec <= 0 ? 0 : Math.max(8, repeatSec);
             this.escalateSec = Math.max(30, escalateSec);
             this.volume = Math.max(10, Math.min(100, volume));
             this.vibrate = vibrate;
@@ -97,6 +105,8 @@ public final class OrderAlarmStore {
                 obj.put("tableNumber", tableNumber);
                 obj.put("logId", logId);
                 obj.put("createdAtMs", createdAtMs);
+                obj.put("sound", sound);
+                obj.put("continuous", continuous);
                 obj.put("repeatSec", repeatSec);
                 obj.put("escalateSec", escalateSec);
                 obj.put("volume", volume);
@@ -123,6 +133,8 @@ public final class OrderAlarmStore {
                 obj.optString("tableNumber", ""),
                 obj.optString("logId", ""),
                 obj.optLong("createdAtMs", System.currentTimeMillis()),
+                obj.optString("sound", "digital-beeps"),
+                obj.optBoolean("continuous", true),
                 obj.optInt("repeatSec", 30),
                 obj.optInt("escalateSec", 60),
                 obj.optInt("volume", 95),
@@ -204,6 +216,27 @@ public final class OrderAlarmStore {
             .getString(KEY_SERVER_BASE, "https://delhi-delicious.vercel.app");
     }
 
+    public static void saveDefaults(Context ctx, String sound, boolean continuous) {
+        ctx.getApplicationContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_SOUND, AlarmSoundPlayer.normalizeSound(sound))
+            .putBoolean(KEY_DEFAULT_CONTINUOUS, continuous)
+            .apply();
+    }
+
+    public static String getDefaultSound(Context ctx) {
+        return ctx.getApplicationContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_DEFAULT_SOUND, "digital-beeps");
+    }
+
+    public static boolean getDefaultContinuous(Context ctx) {
+        return ctx.getApplicationContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DEFAULT_CONTINUOUS, true);
+    }
+
     public static synchronized boolean wasRecentlyAcknowledged(Context ctx, String alertKey) {
         ensureLoaded(ctx);
         Long ts = ACKED.get(alertKey);
@@ -222,6 +255,8 @@ public final class OrderAlarmStore {
         }
         AlarmItem existing = ACTIVE.get(incoming.alertKey);
         if (existing != null) {
+            existing.sound = incoming.sound;
+            existing.continuous = incoming.continuous;
             existing.repeatSec = incoming.repeatSec;
             existing.escalateSec = incoming.escalateSec;
             existing.volume = incoming.volume;
