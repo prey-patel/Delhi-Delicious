@@ -63,8 +63,6 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
   const [unacknowledgedCount, setUnacknowledgedCount] = useState(0);
   const [volume, setVolumeState] = useState(0.95);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const alarmBufferRef = useRef<AudioBuffer | null>(null);
-  const alarmBufferLoadingRef = useRef(false);
 
   const seenOrderIdsRef = useRef<Set<string>>(new Set());
   const knownApprovedIdsRef = useRef<Set<string>>(new Set());
@@ -105,20 +103,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       };
     }
 
-    const ctx = audioContextRef.current;
-    if (!alarmBufferRef.current && !alarmBufferLoadingRef.current && ctx) {
-      alarmBufferLoadingRef.current = true;
-      fetch('/alarm.mp3')
-        .then((res) => (res.ok ? res.arrayBuffer() : null))
-        .then((buf) => (buf && ctx.state !== 'closed' ? ctx.decodeAudioData(buf) : null))
-        .then((decoded) => {
-          if (decoded) alarmBufferRef.current = decoded;
-        })
-        .catch(() => {
-          // Synthesized kitchen bell works offline even if /alarm.mp3 is unavailable
-        });
-    }
-    return ctx;
+    return audioContextRef.current;
   };
 
   const ensureAudioRunning = async (): Promise<boolean> => {
@@ -163,7 +148,6 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
     const played = playKitchenBellAlarm(ctx, {
       volume: volumeRef.current,
       escalated,
-      alarmBuffer: alarmBufferRef.current,
     });
     if (played) {
       lastRingAtRef.current = Date.now();

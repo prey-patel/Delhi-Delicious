@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAlertSoundSignedUrlAction } from '@/app/admin/settings/actions';
-import {
-  isSynthAlertSound,
-  playSynthesizedAlert,
-  resolveAlertSoundUrl,
-} from '@/lib/admin/alert-sound';
+import { ONLY_ALERT_SOUND, playSynthesizedAlert } from '@/lib/admin/alert-sound';
 import { isNativeAndroidApp } from '@/lib/native/android-bridge';
 
 const createWorkerBlobUrl = () => {
@@ -37,13 +32,13 @@ const createWorkerBlobUrl = () => {
 };
 
 /**
- * Manages continuous escalating audio alerts and blinking tab titles in browser mode.
+ * Manages continuous escalating high-pitched chime alerts and blinking tab titles in browser mode.
  * When running inside the native Capacitor Android app, audible alerting is delegated to
  * OrderAlarmService to prevent duplicate alarms between browser Web Audio and Android.
  */
 export function useAdminOrderAlerts(
   pendingCount: number,
-  soundSetting: string = 'alarm-drum-bass',
+  _soundSetting: string = ONLY_ALERT_SOUND,
   soundSettingReady: boolean = true
 ) {
   const nativeAndroid = typeof window !== 'undefined' && isNativeAndroidApp();
@@ -56,13 +51,6 @@ export function useAdminOrderAlerts(
   const [hasUnlockedInSession, setHasUnlockedInSession] = useState(nativeAndroid);
 
   const audioContextRef = useRef<AudioContext | null>(null);
-  const decodedBufferRef = useRef<AudioBuffer | null>(null);
-  const loadedSoundKeyRef = useRef<string | null>(null);
-  const loadingPromiseRef = useRef<Promise<AudioBuffer | null> | null>(null);
-  const loadingKeyRef = useRef<string | null>(null);
-  const loadRequestIdRef = useRef(0);
-  const activeBufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
-
   const isPlayingRef = useRef(false);
   const workerRef = useRef<Worker | null>(null);
 
@@ -71,8 +59,6 @@ export function useAdminOrderAlerts(
   const pendingStartTimeRef = useRef<number | null>(null);
   const currentStageRef = useRef<1 | 2 | 3>(1);
 
-  const soundSettingRef = useRef(soundSetting);
-  soundSettingRef.current = soundSetting;
   const soundSettingReadyRef = useRef(soundSettingReady);
   soundSettingReadyRef.current = soundSettingReady;
   const soundEnabledRef = useRef(soundEnabled);
@@ -130,113 +116,15 @@ export function useAdminOrderAlerts(
     return ctx;
   };
 
-  const stopActiveBufferSource = () => {
-    if (activeBufferSourceRef.current) {
-      try {
-        activeBufferSourceRef.current.stop();
-        activeBufferSourceRef.current.disconnect();
-      } catch {
-        // Ignore already-stopped source errors
-      }
-      activeBufferSourceRef.current = null;
-    }
-  };
-
-  const loadSoundBuffer = async (targetSetting: string): Promise<AudioBuffer | null> => {
-    if (isNativeAndroidApp() || !soundSettingReadyRef.current || isSynthAlertSound(targetSetting)) {
-      return null;
-    }
-
-    if (decodedBufferRef.current && loadedSoundKeyRef.current === targetSetting) {
-      return decodedBufferRef.current;
-    }
-
-    if (loadingPromiseRef.current && loadingKeyRef.current === targetSetting) {
-      return loadingPromiseRef.current;
-    }
-
-    const requestId = ++loadRequestIdRef.current;
-    loadingKeyRef.current = targetSetting;
-
-    const promise = (async () => {
-      try {
-        const ctx = await ensureAudioContext();
-        if (!ctx) return null;
-
-        const audioUrl = await resolveAlertSoundUrl(targetSetting, getAlertSoundSignedUrlAction);
-        const fetchRes = await fetch(audioUrl, { cache: 'no-store' });
-        if (!fetchRes.ok) {
-          throw new Error(`Failed to fetch alert audio (${fetchRes.status})`);
-        }
-
-        const arrayBuffer = await fetchRes.arrayBuffer();
-        const decodedBuffer = await ctx.decodeAudioData(arrayBuffer);
-
-        if (requestId !== loadRequestIdRef.current || soundSettingRef.current !== targetSetting) {
-          return null;
-        }
-
-        decodedBufferRef.current = decodedBuffer;
-        loadedSoundKeyRef.current = targetSetting;
-        return decodedBuffer;
-      } catch (err) {
-        console.error('[Audio Alerts] Failed to load/decode alert sound:', err);
-        return null;
-      } finally {
-        if (loadingKeyRef.current === targetSetting) {
-          loadingKeyRef.current = null;
-          loadingPromiseRef.current = null;
-        }
-      }
-    })();
-
-    loadingPromiseRef.current = promise;
-    return promise;
-  };
-
   const playTone = (stage: 1 | 2 | 3) => {
     if (isNativeAndroidApp()) return;
     const ctx = audioContextRef.current;
-    const activeSetting = soundSettingRef.current;
     if (!ctx || ctx.state !== 'running' || !soundSettingReadyRef.current) return;
 
     try {
       const scale =
         Math.min(100, Math.max(0, Number(localStorage.getItem('dd-alarm-volume') || 100))) / 100;
-      if (isSynthAlertSound(activeSetting)) {
-        playSynthesizedAlert(ctx, activeSetting, stage, scale);
-        return;
-      }
-
-      if (!decodedBufferRef.current || loadedSoundKeyRef.current !== activeSetting) {
-        void loadSoundBuffer(activeSetting);
-        return;
-      }
-
-      stopActiveBufferSource();
-
-      const now = ctx.currentTime;
-      const source = ctx.createBufferSource();
-      source.buffer = decodedBufferRef.current;
-
-      const gain = ctx.createGain();
-      source.connect(gain);
-      gain.connect(ctx.destination);
-
-      const volume = stage === 1 ? 0.25 : stage === 2 ? 0.6 : 1.0;
-      gain.gain.setValueAtTime(volume * scale, now);
-
-      if (stage === 3) {
-        source.playbackRate.setValueAtTime(1.15, now);
-      }
-
-      activeBufferSourceRef.current = source;
-      source.onended = () => {
-        if (activeBufferSourceRef.current === source) {
-          activeBufferSourceRef.current = null;
-        }
-      };
-      source.start(now);
+      playSynthesizedAlert(ctx, ONLY_ALERT_SOUND, stage, scale);
     } catch (err) {
       console.warn('[Audio Alerts] Sound playback error:', err);
     }
@@ -273,20 +161,6 @@ export function useAdminOrderAlerts(
     } catch {
       // Ignore wake errors
     }
-
-    const activeSetting = soundSettingRef.current;
-    if (soundSettingReadyRef.current && !isSynthAlertSound(activeSetting)) {
-      const loaded = await loadSoundBuffer(activeSetting);
-      if (
-        loaded &&
-        soundEnabledRef.current &&
-        pendingCountRef.current > 0 &&
-        isLeaderRef.current &&
-        isPlayingRef.current
-      ) {
-        playToneRef.current(currentStageRef.current);
-      }
-    }
   };
 
   useEffect(() => {
@@ -306,39 +180,6 @@ export function useAdminOrderAlerts(
       document.removeEventListener('touchstart', handleGlobalInteraction);
     };
   }, []);
-
-  useEffect(() => {
-    if (isNativeAndroidApp()) return;
-    loadRequestIdRef.current += 1;
-    loadingKeyRef.current = null;
-    loadingPromiseRef.current = null;
-    decodedBufferRef.current = null;
-    loadedSoundKeyRef.current = null;
-    stopActiveBufferSource();
-
-    if (!soundSettingReady) return;
-
-    if (isSynthAlertSound(soundSetting)) {
-      if (soundEnabled && pendingCount > 0 && isLeader) {
-        playToneRef.current(currentStageRef.current);
-      }
-      return;
-    }
-
-    if (audioContextRef.current || (soundEnabled && pendingCount > 0 && isLeader)) {
-      void loadSoundBuffer(soundSetting).then((buf) => {
-        if (
-          buf &&
-          soundEnabledRef.current &&
-          pendingCountRef.current > 0 &&
-          isLeaderRef.current &&
-          isPlayingRef.current
-        ) {
-          playToneRef.current(currentStageRef.current);
-        }
-      });
-    }
-  }, [soundSetting, soundSettingReady]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || isNativeAndroidApp()) return;
@@ -441,7 +282,6 @@ export function useAdminOrderAlerts(
 
   const stopSound = () => {
     isPlayingRef.current = false;
-    stopActiveBufferSource();
     if (workerRef.current) {
       workerRef.current.postMessage({ action: 'stop' });
     }
@@ -452,11 +292,7 @@ export function useAdminOrderAlerts(
     isPlayingRef.current = true;
     try {
       void unlockAudio().then(() => {
-        if (
-          isPlayingRef.current &&
-          isSynthAlertSound(soundSettingRef.current) &&
-          soundSettingReadyRef.current
-        ) {
+        if (isPlayingRef.current && soundSettingReadyRef.current) {
           playToneRef.current(currentStageRef.current);
         }
       });

@@ -11,12 +11,20 @@ import pl.delhidelicious.admin.R;
 
 public final class NotificationChannels {
 
-    public static final String CHANNEL_ORDERS_URGENT = "dd_orders_urgent";
-    public static final String CHANNEL_KDS_TICKETS = "dd_kds_tickets";
-    public static final String CHANNEL_TABLE_SERVICE = "dd_table_service";
-    public static final String CHANNEL_DELIVERY = "dd_delivery";
-    public static final String CHANNEL_INFO_ALERTS = "dd_order_updates";
+    public static final String CHANNEL_ORDERS_URGENT = "dd_orders_urgent_v2";
+    public static final String CHANNEL_KDS_TICKETS = "dd_kds_tickets_v2";
+    public static final String CHANNEL_TABLE_SERVICE = "dd_table_service_v2";
+    public static final String CHANNEL_DELIVERY = "dd_delivery_v2";
+    public static final String CHANNEL_INFO_ALERTS = "dd_order_updates_v2";
     public static final String CHANNEL_ALARM_SERVICE = "dd_alarm_service";
+
+    private static final String[] LEGACY_CHANNELS = {
+        "dd_orders_urgent",
+        "dd_kds_tickets",
+        "dd_table_service",
+        "dd_delivery",
+        "dd_order_updates",
+    };
 
     private NotificationChannels() {}
 
@@ -25,13 +33,18 @@ public final class NotificationChannels {
         NotificationManager nm = context.getSystemService(NotificationManager.class);
         if (nm == null) return;
 
-        Uri alarmSound = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.dd_order_alarm);
+        for (String legacyId : LEGACY_CHANNELS) {
+            try {
+                nm.deleteNotificationChannel(legacyId);
+            } catch (Exception ignored) {}
+        }
+
+        Uri chimeSound = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.dd_high_chime);
         AudioAttributes alarmAttr = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build();
 
-        // Urgent order alerts (silent channel sound because OrderAlarmService drives repeating loud MediaPlayer)
         NotificationChannel ordersUrgent = new NotificationChannel(
             CHANNEL_ORDERS_URGENT,
             "Incoming Restaurant Orders",
@@ -41,7 +54,7 @@ public final class NotificationChannels {
         ordersUrgent.enableVibration(true);
         ordersUrgent.setVibrationPattern(new long[]{0, 450, 200, 450});
         ordersUrgent.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        ordersUrgent.setSound(null, null);
+        ordersUrgent.setSound(chimeSound, alarmAttr);
         ordersUrgent.setBypassDnd(true);
         nm.createNotificationChannel(ordersUrgent);
 
@@ -52,8 +65,10 @@ public final class NotificationChannels {
         );
         kdsTickets.setDescription("Kitchen orders ready for preparation");
         kdsTickets.enableVibration(true);
+        kdsTickets.setVibrationPattern(new long[]{0, 450, 200, 450});
         kdsTickets.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        kdsTickets.setSound(null, null);
+        kdsTickets.setSound(chimeSound, alarmAttr);
+        kdsTickets.setBypassDnd(true);
         nm.createNotificationChannel(kdsTickets);
 
         NotificationChannel tableService = new NotificationChannel(
@@ -63,8 +78,9 @@ public final class NotificationChannels {
         );
         tableService.setDescription("Guest waiter, water and bill requests from tables");
         tableService.enableVibration(true);
+        tableService.setVibrationPattern(new long[]{0, 450, 200, 450});
         tableService.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        tableService.setSound(null, null);
+        tableService.setSound(chimeSound, alarmAttr);
         nm.createNotificationChannel(tableService);
 
         NotificationChannel delivery = new NotificationChannel(
@@ -75,7 +91,7 @@ public final class NotificationChannels {
         delivery.setDescription("Orders ready for driver pickup");
         delivery.enableVibration(true);
         delivery.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        delivery.setSound(alarmSound, alarmAttr);
+        delivery.setSound(chimeSound, alarmAttr);
         nm.createNotificationChannel(delivery);
 
         NotificationChannel infoAlerts = new NotificationChannel(
@@ -87,7 +103,7 @@ public final class NotificationChannels {
         infoAlerts.enableVibration(true);
         infoAlerts.setVibrationPattern(new long[]{0, 350, 150, 350});
         infoAlerts.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        infoAlerts.setSound(alarmSound, alarmAttr);
+        infoAlerts.setSound(chimeSound, alarmAttr);
         nm.createNotificationChannel(infoAlerts);
 
         NotificationChannel fgService = new NotificationChannel(

@@ -78,8 +78,7 @@ async function resolveDefaultSoundAndConfig(): Promise<{
   defaultVolume: number;
 }> {
   const db = createAdminClient();
-  const [soundRes, modeRes, runtimeRes] = await Promise.all([
-    db.from('system_settings').select('value').eq('key', 'admin_notification_sound').maybeSingle(),
+  const [modeRes, runtimeRes] = await Promise.all([
     db.from('system_settings').select('value').eq('key', 'android_alarm_mode').maybeSingle(),
     db
       .from('alert_runtime')
@@ -88,13 +87,8 @@ async function resolveDefaultSoundAndConfig(): Promise<{
       .maybeSingle(),
   ]);
 
-  const soundVal =
-    typeof soundRes.data?.value === 'string' && soundRes.data.value.trim().length > 0
-      ? soundRes.data.value.trim()
-      : 'alarm-drum-bass';
-
   return {
-    sound: soundVal,
+    sound: 'high-chime',
     continuous: modeRes.data?.value !== 'interval',
     intervalSec: runtimeRes.data?.interval_sec ?? 30,
     kdsRepeatSec: runtimeRes.data?.kds_repeat_sec ?? runtimeRes.data?.interval_sec ?? 30,
@@ -204,7 +198,7 @@ export async function deliver(
           continuous: msg.continuous !== false,
           repeatSec: msg.repeatSec ?? prefs.repeatSec,
           escalateSec: msg.escalateSec ?? prefs.escalateSec,
-          sound: msg.sound || prefs.sound,
+          sound: 'high-chime',
           volume: msg.volume ?? prefs.volume,
           vibrate: prefs.vibration !== false,
           stopKinds: msg.stopKinds?.join(',') || '',

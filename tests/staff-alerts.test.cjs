@@ -180,7 +180,7 @@ test('multi-transport dispatch supports Web Push and FCM, cross-device acknowled
         },
         maybeSingle() {
           if (table === 'orders') return { data: { status, ...order } };
-          if (table === 'system_settings') return { data: { value: 'alarm-drum-bass' } };
+          if (table === 'system_settings') return { data: { value: 'high-chime' } };
           if (table === 'alert_runtime') {
             return { data: { interval_sec: 30, kds_repeat_sec: 30, owner_sec: 60, vibration_enabled: true, default_volume: 95 } };
           }
@@ -226,7 +226,8 @@ test('multi-transport dispatch supports Web Push and FCM, cross-device acknowled
   assert.equal(sentFcm[0].data.alertKey, 'pending-admin:ord-1');
   assert.equal(sentFcm[0].data.orderNumber, 'D261225001');
   assert.equal(sentFcm[0].data.continuous, true);
-  assert.equal(sentFcm[0].data.sound, 'alarm-drum-bass');
+  assert.equal(sentFcm[0].data.sound, 'high-chime');
+  assert.equal(policy.normalize({ sound: 'digital-beeps' }).sound, 'high-chime');
   assert.ok(!JSON.stringify(sentWeb).includes('PRIVATE'));
   assert.ok(!JSON.stringify(sentFcm).includes('PRIVATE'));
 

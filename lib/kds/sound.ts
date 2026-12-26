@@ -1,7 +1,6 @@
 /**
  * High-audibility Web Audio synthesizer for noisy commercial kitchens.
- * Produces a bright metallic kitchen bell + rising attention chime without
- * relying on network audio downloads, plus optional /alarm.mp3 overlay.
+ * Produces a bright metallic high-pitched service chime without network downloads.
  */
 
 function strikeBell(ctx: AudioContext, dest: AudioNode, at: number, rootHz: number, level: number) {
@@ -43,7 +42,7 @@ export function playWakePulse(ctx: AudioContext) {
 
 export function playKitchenBellAlarm(
   ctx: AudioContext,
-  options: { volume?: number; escalated?: boolean; alarmBuffer?: AudioBuffer | null } = {}
+  options: { volume?: number; escalated?: boolean } = {}
 ) {
   if (ctx.state !== 'running') return false;
 
@@ -55,20 +54,8 @@ export function playKitchenBellAlarm(
 
   const now = ctx.currentTime + 0.02;
 
-  if (options.alarmBuffer) {
-    const bufSrc = ctx.createBufferSource();
-    const bufGain = ctx.createGain();
-    bufSrc.buffer = options.alarmBuffer;
-    bufGain.gain.setValueAtTime(escalated ? 0.55 : 0.38, now);
-    bufGain.gain.exponentialRampToValueAtTime(0.001, now + (escalated ? 1.6 : 1.1));
-    bufSrc.connect(bufGain);
-    bufGain.connect(master);
-    bufSrc.start(now);
-    bufSrc.stop(now + (escalated ? 1.65 : 1.15));
-  }
-
   // Rising triple kitchen bell triad (cut-through mid/high frequencies)
-  const notes = escalated ? [987.77, 1318.51, 1567.98, 1975.53] : [880, 1174.66, 1567.98];
+  const notes = escalated ? [987.77, 1318.51, 1567.98, 1975.53] : [987.77, 1318.51, 1760.0];
   notes.forEach((hz, idx) => {
     strikeBell(ctx, master, now + idx * (escalated ? 0.14 : 0.18), hz, escalated ? 0.9 : 0.78);
   });

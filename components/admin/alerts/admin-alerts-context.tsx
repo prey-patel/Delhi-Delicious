@@ -3,11 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAdminOrderAlerts } from '@/hooks/use-admin-order-alerts';
-import {
-  ADMIN_SOUND_BROADCAST_CHANNEL,
-  ADMIN_SOUND_STORAGE_KEY,
-  ADMIN_SOUND_UPDATED_EVENT,
-} from '@/lib/admin/alert-sound';
+import { ADMIN_SOUND_STORAGE_KEY } from '@/lib/admin/alert-sound';
 import { isNativeAndroidApp, syncNativeOrderAlarms } from '@/lib/native/android-bridge';
 import type { ActiveAlertItem } from '@/app/api/notifications/active-alerts/route';
 
@@ -33,10 +29,8 @@ export function AdminAlertsProvider({
   enabled?: boolean;
 }) {
   const [pendingCount, setPendingCount] = useState(0);
-  const [soundSetting, setSoundSetting] = useState<string>('alarm-drum-bass');
-  const [soundSettingReady, setSoundSettingReady] = useState(false);
-  const soundSettingRef = React.useRef(soundSetting);
-  soundSettingRef.current = soundSetting;
+  const soundSetting = 'high-chime';
+  const soundSettingReady = true;
 
   const {
     soundEnabled,
@@ -54,26 +48,12 @@ export function AdminAlertsProvider({
   useEffect(() => {
     if (!enabled) {
       setPendingCount(0);
-      setSoundSettingReady(false);
       return;
     }
     const supabase = createClient();
 
-    const applySoundSetting = (nextSetting: string) => {
-      if (!nextSetting) return;
-      setSoundSetting(nextSetting);
-      try {
-        localStorage.setItem(ADMIN_SOUND_STORAGE_KEY, nextSetting);
-      } catch {
-        // Ignore storage errors
-      }
-    };
-
     try {
-      const cached = localStorage.getItem(ADMIN_SOUND_STORAGE_KEY);
-      if (cached) {
-        setSoundSetting(cached);
-      }
+      localStorage.setItem(ADMIN_SOUND_STORAGE_KEY, 'high-chime');
     } catch {
       // Ignore storage errors
     }
@@ -117,7 +97,7 @@ export function AdminAlertsProvider({
             ];
             if (soundEnabled) {
               void syncNativeOrderAlarms(alerts, {
-                sound: payload.config?.sound || soundSettingRef.current,
+                sound: 'high-chime',
                 volume: payload.config?.defaultVolume,
                 vibrate: payload.config?.vibrationEnabled,
                 continuous: payload.config?.continuous ?? true,
@@ -148,25 +128,7 @@ export function AdminAlertsProvider({
       }
     };
 
-    const fetchSoundSetting = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('system_settings')
-          .select('value')
-          .eq('key', 'admin_notification_sound')
-          .maybeSingle();
-        if (!error && typeof data?.value === 'string' && data.value.trim().length > 0) {
-          applySoundSetting(data.value);
-        }
-      } catch (err) {
-        console.error('[Admin Alerts Context] Failed to fetch sound setting:', err);
-      } finally {
-        setSoundSettingReady(true);
-      }
-    };
-
     void fetchPendingCount();
-    void fetchSoundSetting();
     const refresh = () => {
       if (!document.hidden && navigator.onLine) void fetchPendingCount();
     };
@@ -200,37 +162,12 @@ export function AdminAlertsProvider({
         { event: '*', schema: 'public', table: 'system_settings' },
         (payload) => {
           const row = payload.new as { key?: string; value?: unknown } | undefined;
-          if (row?.key === 'admin_notification_sound' && typeof row.value === 'string' && row.value.trim().length > 0) {
-            applySoundSetting(row.value);
-            setSoundSettingReady(true);
-            if (isNativeAndroidApp()) void fetchPendingCount();
-          } else if (row?.key === 'android_alarm_mode') {
-            if (isNativeAndroidApp()) void fetchPendingCount();
+          if (row?.key === 'android_alarm_mode' && isNativeAndroidApp()) {
+            void fetchPendingCount();
           }
         }
       )
       .subscribe();
-
-    const handleLocalSoundUpdate = (event: Event) => {
-      const next = (event as CustomEvent<string>).detail;
-      if (typeof next === 'string' && next.trim().length > 0) {
-        applySoundSetting(next);
-        setSoundSettingReady(true);
-        if (isNativeAndroidApp()) void fetchPendingCount();
-      }
-    };
-    window.addEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);
-
-    let soundChannel: BroadcastChannel | null = null;
-    if ('BroadcastChannel' in window) {
-      soundChannel = new BroadcastChannel(ADMIN_SOUND_BROADCAST_CHANNEL);
-      soundChannel.onmessage = (event: MessageEvent) => {
-        if (event.data?.type === 'sound-updated' && typeof event.data.value === 'string') {
-          applySoundSetting(event.data.value);
-          setSoundSettingReady(true);
-        }
-      };
-    }
 
     return () => {
       clearInterval(timer);
@@ -241,8 +178,6 @@ export function AdminAlertsProvider({
       void ordersChannel.unsubscribe();
       void serviceChannel.unsubscribe();
       void settingsChannel.unsubscribe();
-      window.removeEventListener(ADMIN_SOUND_UPDATED_EVENT, handleLocalSoundUpdate);
-      soundChannel?.close();
     };
   }, [enabled, soundEnabled]);
 

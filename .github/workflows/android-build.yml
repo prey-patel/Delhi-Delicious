@@ -92,6 +92,8 @@ jobs:
       - name: Build Signed Release APK & AAB (or Debug APK fallback)
         working-directory: android
         env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
           ANDROID_SIGNING_STORE_FILE: release-keystore.jks
           ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

@@ -133,7 +133,7 @@ public final class OrderAlarmStore {
                 obj.optString("tableNumber", ""),
                 obj.optString("logId", ""),
                 obj.optLong("createdAtMs", System.currentTimeMillis()),
-                obj.optString("sound", "digital-beeps"),
+                obj.optString("sound", AlarmSoundPlayer.ONLY_SOUND),
                 obj.optBoolean("continuous", true),
                 obj.optInt("repeatSec", 30),
                 obj.optInt("escalateSec", 60),
@@ -226,9 +226,7 @@ public final class OrderAlarmStore {
     }
 
     public static String getDefaultSound(Context ctx) {
-        return ctx.getApplicationContext()
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_DEFAULT_SOUND, "digital-beeps");
+        return AlarmSoundPlayer.ONLY_SOUND;
     }
 
     public static boolean getDefaultContinuous(Context ctx) {

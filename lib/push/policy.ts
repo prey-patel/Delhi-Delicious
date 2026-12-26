@@ -28,7 +28,7 @@ export const defaults = {
   delivery: true,
   vibration: true,
   backup: false,
-  sound: 'alarm-drum-bass',
+  sound: 'high-chime',
   volume: 95,
   repeatSec: 30,
   escalateSec: 60,
@@ -53,9 +53,7 @@ export function normalize(value: Partial<Preferences> = {}): Preferences {
   for (const k of ['orders', 'reservations', 'cancellations', 'tableService', 'delivery', 'vibration', 'backup'] as const) {
     if (typeof value[k] === 'boolean') clean[k] = value[k];
   }
-  if (typeof value.sound === 'string' && value.sound.trim().length > 0 && value.sound.length <= 200) {
-    clean.sound = value.sound.trim();
-  }
+  clean.sound = 'high-chime';
   if (typeof value.volume === 'number' && Number.isFinite(value.volume)) {
     clean.volume = Math.min(100, Math.max(10, Math.round(value.volume)));
   }

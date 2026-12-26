@@ -62,7 +62,7 @@ public class OrderAlarmService extends Service {
 
     private static final int SUMMARY_NOTIFICATION_ID = 1001;
     private static final String TEST_ALERT_KEY = "test:alarm";
-    private static final long TICK_INTERVAL_MS = 2000L;
+    private static final long TICK_INTERVAL_MS = 1000L;
     private static final long SERVER_RECONCILE_INTERVAL_MS = 30000L;
     private static final long TEST_TIMEOUT_MS = 90000L;
     private static final long BURST_DURATION_MS = 10000L;
@@ -412,6 +412,10 @@ public class OrderAlarmService extends Service {
             .setContentIntent(contentIntent)
             .addAction(0, "Acknowledge", ackPending);
 
+        if (TEST_ALERT_KEY.equals(item.alertKey)) {
+            builder.setSilent(true);
+        }
+
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || nm.canUseFullScreenIntent()) {
             builder.setFullScreenIntent(contentIntent, true);
         }
@@ -432,17 +436,18 @@ public class OrderAlarmService extends Service {
         boolean anyContinuous = false;
         boolean shouldRingBurst = false;
         boolean anyEscalated = false;
+        boolean waitForInitialChannelChime = !items.isEmpty();
         int maxVolume = 15;
         boolean anyVibrate = false;
-        String activeSound = OrderAlarmStore.getDefaultSound(this);
+        String activeSound = AlarmSoundPlayer.ONLY_SOUND;
 
         for (OrderAlarmStore.AlarmItem item : items) {
             if (TEST_ALERT_KEY.equals(item.alertKey) && now - item.createdAtMs > TEST_TIMEOUT_MS) {
                 handleAcknowledgeKey(TEST_ALERT_KEY);
                 continue;
             }
-            if (item.sound != null && !item.sound.isEmpty()) {
-                activeSound = item.sound;
+            if (TEST_ALERT_KEY.equals(item.alertKey) || (now - item.createdAtMs) >= 1000L) {
+                waitForInitialChannelChime = false;
             }
 
             long ageSec = Math.max(0L, (now - item.createdAtMs) / 1000L);
@@ -480,7 +485,7 @@ public class OrderAlarmService extends Service {
 
         if (anyContinuous) {
             handler.removeCallbacks(stopBurstRunnable);
-            if (soundPlayer != null) {
+            if (!waitForInitialChannelChime && soundPlayer != null) {
                 soundPlayer.startContinuous(activeSound, effectiveVolume, anyEscalated);
             }
             long vibInterval = anyEscalated ? ESCALATED_VIBRATE_INTERVAL_MS : CONTINUOUS_VIBRATE_INTERVAL_MS;
@@ -490,7 +495,7 @@ public class OrderAlarmService extends Service {
             }
         } else if (shouldRingBurst) {
             handler.removeCallbacks(stopBurstRunnable);
-            if (soundPlayer != null) {
+            if (!waitForInitialChannelChime && soundPlayer != null) {
                 soundPlayer.startContinuous(activeSound, effectiveVolume, anyEscalated);
             }
             handler.postDelayed(stopBurstRunnable, BURST_DURATION_MS);

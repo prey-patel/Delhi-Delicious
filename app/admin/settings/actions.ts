@@ -5,7 +5,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { geocodeRestaurantAddress } from '@/lib/delivery/distance';
-import { validateUserAccess } from '@/lib/auth/guards';
 
 // Helper to check owner/manager authorization
 async function verifyAuth() {
@@ -756,19 +755,18 @@ export async function deleteGalleryImageAction(id: string, _filePath: string) {
 }
 
 const NotificationSettingsSchema = z.object({
-  admin_notification_sound: z.string().min(1).max(500)
+  admin_notification_sound: z.literal('high-chime').default('high-chime'),
 });
 
-export async function updateNotificationSettingsAction(rawData: unknown) {
+export async function updateNotificationSettingsAction(_rawData: unknown) {
   try {
     const { supabase, userId } = await verifyAuth();
-    const data = NotificationSettingsSchema.parse(rawData);
 
     const { error } = await supabase
       .from('system_settings')
       .upsert({
         key: 'admin_notification_sound',
-        value: data.admin_notification_sound,
+        value: NotificationSettingsSchema.parse({ admin_notification_sound: 'high-chime' }).admin_notification_sound,
         updated_by: userId,
         updated_at: new Date().toISOString(),
       });
@@ -782,163 +780,6 @@ export async function updateNotificationSettingsAction(rawData: unknown) {
     return { success: true };
   } catch (err: any) {
     console.error('updateNotificationSettingsAction error:', err);
-    return { success: false, error: err.message || 'Server error' };
-  }
-}
-
-const AUDIO_MIME_BY_SIG: { ext: 'mp3' | 'wav' | 'ogg' | 'm4a'; mime: string }[] = [];
-
-function detectValidatedAudioExtension(
-  mimeType: string,
-  buf: Buffer
-): { ext: 'mp3' | 'wav' | 'ogg' | 'm4a' | 'aac'; canonicalMime: string } | null {
-  if (
-    (mimeType === 'audio/mpeg' || mimeType === 'audio/mp3') &&
-    ((buf.length >= 3 && buf.toString('ascii', 0, 3) === 'ID3') ||
-      (buf.length >= 2 && buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0))
-  ) {
-    return { ext: 'mp3', canonicalMime: 'audio/mpeg' };
-  }
-  if (
-    (mimeType === 'audio/wav' || mimeType === 'audio/wave' || mimeType === 'audio/x-wav') &&
-    buf.length >= 12 &&
-    buf.toString('ascii', 0, 4) === 'RIFF' &&
-    buf.toString('ascii', 8, 12) === 'WAVE'
-  ) {
-    return { ext: 'wav', canonicalMime: 'audio/wav' };
-  }
-  if (
-    mimeType === 'audio/ogg' &&
-    buf.length >= 4 &&
-    buf.toString('ascii', 0, 4) === 'OggS'
-  ) {
-    return { ext: 'ogg', canonicalMime: 'audio/ogg' };
-  }
-  if (
-    mimeType === 'audio/aac' &&
-    buf.length >= 2 &&
-    buf[0] === 0xff &&
-    (buf[1] === 0xf1 || buf[1] === 0xf9)
-  ) {
-    return { ext: 'aac', canonicalMime: 'audio/aac' };
-  }
-  if (
-    (mimeType === 'audio/m4a' || mimeType === 'audio/x-m4a' || mimeType === 'audio/mp4') &&
-    buf.length >= 12 &&
-    buf.toString('ascii', 4, 8) === 'ftyp'
-  ) {
-    return { ext: 'm4a', canonicalMime: 'audio/mp4' };
-  }
-  return null;
-}
-
-export async function uploadAlertSoundAction(formData: FormData) {
-  try {
-    const { supabase, userId } = await verifyAuth();
-    const file = formData.get('file') as File;
-    if (!file) {
-      return { success: false, error: 'No file uploaded' };
-    }
-
-    // 1. File type and size validations
-    const allowedTypes = [
-      'audio/mpeg',
-      'audio/mp3',
-      'audio/wav',
-      'audio/wave',
-      'audio/x-wav',
-      'audio/ogg',
-      'audio/aac',
-      'audio/m4a',
-      'audio/x-m4a',
-      'audio/mp4'
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      return { success: false, error: 'Invalid file type. Only MP3, WAV, OGG, AAC, and M4A audio files are allowed.' };
-    }
-
-    const maxSize = 10 * 1024 * 1024; // 10 MB
-    if (file.size <= 0 || file.size > maxSize) {
-      return { success: false, error: 'File size must be between 1 byte and 10MB.' };
-    }
-
-    // Convert file to buffer and derive canonical extension from file signature + MIME
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-    const detected = detectValidatedAudioExtension(file.type, buffer);
-    if (!detected) {
-      return { success: false, error: 'Audio file header does not match declared MP3, WAV, OGG, AAC, or M4A format.' };
-    }
-
-    // 2. Generate a secure, unique path to prevent path traversal (never trusts client filename)
-    const safeUuid = crypto.randomUUID();
-    const safePath = `alert-sounds/${safeUuid}/${Date.now()}.${detected.ext}`;
-
-    // 3. Upload to private 'site-images' bucket using the authenticated user's client
-    const { error: uploadError } = await supabase.storage
-      .from('site-images')
-      .upload(safePath, buffer, {
-        contentType: detected.canonicalMime,
-        duplex: 'half',
-      });
-
-    if (uploadError) {
-      console.error('Storage upload error in uploadAlertSoundAction:', uploadError);
-      return { success: false, error: 'Failed to upload to storage bucket' };
-    }
-
-    // 4. Log the uploaded asset inside 'media_assets' table (sets as approved & public)
-    const { data: assetRecord, error: assetError } = await supabase
-      .from('media_assets')
-      .insert({
-        bucket: 'site-images',
-        file_path: safePath,
-        file_type: file.type || 'audio/mpeg',
-        file_size: file.size,
-        is_public: true,
-        is_approved: true,
-        uploaded_by: userId,
-      })
-      .select('id, file_path')
-      .single();
-
-    if (assetError) {
-      console.error('Media asset logging error in uploadAlertSoundAction:', assetError);
-      // Attempt to clean up orphaned storage object
-      await supabase.storage.from('site-images').remove([safePath]);
-      return { success: false, error: 'Failed to log media asset metadata' };
-    }
-
-    return { success: true, filePath: assetRecord.file_path };
-  } catch (err: any) {
-    console.error('Failed to upload alert sound:', err);
-    return { success: false, error: err.message || 'Server error' };
-  }
-}
-
-export async function getAlertSoundSignedUrlAction(filePath: string) {
-  try {
-    await validateUserAccess();
-
-    if (!filePath || !filePath.startsWith('alert-sounds/') || filePath.includes('..')) {
-      return { success: false, error: 'Invalid sound file path' };
-    }
-
-    // Create secure admin client to sign the private storage URL
-    const adminClient = createAdminClient();
-    const { data, error } = await adminClient.storage
-      .from('site-images')
-      .createSignedUrl(filePath, 3600); // 1 hour expiration
-
-    if (error || !data) {
-      console.error(`Failed to create signed URL for path "${filePath}":`, error);
-      return { success: false, error: 'Failed to sign audio URL' };
-    }
-
-    return { success: true, signedUrl: data.signedUrl };
-  } catch (err: any) {
-    console.error(`Error resolving signed URL for path "${filePath}":`, err);
     return { success: false, error: err.message || 'Server error' };
   }
 }

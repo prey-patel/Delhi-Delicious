@@ -8,10 +8,9 @@ import { restaurant } from "@/config/restaurant";
 import {useLocale} from 'next-intl';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ONLY_ALERT_SOUND,
   broadcastSoundSettingUpdate,
-  isSynthAlertSound,
   playSynthesizedAlert,
-  resolveAlertSoundUrl,
 } from '@/lib/admin/alert-sound';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -49,8 +48,6 @@ import {
   uploadGalleryImagesAction,
   deleteGalleryImageAction,
   updateNotificationSettingsAction,
-  uploadAlertSoundAction,
-  getAlertSoundSignedUrlAction
 } from './actions';
 
 type TabType = 'profile' | 'hours' | 'status' | 'reservations' | 'delivery' | 'fees' | 'holidays' | 'region' | 'security' | 'notifications' | 'gallery';
@@ -136,39 +133,10 @@ export default function SettingsClient({
     short_description: systemSettings.short_description || ''
   });
 
-  const [notificationSound, setNotificationSound] = useState<string>(
-    systemSettings.admin_notification_sound || 'alarm-drum-bass'
-  );
-  const [isSavingSound, setIsSavingSound] = useState(false);
-  const [customSoundFile, setCustomSoundFile] = useState<File | null>(null);
-  const [uploadingSound, setUploadingSound] = useState(false);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const previewCtxRef = useRef<AudioContext | null>(null);
-  const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const previewStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const stopPreviewSound = () => {
-    if (previewStopTimerRef.current) {
-      clearTimeout(previewStopTimerRef.current);
-      previewStopTimerRef.current = null;
-    }
-    if (previewSourceRef.current) {
-      try {
-        previewSourceRef.current.stop();
-        previewSourceRef.current.disconnect();
-      } catch {
-        // Ignore already-stopped source errors
-      }
-      previewSourceRef.current = null;
-    }
-    setIsPreviewPlaying(false);
-    setIsPreviewLoading(false);
-  };
 
   useEffect(() => {
     return () => {
-      stopPreviewSound();
       if (previewCtxRef.current && previewCtxRef.current.state !== 'closed') {
         void previewCtxRef.current.close().catch(() => {});
       }
@@ -239,26 +207,7 @@ export default function SettingsClient({
     }
   };
 
-  const handleSaveNotificationSound = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSavingSound(true);
-    const res = await updateNotificationSettingsAction({ admin_notification_sound: notificationSound });
-    setIsSavingSound(false);
-    if (res.success) {
-      broadcastSoundSettingUpdate(notificationSound);
-      showFeedback('success', 'Admin alert notification sound updated successfully.');
-    } else {
-      showFeedback('error', res.error || 'Failed to update notification sound.');
-    }
-  };
-
   const handlePreviewSound = async () => {
-    if (isPreviewPlaying || isPreviewLoading) {
-      stopPreviewSound();
-      return;
-    }
-
-    stopPreviewSound();
     try {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!previewCtxRef.current || previewCtxRef.current.state === 'closed') {
@@ -268,83 +217,12 @@ export default function SettingsClient({
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
-
-      if (isSynthAlertSound(notificationSound)) {
-        playSynthesizedAlert(ctx, notificationSound, 2);
-        return;
-      }
-
-      setIsPreviewLoading(true);
-      const audioUrl = await resolveAlertSoundUrl(notificationSound, getAlertSoundSignedUrlAction);
-      const audioRes = await fetch(audioUrl, { cache: 'no-store' });
-      if (!audioRes.ok) {
-        throw new Error(`Failed to fetch preview audio (${audioRes.status})`);
-      }
-
-      const buf = await audioRes.arrayBuffer();
-      const decoded = await ctx.decodeAudioData(buf);
-      const playNow = ctx.currentTime;
-      const source = ctx.createBufferSource();
-      source.buffer = decoded;
-      const gain = ctx.createGain();
-      source.connect(gain);
-      gain.connect(ctx.destination);
-      gain.gain.setValueAtTime(0.6, playNow);
-
-      const previewDurationSec = Math.min(decoded.duration || 10, 10);
-      previewSourceRef.current = source;
-      setIsPreviewLoading(false);
-      setIsPreviewPlaying(true);
-
-      source.onended = () => {
-        if (previewSourceRef.current === source) {
-          stopPreviewSound();
-        }
-      };
-
-      source.start(playNow);
-      source.stop(playNow + previewDurationSec);
-      previewStopTimerRef.current = setTimeout(() => {
-        stopPreviewSound();
-      }, previewDurationSec * 1000 + 100);
+      playSynthesizedAlert(ctx, ONLY_ALERT_SOUND, 2);
+      broadcastSoundSettingUpdate(ONLY_ALERT_SOUND);
+      await updateNotificationSettingsAction({ admin_notification_sound: ONLY_ALERT_SOUND });
     } catch (err: any) {
-      stopPreviewSound();
       console.error('Preview error:', err);
       showFeedback('error', err.message || 'Error playing preview sound.');
-    }
-  };
-
-  const handleCustomSoundFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const file = e.target.files[0];
-      if (file.size > 5 * 1024 * 1024) {
-        showFeedback('error', 'Alert sound file must be under 5MB.');
-        return;
-      }
-      setCustomSoundFile(file);
-    }
-  };
-
-  const handleUploadCustomSound = async () => {
-    if (!customSoundFile) return;
-    setUploadingSound(true);
-    
-    try {
-      const formData = new FormData();
-      formData.append('file', customSoundFile);
-
-      const res = await uploadAlertSoundAction(formData);
-      if (res.success && res.filePath) {
-        setNotificationSound(res.filePath);
-        setCustomSoundFile(null);
-        showFeedback('success', 'Custom sound uploaded! Make sure to click "Save Sound Setting" below to save changes.');
-      } else {
-        showFeedback('error', res.error || 'Failed to upload custom sound.');
-      }
-    } catch (err: any) {
-      showFeedback('error', err.message || 'An error occurred during upload.');
-    } finally {
-      setUploadingSound(false);
     }
   };
 
@@ -785,98 +663,25 @@ export default function SettingsClient({
               </div>
             </form>
 
-            <form onSubmit={handleSaveNotificationSound} className="mt-12 bg-[#FAF9F5] border border-border p-6 rounded-lg shadow-sm space-y-6">
+            <div className="mt-12 bg-[#FAF9F5] border border-border p-6 rounded-lg shadow-sm space-y-4">
               <div className="border-b border-primary/10 pb-4">
-                <h2 className="text-xl font-serif font-bold text-primary">Admin Alert Sound Settings</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">Select or upload a notification sound that will play on all admin panels when a new order is received.</p>
+                <h2 className="text-xl font-serif font-bold text-primary">Admin Alert Sound</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">All admin panels, KDS displays, and Android order notifications use the High-pitched Chime alert.</p>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Pre-set Sound Selector */}
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">Notification Sound</label>
-                    <select
-                      value={notificationSound}
-                      onChange={e => setNotificationSound(e.target.value)}
-                      className="w-full bg-[#FAF9F5] border border-border focus:border-primary focus:ring-1 focus:ring-primary rounded px-3 py-2.5 text-sm outline-none transition-all"
-                    >
-                      <option value="alarm-drum-bass">Drum & Bass Alarm (Loud & Persistent)</option>
-                      <option value="digital-beeps">Digital Beeps (Retro Watch Style)</option>
-                      <option value="high-chime">High-pitched Chime (Double Service Bell)</option>
-                      <option value="modulating-siren">Emergency Siren (Modulating Sawtooth)</option>
-                      
-                      {/* Show custom option if current sound is custom */}
-                      {!['alarm-drum-bass', 'digital-beeps', 'high-chime', 'modulating-siren'].includes(notificationSound) && (
-                        <option value={notificationSound}>
-                          Custom Uploaded Sound ({notificationSound.split('/').pop() || 'custom.mp3'})
-                        </option>
-                      )}
-                    </select>
-                  </div>
-                  
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handlePreviewSound}
-                      className="w-full sm:w-auto bg-muted hover:bg-muted/80 text-foreground text-xs font-bold uppercase tracking-wider px-5 py-3.5 rounded transition-all"
-                    >
-                      {isPreviewLoading ? '⏳ Loading Sound...' : isPreviewPlaying ? '⏹ Stop Preview' : '🔊 Preview Sound'}
-                    </button>
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">Active Sound</span>
+                  <p className="text-sm font-semibold text-foreground">High-pitched Chime (Service Bell)</p>
                 </div>
-
-                {/* Custom Sound Upload Section */}
-                <div className="bg-white border border-border p-4 rounded-lg flex flex-col justify-between">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
-                      Upload Custom MP3 Alert Sound
-                    </label>
-                    <input
-                      type="file"
-                      accept=".mp3"
-                      onChange={handleCustomSoundFileChange}
-                      className="text-xs text-muted-foreground w-full file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-2">
-                      Upload a custom audio file (MP3 format, maximum size 5MB).
-                    </p>
-                  </div>
-
-                  {customSoundFile && (
-                    <div className="mt-3 flex items-center justify-between bg-primary/5 p-2 rounded text-xs">
-                      <span className="truncate font-light max-w-[180px]">{customSoundFile.name}</span>
-                      <button
-                        type="button"
-                        disabled={uploadingSound}
-                        onClick={handleUploadCustomSound}
-                        className="inline-flex items-center gap-1.5 bg-primary text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded hover:bg-primary/90 transition-all disabled:opacity-50"
-                      >
-                        {uploadingSound ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                            Uploading...
-                          </>
-                        ) : (
-                          'Upload File'
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex justify-end pt-4 border-t border-primary/10">
                 <button
-                  type="submit"
-                  disabled={isSavingSound}
-                  className="inline-flex items-center gap-2 bg-[#0A192F] hover:bg-[#122A4E] text-white text-xs font-bold uppercase tracking-wider px-6 py-3 rounded-lg transition-all"
+                  type="button"
+                  onClick={handlePreviewSound}
+                  className="w-full sm:w-auto bg-muted hover:bg-muted/80 text-foreground text-xs font-bold uppercase tracking-wider px-5 py-3.5 rounded transition-all"
                 >
-                  <Save className="w-4 h-4" />
-                  {isSavingSound ? 'Saving...' : 'Save Sound Setting'}
+                  🔊 Preview High-pitched Chime
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         )}
 
