@@ -9,6 +9,7 @@ import { useScreenWakeLock } from '@/hooks/use-screen-wake-lock';
 import { AdminAlertsProvider } from '@/components/admin/alerts/admin-alerts-context';
 import { AutoplayUnlockOverlay } from '@/components/admin/alerts/autoplay-unlock-overlay';
 import { useAdminPushRegister } from '@/hooks/use-admin-push-register';
+import { AppUpdateBanner } from '@/components/admin/alerts/app-update-banner';
 import type { UserRole } from '@/lib/auth/roles';
 
 export default function AdminLayoutClient({
@@ -73,6 +74,7 @@ export default function AdminLayoutClient({
             'operational_status'
           ]}
         />
+        <AppUpdateBanner />
         <main className="p-4 sm:p-6">
           {children}
         </main>
@@ -110,6 +112,7 @@ export default function AdminLayoutClient({
         />
         
         <div className="dd-body min-w-0 flex-1 flex flex-col overflow-hidden">
+          <AppUpdateBanner />
           {isManagerOrOwner && <AutoplayUnlockOverlay />}
           <main data-route={pathname.split('/')[2] || "home"} key={pathname} className="dd-main flex-1 overflow-auto bg-background">
             {children}

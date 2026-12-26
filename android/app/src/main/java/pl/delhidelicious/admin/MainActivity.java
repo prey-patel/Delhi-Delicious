@@ -14,6 +14,7 @@ import pl.delhidelicious.admin.alarm.OrderAlarmStore;
 import pl.delhidelicious.admin.health.DeviceHealthPlugin;
 import pl.delhidelicious.admin.kiosk.KdsKioskPlugin;
 import pl.delhidelicious.admin.security.TrustedOriginGuard;
+import pl.delhidelicious.admin.update.AppUpdaterPlugin;
 
 public class MainActivity extends BridgeActivity {
 
@@ -25,6 +26,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KdsKioskPlugin.class);
         registerPlugin(OrderAlarmPlugin.class);
         registerPlugin(DeviceHealthPlugin.class);
+        registerPlugin(AppUpdaterPlugin.class);
 
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);

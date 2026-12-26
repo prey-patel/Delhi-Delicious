@@ -18,7 +18,7 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -105,6 +105,45 @@ jobs:
           else
             ./gradlew assembleDebug --no-daemon
           fi
+
+      - name: Prepare Versioned Release APK & Metadata
+        working-directory: android
+        run: |
+          mkdir -p release-assets
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+            IS_SIGNED="true"
+          else
+            APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+            IS_SIGNED="false"
+          fi
+          if [ -z "$APK_SRC" ] || [ ! -f "$APK_SRC" ]; then
+            echo "::error::Built APK file not found"
+            exit 1
+          fi
+          APK_NAME="Delhi-Delicious-v1.0.${{ github.run_number }}.apk"
+          cp "$APK_SRC" "release-assets/$APK_NAME"
+          SHA256=$(sha256sum "release-assets/$APK_NAME" | awk '{print $1}')
+          printf '{"versionCode":%s,"versionName":"1.0.%s","fileName":"%s","sha256":"%s","signed":%s,"builtAt":"%s"}\n' \
+            "${{ github.run_number }}" "${{ github.run_number }}" "$APK_NAME" "$SHA256" "$IS_SIGNED" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > release-assets/latest.json
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$SHA256" >> "$GITHUB_ENV"
+          echo "APK_SIGNED=$IS_SIGNED" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release for In-App Auto-Updater
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="android-v1.0.${{ github.run_number }}"
+          NOTES=$(printf "Delhi Delicious Android v1.0.%s\n\nversionCode: %s\nsigned: %s\nsha256: %s\ncommit: %s" \
+            "${{ github.run_number }}" "${{ github.run_number }}" "$APK_SIGNED" "$APK_SHA256" "${{ github.sha }}")
+          gh release create "$TAG" \
+            "android/release-assets/$APK_NAME" \
+            "android/release-assets/latest.json" \
+            --title "Delhi Delicious Android v1.0.${{ github.run_number }}" \
+            --notes "$NOTES" \
+            --latest
 
       - name: Clean temporary secret files
         if: always()

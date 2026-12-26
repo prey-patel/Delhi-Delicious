@@ -11,6 +11,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -54,9 +55,11 @@ public class DeviceHealthPlugin extends Plugin {
         }
 
         String appVersion = "1.0.0";
+        long appVersionCode = 1L;
         try {
             PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
             if (pi.versionName != null) appVersion = pi.versionName;
+            appVersionCode = PackageInfoCompat.getLongVersionCode(pi);
         } catch (Exception ignored) {}
 
         JSObject ret = new JSObject();
@@ -73,6 +76,7 @@ public class DeviceHealthPlugin extends Plugin {
         ret.put("model", Build.MODEL != null ? Build.MODEL : "Device");
         ret.put("osVersion", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : String.valueOf(Build.VERSION.SDK_INT));
         ret.put("appVersion", appVersion);
+        ret.put("appVersionCode", appVersionCode);
         call.resolve(ret);
     }
 

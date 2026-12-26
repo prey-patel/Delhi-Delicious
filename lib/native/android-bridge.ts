@@ -12,6 +12,22 @@ export interface NativeDeviceDiagnostics {
   model: string;
   osVersion: string;
   appVersion: string;
+  appVersionCode?: number;
+}
+
+export interface NativeInstallerStatus {
+  versionCode: number;
+  versionName: string;
+  canRequestPackageInstalls: boolean;
+  isDebuggable: boolean;
+}
+
+export interface NativeUpdateDownloadResult {
+  started: boolean;
+  status: 'installing' | 'needs_permission' | 'signature_mismatch' | 'error';
+  message?: string;
+  versionCode?: number;
+  versionName?: string;
 }
 
 export interface NativeSyncAlertPayload {
@@ -303,5 +319,95 @@ export async function openNativeNotificationSettings(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function getNativeInstallerStatus(): Promise<NativeInstallerStatus | null> {
+  if (!isNativeAndroidApp()) return null;
+  const updater = getPlugin('AppUpdater');
+  if (!updater?.getInstallerStatus) return null;
+  try {
+    return (await updater.getInstallerStatus()) as NativeInstallerStatus;
+  } catch {
+    return null;
+  }
+}
+
+export async function openNativeInstallPermissionSettings(): Promise<boolean> {
+  if (!isNativeAndroidApp()) return false;
+  const updater = getPlugin('AppUpdater');
+  if (!updater?.openInstallPermissionSettings) return false;
+  try {
+    await updater.openInstallPermissionSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function subscribeNativeUpdateProgress(
+  onProgress: (ev: { percent: number; downloadedBytes: number; totalBytes: number }) => void
+): Promise<() => void> {
+  if (!isNativeAndroidApp()) return () => {};
+  const updater = getPlugin('AppUpdater');
+  if (!updater?.addListener) return () => {};
+  try {
+    const handle = await updater.addListener(
+      'updateProgress',
+      (data: { percent?: number; downloadedBytes?: number; totalBytes?: number }) => {
+        onProgress({
+          percent: typeof data?.percent === 'number' ? data.percent : -1,
+          downloadedBytes: typeof data?.downloadedBytes === 'number' ? data.downloadedBytes : 0,
+          totalBytes: typeof data?.totalBytes === 'number' ? data.totalBytes : 0,
+        });
+      }
+    );
+    return () => {
+      try {
+        void handle?.remove?.();
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+export async function downloadAndInstallNativeUpdate(options: {
+  downloadUrl: string;
+  sha256?: string | null;
+  versionCode?: number;
+}): Promise<NativeUpdateDownloadResult> {
+  if (!isNativeAndroidApp()) {
+    return { started: false, status: 'error', message: 'Not running inside Android app' };
+  }
+  const updater = getPlugin('AppUpdater');
+  if (!updater?.downloadAndInstall) {
+    return {
+      started: false,
+      status: 'error',
+      message: 'This installed APK build does not include the built-in updater yet.',
+    };
+  }
+  try {
+    const res = await updater.downloadAndInstall({
+      downloadUrl: options.downloadUrl,
+      sha256: options.sha256 || '',
+      versionCode: options.versionCode || 0,
+    });
+    return {
+      started: Boolean(res?.started),
+      status: res?.status || (res?.started ? 'installing' : 'error'),
+      message: res?.message,
+      versionCode: res?.versionCode,
+      versionName: res?.versionName,
+    };
+  } catch (err) {
+    return {
+      started: false,
+      status: 'error',
+      message: err instanceof Error ? err.message : 'APK update download failed',
+    };
   }
 }

@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
 import { useEffect, useState } from 'react';
-import { BatteryWarning, Bell, Volume2, VolumeX, Smartphone } from 'lucide-react';
+import { BatteryWarning, Bell, Download, RefreshCw, Volume2, VolumeX, Smartphone } from 'lucide-react';
 import { useDeviceStatus, syncPush, disablePush } from '@/hooks/use-admin-push-register';
 import { testDevice } from '@/app/admin/notifications/actions';
+import { useNativeAppUpdate } from './app-update-banner';
 import {
   getNativeDeviceDiagnostics,
   isNativeAndroidApp,
@@ -50,6 +51,18 @@ export default function NotificationPermissionCard({
   const [test, setTest] = useState('');
   const [diag, setDiag] = useState<NativeDeviceDiagnostics | null>(null);
   const [alarmTesting, setAlarmTesting] = useState(false);
+  const [updateCheckedManually, setUpdateCheckedManually] = useState(false);
+  const {
+    installer,
+    latest,
+    hasUpdate,
+    checking: checkingUpdate,
+    downloading: downloadingUpdate,
+    progressPct,
+    errorMsg: updateError,
+    checkForUpdate,
+    installUpdate,
+  } = useNativeAppUpdate();
 
   useEffect(() => {
     if (!nativeAndroid) return;
@@ -168,7 +181,7 @@ export default function NotificationPermissionCard({
         {nativeAndroid && diag && (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
             <Smartphone size={14} />
-            {diag.manufacturer} {diag.model} · Android {diag.osVersion}
+            {diag.manufacturer} {diag.model} · Android {diag.osVersion} · v{installer?.versionName || diag.appVersion}
           </span>
         )}
       </div>
@@ -221,6 +234,42 @@ export default function NotificationPermissionCard({
                     : 'Test loud alarm'}
               </button>
             )}
+            {nativeAndroid && (
+              <button
+                type="button"
+                className={button}
+                disabled={checkingUpdate || downloadingUpdate}
+                onClick={() => {
+                  setUpdateCheckedManually(true);
+                  void (hasUpdate ? installUpdate() : checkForUpdate(true));
+                }}
+              >
+                {hasUpdate ? (
+                  <Download size={16} />
+                ) : (
+                  <RefreshCw size={16} className={checkingUpdate ? 'animate-spin' : ''} />
+                )}
+                {downloadingUpdate
+                  ? pl
+                    ? `Pobieranie ${progressPct ?? 0}%`
+                    : `Downloading ${progressPct ?? 0}%`
+                  : hasUpdate && latest
+                    ? pl
+                      ? `Aktualizuj do v${latest.versionName}`
+                      : `Update to v${latest.versionName}`
+                    : checkingUpdate
+                      ? pl
+                        ? 'Sprawdzanie...'
+                        : 'Checking...'
+                      : updateCheckedManually
+                        ? pl
+                          ? `Aktualna (v${installer?.versionName || diag?.appVersion || '1.0'})`
+                          : `Up to date (v${installer?.versionName || diag?.appVersion || '1.0'})`
+                        : pl
+                          ? 'Sprawdź aktualizację'
+                          : 'Check for update'}
+              </button>
+            )}
             <button type="button" className={button} onClick={() => void disablePush()}>
               {pl ? 'Wyłącz powiadomienia' : 'Disable push'}
             </button>
@@ -249,6 +298,11 @@ export default function NotificationPermissionCard({
         )}
       </div>
       {test && <p role="status" className="text-xs font-semibold">{test}</p>}
+      {nativeAndroid && updateError && (
+        <p role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">
+          {updateError}
+        </p>
+      )}
     </div>
   );
 }
