@@ -26,7 +26,7 @@ export default async function LocaleLayout({children, params}: Props) {
   setRequestLocale(locale);
 
   // Load only the client-side namespaces needed by public storefront routes
-  const messages = pickClientMessages(await getMessages(), PUBLIC_CLIENT_NAMESPACES);
+  const messages = pickClientMessages(await getMessages({ locale }), PUBLIC_CLIENT_NAMESPACES);
 
   return (
     <NextIntlClientProvider messages={messages}>

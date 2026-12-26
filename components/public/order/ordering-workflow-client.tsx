@@ -12,7 +12,7 @@ import {DishPicker} from './dish-picker';
 import Image from 'next/image';
 import {useSearchParams} from 'next/navigation';
 import {Search,Bike} from 'lucide-react';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { createOrderRequestAction } from '@/app/[locale]/(public)/order/actions';
@@ -99,6 +99,29 @@ type Props = {
   menuItemPackagingRules: MenuItemPackagingRule[];
 };
 
+function OrderSearchParamsSync({
+  onSync,
+}: {
+  onSync: (params: {
+    dish: string | null;
+    category: string | null;
+    q: string | null;
+    mode: string | null;
+  }) => void;
+}) {
+  const search = useSearchParams();
+  const dish = search.get('dish');
+  const category = search.get('category');
+  const q = search.get('q');
+  const mode = search.get('mode');
+
+  useEffect(() => {
+    onSync({ dish, category, q, mode });
+  }, [dish, category, q, mode, onSync]);
+
+  return null;
+}
+
 export default function OrderingWorkflowClient({
   preview,
   routingConfigured,
@@ -156,19 +179,27 @@ export default function OrderingWorkflowClient({
   const [basket, setBasket] = useState<BasketItem[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const pl=locale==='pl';
-  const search=useSearchParams();
-  const dish=search.get('dish'), initialCategory=search.get('category'), initialQuery=search.get('q');
-  const requestedMode=search.get('mode');
-  useEffect(()=>{
-    if(requestedMode==='takeaway'&&operationalStatus.takeaway_enabled)setOrderType('takeaway');
-    if(requestedMode==='delivery'&&operationalStatus.delivery_enabled)setOrderType('delivery');
-  },[requestedMode,operationalStatus.takeaway_enabled,operationalStatus.delivery_enabled]);
   const [query,setQuery]=useState('');
-  useEffect(()=>{
-    const selected=items.find(i=>i.id===dish);
-    setQuery(selected?(pl?selected.name_pl:selected.name_en):initialQuery||'');
-    setSelectedCategoryId(categories.find(c=>c.slug===initialCategory)?.id||null)
-  },[dish,pl,items,categories,initialCategory,initialQuery]);
+  const syncSearchParams = useCallback(
+    ({
+      dish,
+      category,
+      q,
+      mode,
+    }: {
+      dish: string | null;
+      category: string | null;
+      q: string | null;
+      mode: string | null;
+    }) => {
+      if (mode === 'takeaway' && operationalStatus.takeaway_enabled) setOrderType('takeaway');
+      if (mode === 'delivery' && operationalStatus.delivery_enabled) setOrderType('delivery');
+      const selected = items.find((i) => i.id === dish);
+      setQuery(selected ? (pl ? selected.name_pl : selected.name_en) : q || '');
+      setSelectedCategoryId(categories.find((c) => c.slug === category)?.id || null);
+    },
+    [operationalStatus.takeaway_enabled, operationalStatus.delivery_enabled, items, pl, categories]
+  );
   const key=preview?'dd-preview-v1':'dd-cart-v1';
   const [readyKey,setReadyKey]=useState('');
   const [filters,setFilters]=useState(empty);
@@ -782,6 +813,9 @@ export default function OrderingWorkflowClient({
 
   return (
     <div className="w-full relative font-sans">
+      <Suspense fallback={null}>
+        <OrderSearchParamsSync onSync={syncSearchParams} />
+      </Suspense>
       {preview && <p className="dd-alert">{pl?'Podgląd lokalny · wysyłanie zamówień wyłączone':'Local preview · submission disabled'}</p>}
       {!routingConfigured && orderType==='delivery' && <p className="dd-alert">{pl?'Dostawę zamów telefonicznie.':'Call to order delivery.'} <a className="underline" href={'tel:'+restaurantInfo.phone}>{restaurantInfo.phone}</a> {operationalStatus.takeaway_enabled && <button className="underline font-semibold" onClick={()=>setOrderType('takeaway')}>{pl?'Wybierz odbiór':'Switch to pickup'}</button>}</p>}
       {workflowStep === 'menu' ? (

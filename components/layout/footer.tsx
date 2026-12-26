@@ -1,15 +1,14 @@
 import { restaurant } from "@/config/restaurant";
 import Image from 'next/image';
 import { Link } from '@/i18n/routing';
-import { getTranslations, getLocale } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { ROUTES } from '@/lib/routes/path';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { getPublicOpeningHours } from '@/lib/public/opening-hours';
 import FooterHours from '@/components/public/opening-hours/footer-hours';
 
-export default async function Footer() {
-  const t = await getTranslations('nav');
-  const locale = await getLocale();
+export default async function Footer({ locale }: { locale: string }) {
+  const t = await getTranslations({ locale, namespace: 'nav' });
   
   const settings = await getPublicSystemSettings();
   const openingHours = await getPublicOpeningHours(locale);

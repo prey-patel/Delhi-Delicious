@@ -10,17 +10,19 @@ import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { createClient } from '@/lib/supabase/server';
 import MaintenanceScreen from '@/components/public/maintenance/maintenance-screen';
 import OwnerPreviewBanner from '@/components/public/maintenance/owner-preview-banner';
-import { getLocale } from 'next-intl/server';
+import { setRequestLocale } from 'next-intl/server';
 
 type Props = {
   children: ReactNode;
+  params: Promise<{ locale: string }>;
 };
 
-export default async function PublicLayout({ children }: Props) {
-  const [settings, locale] = await Promise.all([
+export default async function PublicLayout({ children, params }: Props) {
+  const [settings, { locale }] = await Promise.all([
     getPublicSystemSettings(),
-    getLocale(),
+    params,
   ]);
+  setRequestLocale(locale);
 
   const isMaintenanceActive = Boolean(settings.maintenance_mode?.enabled);
 
@@ -75,7 +77,7 @@ export default async function PublicLayout({ children }: Props) {
       <main className="flex-1 flex flex-col">
         {children}
       </main>
-      <Footer />
+      <Footer locale={locale} />
     </div>
   );
 }
