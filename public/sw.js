@@ -1,4 +1,4 @@
-const CACHE_NAME = 'delhi-delicious-cache-v2';
+const CACHE_NAME = 'delhi-delicious-cache-v3';
 const ASSETS_TO_CACHE = [
   '/icon-192.png',
   '/icon-512.png',
@@ -54,9 +54,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-only for admin panel and API endpoints — never cache authenticated data
+  // Bypass service worker completely for admin panel, API endpoints, and Supabase — never cache or proxy authenticated/mutation requests
   if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/api') || url.pathname.includes('supabase')) {
-    event.respondWith(fetch(request));
     return;
   }
 

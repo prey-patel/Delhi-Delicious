@@ -18,6 +18,9 @@ const cspHeader = [
 const nextConfig = {
   experimental: {
     optimizePackageImports: ['lucide-react', 'framer-motion'],
+    serverActions: {
+      bodySizeLimit: '4mb',
+    },
   },
   async redirects() {
     // Keep links from the previous Polish website working after the domain moves.

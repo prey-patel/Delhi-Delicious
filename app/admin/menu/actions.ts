@@ -409,8 +409,8 @@ export async function uploadMenuImageAction(formData: FormData) {
       .insert({
         bucket: 'menu-images',
         file_path: safePath,
-        file_type: file.type,
-        file_size: file.size,
+        file_type: canonicalContentType,
+        file_size: buffer.length,
         is_public: true,
         is_approved: true,
         uploaded_by: adminId,
@@ -426,6 +426,7 @@ export async function uploadMenuImageAction(formData: FormData) {
       return { success: false, error: 'Failed to log media asset metadata' };
     }
 
+    revalidateTag('public-menu-images');
     return { success: true, filePath: assetRecord.file_path };
   } catch (err: any) {
     console.error('Failed to upload menu image:', err);

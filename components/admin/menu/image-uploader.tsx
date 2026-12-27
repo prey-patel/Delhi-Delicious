@@ -3,9 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { uploadMenuImageAction, getAvailableMenuImages } from '@/app/admin/menu/actions';
 import GoldSpinner from '@/components/ui/gold-spinner';
-import { Button } from '@/components/ui/button';
 import { useLocale } from 'next-intl';
 import { getLocalizedText } from '@/lib/utils';
+import { prepareUploadPhoto } from '@/lib/admin/image-upload';
 
 type ImageUploaderProps = {
   value: string | null | undefined;
@@ -41,16 +41,18 @@ export default function ImageUploader({ value, onChange }: ImageUploaderProps) {
   }, [tab]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const rawFile = e.target.files?.[0];
+    e.target.value = '';
+    if (!rawFile) return;
 
     setUploading(true);
     setError(null);
 
-    const formData = new FormData();
-    formData.append('file', file);
-
     try {
+      const preparedFile = await prepareUploadPhoto(rawFile, { maxInputBytes: 10 * 1024 * 1024 });
+      const formData = new FormData();
+      formData.append('file', preparedFile);
+
       const res = await uploadMenuImageAction(formData);
       if (res.success && res.filePath) {
         onChange(res.filePath);
@@ -61,10 +63,19 @@ export default function ImageUploader({ value, onChange }: ImageUploaderProps) {
           setTab('gallery');
         }
       } else {
-        setError(res.error || 'Failed to upload image.');
+        setError(res.error || l('Nie udało się przesłać zdjęcia. / Failed to upload image.'));
       }
     } catch (err: any) {
-      setError(err.message || 'Error occurred during upload.');
+      const msg = typeof err?.message === 'string' ? err.message : '';
+      if (msg.includes('Server Components render') || msg.includes('Body exceeded')) {
+        setError(
+          l(
+            'Zdjęcie jest zbyt duże lub wystąpił błąd serwera podczas przesyłania. Wybierz mniejszy plik PNG/JPEG/WEBP (maks. 10 MB). / Image upload failed or file is too large. Please try a PNG, JPEG, or WebP photo up to 10 MB.'
+          )
+        );
+      } else {
+        setError(msg || l('Wystąpił błąd podczas przesyłania. / Error occurred during upload.'));
+      }
     } finally {
       setUploading(false);
     }
@@ -115,7 +126,9 @@ export default function ImageUploader({ value, onChange }: ImageUploaderProps) {
               </div>
               <div className="text-xs space-y-1">
                 <p className="font-semibold text-foreground">{l('Wybierz zdjęcie potrawy / Choose dish photo')}</p>
-                <p className="text-muted-foreground/60">Maks. 5MB (PNG, JPEG, WEBP)</p>
+                <p className="text-muted-foreground/60">
+                  {l('Maks. 10MB · automatyczna optymalizacja (PNG, JPEG, WEBP) / Max 10MB · auto-optimized (PNG, JPEG, WEBP)')}
+                </p>
               </div>
               <div className="flex justify-center">
                 <label className="cursor-pointer bg-primary/10 hover:bg-primary/20 border border-primary/30 px-4 py-2 rounded text-xs font-bold text-primary transition-colors tracking-wide uppercase">

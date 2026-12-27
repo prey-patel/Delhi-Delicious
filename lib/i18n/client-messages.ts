@@ -13,6 +13,7 @@ export const PUBLIC_CLIENT_NAMESPACES = [
 export const ADMIN_CLIENT_NAMESPACES = [
   'manualOrder',
   'adminMenu',
+  'menu',
   'adminReservations',
   'adminOrders',
   'kds',
