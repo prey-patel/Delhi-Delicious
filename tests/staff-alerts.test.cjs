@@ -253,6 +253,10 @@ test('multi-transport dispatch supports Web Push and FCM, cross-device acknowled
   assert.equal(sentFcm.at(-1).data.action, 'STOP_ALARM');
   assert.equal(sentFcm.at(-1).data.stopKinds, 'pending-admin');
 
+  await dispatchEvent('ord-replay','order-acknowledged');
+  assert.equal(sentFcm.at(-1).data.entityId,'ord-replay');
+  assert.equal(sentFcm.at(-1).data.stopKinds,'pending-admin');
+
   // Unregistered FCM token gets automatically deactivated
   unregFcm = true;
   await dispatchEvent('ord-1', 'approved-kds', 0);

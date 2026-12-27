@@ -137,7 +137,7 @@ export function useNativeAppUpdate() {
   const hasUpdate = Boolean(
     nativeAndroid &&
       installer &&
-      latest &&
+      latest?.signed && latest.sha256 && /^[a-f0-9]{64}$/i.test(latest.sha256) &&
       latest.versionCode > installer.versionCode
   );
 

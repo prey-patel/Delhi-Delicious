@@ -200,7 +200,7 @@ export async function deliver(
           repeatSec: msg.repeatSec ?? prefs.repeatSec,
           escalateSec: msg.escalateSec ?? prefs.escalateSec,
           sound: 'high-chime',
-          volume: msg.volume ?? prefs.volume,
+          volume: prefs.overrideVolume ? prefs.volume : msg.volume ?? prefs.volume,
           vibrate: msg.vibrate !== false && prefs.vibration !== false,
           stopKinds: msg.stopKinds?.join(',') || '',
           sentAt: nowIso,
@@ -332,9 +332,10 @@ export async function dispatchEvent(
     if (!orderRow) {
       stopKinds.push('table-service', 'reservation');
     } else {
-      if (orderRow.status !== 'pending') stopKinds.push('pending-admin');
-      if (orderRow.status !== 'approved') stopKinds.push('approved-kds');
-      if (orderRow.status !== 'ready_for_pickup') stopKinds.push('delivery-ready');
+      // A stop also suppresses delayed FCM copies. Never suppress a future stage.
+      if (['approved','preparing','ready_for_pickup','out_for_delivery','completed','cancelled','rejected'].includes(orderRow.status)) stopKinds.push('pending-admin');
+      if (['preparing','ready_for_pickup','out_for_delivery','completed','cancelled','rejected'].includes(orderRow.status)) stopKinds.push('approved-kds');
+      if (['out_for_delivery','completed','cancelled','rejected'].includes(orderRow.status)) stopKinds.push('delivery-ready');
     }
     if (stopKinds.length === 0) {
       return { done: true, count: 0, failed: false };

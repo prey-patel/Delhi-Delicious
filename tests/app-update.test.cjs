@@ -117,6 +117,7 @@ test('GET /api/app-update validates download host, prefers latest.json, and igno
         ok: true,
         async json() {
           return {
+            fileName:'Delhi-Delicious-v1.0.8.apk',
             versionCode: 8,
             versionName: '1.0.8',
             sha256: 'a'.repeat(64),
@@ -185,3 +186,18 @@ test('GET /api/app-update rejects release body metadata when latest.json is miss
   assert.equal(body.ok, true);
   assert.equal(body.latest,null);
 });
+
+test('reject debug, unsigned and mismatched APK metadata', async t=>{
+  const original=globalThis.fetch
+  t.after(()=>{globalThis.fetch=original})
+  const tag='android-v1.0.10'
+  const apk='Delhi-Delicious-v1.0.10.apk'
+  const assets=[apk,'latest.json'].map(name=>({name,browser_download_url:'https://github.com/prey-patel/Delhi-Delicious/releases/download/'+tag+'/'+name}))
+  for(const patch of [{signed:false},{sha256:''},{fileName:'debug.apk'},{versionCode:9}]){
+    globalThis.fetch=async url=>({ok:true,json:async()=>url.endsWith('latest.json')?
+      {signed:true,fileName:apk,versionName:'1.0.10',versionCode:10,sha256:'f'.repeat(64),...patch}:
+      [{tag_name:tag,assets}]})
+    const res=await loadRoute().GET(new Request('https://delhidelicious.pl/api/app-update?fresh=1'))
+    assert.equal((await res.json()).latest,null)
+  }
+})

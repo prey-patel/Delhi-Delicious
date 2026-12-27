@@ -30,6 +30,7 @@ export const defaults = {
   backup: false,
   sound: 'high-chime',
   volume: 95,
+  overrideVolume: false,
   repeatSec: 30,
   escalateSec: 60,
   version: 2,
@@ -50,7 +51,7 @@ export function isRepeatingAlertKind(kind: Kind): boolean {
 
 export function normalize(value: Partial<Preferences> = {}): Preferences {
   const clean = { ...defaults };
-  for (const k of ['orders', 'reservations', 'cancellations', 'tableService', 'delivery', 'vibration', 'backup'] as const) {
+  for (const k of ['orders', 'reservations', 'cancellations', 'tableService', 'delivery', 'vibration', 'backup','overrideVolume'] as const) {
     if (typeof value[k] === 'boolean') clean[k] = value[k];
   }
   clean.sound = 'high-chime';

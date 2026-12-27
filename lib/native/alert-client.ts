@@ -2,6 +2,12 @@ import type {ActiveAlertItem} from '@/app/api/notifications/active-alerts/route'
 import {isNativeAndroidApp,syncNativeOrderAlarms} from './android-bridge'
 
 export async function refreshAlerts(scope:'admin'|'kds',current:()=>boolean,sound:boolean){
+  // The Android background service uses the same cookie jar as the WebView.
+  try {
+    const device = localStorage.getItem('dd-push-id') || ''
+    if (/^[0-9a-f-]{36}$/i.test(device)) document.cookie='dd_alert_device='+device+'; Path=/; SameSite=Strict; Secure'
+    else document.cookie='dd_alert_device=; Path=/; Max-Age=0; Secure'
+  } catch { /* No device preferences in restricted storage mode. */ }
   const requestStarted=Date.now()
   const response=await fetch('/api/notifications/active-alerts?scope='+scope,{
     cache:'no-store',signal:AbortSignal.timeout(10000)

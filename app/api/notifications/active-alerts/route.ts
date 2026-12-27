@@ -2,7 +2,7 @@ import {fullQueue} from '@/lib/push/snapshot'
 import { NextResponse } from 'next/server';
 import { validateUserAccess } from '@/lib/auth/guards';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Kind } from '@/lib/push/policy';
+import {eligible,normalize,type Kind} from '@/lib/push/policy';
 
 export type ActiveAlertItem = {
   alertKey: string;
@@ -52,17 +52,20 @@ export async function GET(request: Request) {
   const db = createAdminClient();
   const nowMs = Date.now();
 
-  const [runtimeRes, modeRes] = await Promise.all([
+  const device=request.headers.get('cookie')?.match(/(?:^|;\s*)dd_alert_device=([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?:;|$)/i)?.[1];
+  const [runtimeRes, modeRes, deviceRes] = await Promise.all([
     db
       .from('alert_runtime')
       .select('interval_sec, kds_repeat_sec, owner_sec, vibration_enabled, default_volume')
       .eq('singleton', true)
       .maybeSingle(),
     db.from('system_settings').select('value').eq('key', 'android_alarm_mode').maybeSingle(),
+    device ? db.from('push_subscriptions').select('preferences,is_active').eq('id',device).eq('user_id',user.userId).maybeSingle() : null,
   ]);
 
-  if(runtimeRes.error || modeRes.error || !runtimeRes.data)
+  if(deviceRes?.error || runtimeRes.error || modeRes.error || !runtimeRes.data)
     return NextResponse.json({ok:false,complete:false},{status:503})
+  const prefs=normalize(deviceRes?.data?.preferences ?? {});
   const isManager = user.role === 'owner' || user.role === 'manager';
   const wantsKds = user.role === 'kitchen' || (isManager && (scopeParam === 'kds' || !scopeParam));
   const wantsAdmin = isManager && scopeParam !== 'kds';
@@ -83,8 +86,8 @@ export async function GET(request: Request) {
     continuous: modeRes.data?.value !== 'interval',
     repeatSec: user.role==='kitchen'||scopeParam==='kds' ? runtimeRes.data.kds_repeat_sec ?? runtimeRes.data.interval_sec : runtimeRes.data.interval_sec,
     escalateSec: runtimeRes.data.owner_sec,
-    volume: runtimeRes.data.default_volume,
-    vibrate: runtimeRes.data.vibration_enabled,
+    volume: prefs.overrideVolume ? prefs.volume : runtimeRes.data.default_volume,
+    vibrate: prefs.vibration && runtimeRes.data.vibration_enabled,
     pruneMissing:true, complete:true, managedKinds,
     sound: 'high-chime',
   };
@@ -258,7 +261,7 @@ export async function GET(request: Request) {
     ok: true, complete:true,
     serverTime: new Date(nowMs).toISOString(),
     role: user.role,
-    alerts:alerts.map(a=>({...a,orderNumber:a.referenceCode,repeatSec:a.kind==="approved-kds"?config.kdsRepeatSec:config.intervalSec})),
+    alerts:alerts.filter(a=>deviceRes?.data?.is_active!==false && eligible(prefs,a.kind,(nowMs-Date.parse(a.createdAt))/1000,config.ownerSec)).map(a=>({...a,orderNumber:a.referenceCode,repeatSec:a.kind==="approved-kds"?config.kdsRepeatSec:config.intervalSec})),
     config,
   },{headers:{'Cache-Control':'private, no-store'}});
 }

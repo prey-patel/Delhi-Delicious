@@ -88,6 +88,9 @@ export default function AlertPanel() {
         nativeAndroid ? getNativeDeviceDiagnostics() : Promise.resolve(null),
       ]);
       setPanel(panelData);
+      const mine=panelData.devices.find(d=>d.id===localStorage.getItem('dd-push-id') && d.user_id===panelData.userId);
+      const saved=normalize(mine?.preferences || {});
+      setVolume(saved.overrideVolume?saved.volume:panelData.config.default_volume ?? 95);
       setDiag(nativeDiag);
     } catch {
       setNotice(
@@ -311,7 +314,7 @@ export default function AlertPanel() {
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            const next = { ...prefs };
+            const next = { ...prefs,volume,overrideVolume:volume!==(panel?.config.default_volume ?? 95) };
             for (const field of fields) {
               if (typeof next[field] === 'boolean') {
                 (next[field] as boolean) = f.has(field);

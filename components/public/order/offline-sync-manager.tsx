@@ -89,7 +89,6 @@ export default function OfflineSyncManager() {
         return;
       }
 
-      syncingRef.current = true;
       setIsSyncing(true);
       addToast(
         'info',

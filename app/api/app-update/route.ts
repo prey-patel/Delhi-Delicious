@@ -57,7 +57,10 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
           typeof a.browser_download_url === 'string' &&
           a.browser_download_url.startsWith(EXPECTED_DOWNLOAD_PREFIX)
       );
-      if (!apkAsset?.browser_download_url) continue;
+      if (!apkAsset?.browser_download_url || !/^android-v1\.0\.\d+$/.test(rel.tag_name)) continue;
+      const prefix = EXPECTED_DOWNLOAD_PREFIX + rel.tag_name + '/';
+      const releaseName = rel.tag_name.slice('android-v'.length);
+      if (apkAsset.name !== 'Delhi-Delicious-v' + releaseName + '.apk' || apkAsset.browser_download_url !== prefix + apkAsset.name) continue;
 
       let versionCode = 0;
       let versionName = rel.tag_name.replace(/^android-v/, '');
@@ -71,7 +74,7 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
           a.browser_download_url.startsWith(EXPECTED_DOWNLOAD_PREFIX)
       );
 
-      if (metaAsset?.browser_download_url) {
+      if (metaAsset?.browser_download_url === prefix + 'latest.json') {
         try {
           const metaRes = await fetch(metaAsset.browser_download_url, {
             headers: { 'User-Agent': 'DelhiDelicious-AppUpdater' },
@@ -80,10 +83,12 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
           if (metaRes.ok) {
             const meta = (await metaRes.json().catch(() => null)) as {
               versionCode?: unknown;
+              fileName?: unknown;
               versionName?: unknown;
               sha256?: unknown;
               signed?: unknown;
             } | null;
+            if (meta?.fileName !== apkAsset.name || meta?.versionName !== releaseName) continue;
             if (typeof meta?.versionCode === 'number' && Number.isSafeInteger(meta.versionCode)) {
               versionCode = Math.floor(meta.versionCode);
             }
@@ -102,7 +107,7 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
         }
       }
 
-      if (!signed || !sha256 || versionCode <= 0) continue;
+      if (!signed || !sha256 || versionCode <= 0 || versionCode !== Number(releaseName.split(".").pop())) continue;
 
       return {
         versionCode,
