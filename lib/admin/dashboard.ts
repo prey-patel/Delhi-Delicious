@@ -1,3 +1,4 @@
+import {fullQueue} from '@/lib/push/snapshot';
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getWarsawDateDetails, isTimeBetween } from "@/lib/public/opening-hours";
@@ -154,25 +155,25 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
       .eq('status', 'preparing'),
 
     // 5. Today's orders
-    adminClient
+    fullQueue((from,to)=>adminClient
       .from('orders')
-      .select('id, status, payment_status, payment_method, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, preparing_at, ready_at')
+      .select('id, status, payment_status, payment_method, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, preparing_at, ready_at',{count:'exact'})
       .gte('created_at', todayBounds.start)
-      .lte('created_at', todayBounds.end),
+      .lte('created_at', todayBounds.end).order('id').range(from,to)).then(data=>({data,error:null})),
 
     // 6. Yesterday's orders
-    adminClient
+    fullQueue((from,to)=>adminClient
       .from('orders')
-      .select('id, total_amount, status, payment_status')
+      .select('id, total_amount, status, payment_status',{count:'exact'})
       .gte('created_at', yesterdayBounds.start)
-      .lte('created_at', yesterdayBounds.end),
+      .lte('created_at', yesterdayBounds.end).order('id').range(from,to)).then(data=>({data,error:null})),
 
     // 7. Last 7 days orders (for sales trend)
-    adminClient
+    fullQueue((from,to)=>adminClient
       .from('orders')
-      .select('id, created_at, total_amount, status, payment_status')
+      .select('id, created_at, total_amount, status, payment_status',{count:'exact'})
       .gte('created_at', trendBounds.start)
-      .lte('created_at', trendBounds.end),
+      .lte('created_at', trendBounds.end).order('id').range(from,to)).then(data=>({data,error:null})),
 
     // 8. Today's order items
     adminClient
@@ -282,7 +283,7 @@ export async function fetchDashboardData(locale: string = 'pl'): Promise<Dashboa
     (o) => o.status === 'completed' && o.payment_status === 'paid'
   );
   const completedPaidSummary = summarizeFinancialOrders(completedPaidToday);
-  const todayFinancialSummary = summarizeFinancialOrders(todayOrdersData);
+  const todayFinancialSummary = summarizeFinancialOrders(todayOrdersData.filter(o=>o.status==='completed'));
 
   const todayRevenue = completedPaidSummary.paidRevenue;
   const todayPaidCompletedCount = completedPaidSummary.completedCount;

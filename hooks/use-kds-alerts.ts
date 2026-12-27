@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   KdsAudioState,
   detectNewApprovedOrderIds,
-  getKdsAlarmIntervalMs,
   readKdsVolume,
   shouldEnableKdsSoundByDefault,
 } from '@/lib/kds/alert-logic';
@@ -10,10 +9,9 @@ import { playKitchenBellAlarm, playWakePulse } from '@/lib/kds/sound';
 import {
   acknowledgeNativeOrderAlarm,
   isNativeAndroidApp,
-  syncNativeOrderAlarms,
   triggerNativeTestAlarm,
 } from '@/lib/native/android-bridge';
-import { acknowledgeAlertAction } from '@/app/admin/notifications/actions';
+import { snoozeBrowser } from '@/lib/native/alert-client';
 
 type KdsOrderSimple = {
   id: string;
@@ -43,18 +41,7 @@ export type UseKdsAlertsOptions = {
   controlsRef?: { current: KdsAlertControls | null };
 };
 
-function summarizeItems(items?: KdsOrderSimple['items']): string {
-  if (!Array.isArray(items) || items.length === 0) return 'Ready for preparation';
-  const parts: string[] = [];
-  for (const it of items) {
-    const label = `${it.quantity ?? 1} × ${(it.item_name_en || it.item_name_pl || 'Dish').trim()}`;
-    if ([...parts, label].join(' · ').length > 180) break;
-    parts.push(label);
-  }
-  return parts.join(' · ');
-}
-
-export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAlertsOptions) {
+export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAlertsOptions, timing={repeatSec:30,escalateSec:60}) {
   const nativeAndroid = typeof window !== 'undefined' && isNativeAndroidApp();
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [audioState, setAudioState] = useState<KdsAudioState>(
@@ -165,54 +152,6 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
     getOrInitAudioContext,
     ensureAudioRunning,
     ringKitchenBell,
-  };
-
-  // Sync active unacknowledged approved orders to native Android OrderAlarmService
-  const syncOrdersToNative = (orders: KdsOrderSimple[]) => {
-    if (!isNativeAndroidApp()) return;
-    if (!soundEnabledRef.current) {
-      void syncNativeOrderAlarms([], {
-        pruneMissing: true,
-        managedKinds: ['approved-kds'],
-      });
-      return;
-    }
-    const cfg = nativeConfigRef.current;
-    const activePayload = orders
-      .filter((o) => o.status === 'approved' && unacknowledgedIdsRef.current.has(o.id))
-      .map((o) => ({
-        alertKey: `approved-kds:${o.id}`,
-        kind: 'approved-kds',
-        entityId: o.id,
-        title:
-          o.order_type === 'dine_in'
-            ? `${o.table_number != null ? `Table ${o.table_number}` : 'Dine-in'} · Kitchen order #${o.reference_code || ''}`
-            : `Kitchen order #${o.reference_code || o.id.slice(0, 6)}`,
-        body: summarizeItems(o.items),
-        clickPath: '/admin/kds',
-        orderNumber: o.reference_code || '',
-        orderType: o.order_type || '',
-        tableNumber: o.table_number != null ? String(o.table_number) : '',
-        sound: cfg.sound,
-        continuous: cfg.continuous,
-        repeatSec: cfg.repeatSec,
-        escalateSec: cfg.escalateSec,
-        volume: Math.round(volumeRef.current * 100),
-        vibrate: cfg.vibrate,
-      }));
-
-    if (activePayload.length === 0) return;
-
-    void syncNativeOrderAlarms(activePayload, {
-      sound: cfg.sound,
-      volume: Math.round(volumeRef.current * 100),
-      continuous: cfg.continuous,
-      repeatSec: cfg.repeatSec,
-      escalateSec: cfg.escalateSec,
-      vibrate: cfg.vibrate,
-      pruneMissing: false,
-      managedKinds: ['approved-kds'],
-    });
   };
 
   // 1. Initialize seen orders on first load so we don't chime for old history
@@ -344,7 +283,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       localStorage.setItem('kds_sound_enabled', String(next));
       soundEnabledRef.current = next;
       if (isNativeAndroidApp()) {
-        syncOrdersToNative(currentOrders);
+
         return next;
       }
       if (next) {
@@ -368,8 +307,20 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
     onUnacknowledgedChange?.(unacknowledgedCount);
   }, [unacknowledgedCount, onUnacknowledgedChange]);
 
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => () => { for (const timer of timers.current.values()) clearTimeout(timer); }, []);
   const acknowledgeSingleOrder = (orderId: string) => {
     manuallyAckedIdsRef.current.add(orderId);
+    clearTimeout(timers.current.get(orderId));
+    timers.current.set(orderId,setTimeout(()=>{
+      timers.current.delete(orderId);
+      manuallyAckedIdsRef.current.delete(orderId);
+      if(knownApprovedIdsRef.current.has(orderId)){
+        unacknowledgedIdsRef.current.add(orderId);
+        firstUnackedAtRef.current.set(orderId,Date.now());
+        setUnacknowledgedCount(unacknowledgedIdsRef.current.size);
+      }
+    },30000));
     unacknowledgedIdsRef.current.delete(orderId);
     firstUnackedAtRef.current.delete(orderId);
     if (unacknowledgedIdsRef.current.size === 0) {
@@ -380,7 +331,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
     if (isNativeAndroidApp()) {
       void acknowledgeNativeOrderAlarm(`approved-kds:${orderId}`);
     }
-    void acknowledgeAlertAction(orderId, 'approved-kds').catch(() => {});
+    else snoozeBrowser(['approved-kds:'+orderId]);
   };
 
   if (controlsRef) {
@@ -396,9 +347,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
         if (typeof window !== 'undefined') {
           localStorage.setItem('kds_alarm_volume', String(clamped));
         }
-        if (isNativeAndroidApp()) {
-          syncOrdersToNative(currentOrders);
-        }
+
       },
       testBell: async () => {
         if (isNativeAndroidApp()) {
@@ -416,13 +365,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       acknowledgeOrder: acknowledgeSingleOrder,
       acknowledgeAll: () => {
         const ids = Array.from(unacknowledgedIdsRef.current);
-        for (const id of ids) {
-          manuallyAckedIdsRef.current.add(id);
-          if (isNativeAndroidApp()) {
-            void acknowledgeNativeOrderAlarm(`approved-kds:${id}`);
-          }
-          void acknowledgeAlertAction(id, 'approved-kds').catch(() => {});
-        }
+        ids.forEach(acknowledgeSingleOrder);
         unacknowledgedIdsRef.current.clear();
         firstUnackedAtRef.current.clear();
         pendingUnlockRingRef.current = false;
@@ -440,7 +383,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
     );
 
     const nowMs = Date.now();
-    for (const id of newlyApproved) {
+    for (const id of activeApprovedIds) {
       if (!manuallyAckedIdsRef.current.has(id)) {
         unacknowledgedIdsRef.current.add(id);
         if (!firstUnackedAtRef.current.has(id)) {
@@ -454,9 +397,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
         knownApprovedIdsRef.current.delete(trackedId);
         unacknowledgedIdsRef.current.delete(trackedId);
         firstUnackedAtRef.current.delete(trackedId);
-        if (isNativeAndroidApp()) {
-          void acknowledgeNativeOrderAlarm(`approved-kds:${trackedId}`);
-        }
+        manuallyAckedIdsRef.current.delete(trackedId);
       }
     }
     for (const id of activeApprovedIds) {
@@ -474,7 +415,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
     setUnacknowledgedCount(nextUnacked);
 
     if (isNativeAndroidApp()) {
-      syncOrdersToNative(currentOrders);
+
       return;
     }
 
@@ -505,7 +446,8 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
         if (ts < oldestStart) oldestStart = ts;
       }
       const elapsed = Date.now() - oldestStart;
-      const { intervalMs, escalated } = getKdsAlarmIntervalMs(elapsed);
+      const escalated=elapsed >= timing.escalateSec*1000;
+      const intervalMs=Math.max(1000,timing.repeatSec*1000);
       if (Date.now() - lastRingAtRef.current >= intervalMs) {
         if (audioContextRef.current?.state === 'running') {
           handlersRef.current.ringKitchenBell(escalated);
@@ -541,7 +483,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       if (workerUrl) URL.revokeObjectURL(workerUrl);
       if (fallbackTimer) clearInterval(fallbackTimer);
     };
-  }, [soundEnabled, unacknowledgedCount]);
+  }, [soundEnabled, unacknowledgedCount,timing.repeatSec,timing.escalateSec]);
 
   // Blink browser tab title whenever unacknowledged kitchen orders are waiting
   useEffect(() => {

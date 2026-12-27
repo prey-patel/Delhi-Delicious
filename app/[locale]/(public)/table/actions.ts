@@ -83,7 +83,7 @@ export async function createDineInOrderAction(rawData: any) {
     const dayOfWeek = getDayOfWeekWarsaw(todayLocalDate);
     const yesterdayDow = getDayOfWeekWarsaw(yesterdayLocalDate);
 
-    const [{ data: opStatus }, { data: table, error: tableError }, { data: holidays }, { data: serviceHours }] = await Promise.all([
+    const [{ data: opStatus,error: opError }, { data: table, error: tableError }, { data: holidays,error: holidayError }, { data: serviceHours,error: hoursError }] = await Promise.all([
       adminClient
         .from('operational_status')
         .select('dine_in_ordering_enabled, dine_in_status')
@@ -105,6 +105,7 @@ export async function createDineInOrderAction(rawData: any) {
         .in('day_of_week', [dayOfWeek, yesterdayDow]),
     ]);
 
+    if(opError || holidayError || hoursError || !opStatus || !holidays || !serviceHours) return {success:false,error:data.source_language==='pl'?'Nie potwierdzono godzin otwarcia. Spróbuj ponownie.':'Cannot verify opening hours. Please try again.'};
     if (opStatus && (!opStatus.dine_in_ordering_enabled || opStatus.dine_in_status === 'closed')) {
       return {
         success: false,
@@ -157,9 +158,7 @@ export async function createDineInOrderAction(rawData: any) {
       : false;
 
     const openViaRegularHours = !hasHolidayCustomHours && (
-      todaySlots.length === 0
-        ? true
-        : todaySlots.some((s: any) => !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time))
+      todaySlots.some((s: any) => !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time))
     );
 
     const yesterdayCarryover = yesterdayHoliday
@@ -179,7 +178,7 @@ export async function createDineInOrderAction(rawData: any) {
         };
       }
       const activeTodaySlot = todaySlots.find((s: any) => !s.is_closed);
-      if (!activeTodaySlot && todaySlots.length > 0) {
+      if (!activeTodaySlot) {
         return {
           success: false,
           error: data.source_language === 'pl'

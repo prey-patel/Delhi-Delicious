@@ -62,7 +62,11 @@ public class MyFirebaseMessagingService extends MessagingService {
                 stopIntent.setAction(OrderAlarmService.ACTION_STOP_TRANSITION);
                 stopIntent.putExtra(OrderAlarmService.EXTRA_ENTITY_ID, entityId);
                 stopIntent.putStringArrayListExtra(OrderAlarmService.EXTRA_STOP_KINDS, stopKinds);
-                ContextCompat.startForegroundService(this, stopIntent);
+                try {
+                    ContextCompat.startForegroundService(this, stopIntent);
+                } catch (IllegalStateException | SecurityException denied) {
+                    OrderAlarmStore.stopForEntityAndKinds(this, entityId, stopKinds);
+                }
             } else {
                 List<String> fallbackKinds = stopKinds.isEmpty()
                     ? List.of("pending-admin", "approved-kds", "delivery-ready", "table-service")
@@ -119,7 +123,12 @@ public class MyFirebaseMessagingService extends MessagingService {
         intent.putExtra(OrderAlarmService.EXTRA_VIBRATE, !"false".equalsIgnoreCase(data.get("vibrate")));
         intent.putExtra(OrderAlarmService.EXTRA_ESCALATED, "true".equalsIgnoreCase(data.get("escalated")));
 
-        ContextCompat.startForegroundService(this, intent);
+        try {
+            ContextCompat.startForegroundService(this, intent);
+        } catch (IllegalStateException | SecurityException denied) {
+            // Keep a visible order notification when Android refuses background playback.
+            postOneShotNotification(data, alertKey, kind, entityId, logId);
+        }
     }
 
     private static boolean isRepeatingAlarmKind(String kind) {

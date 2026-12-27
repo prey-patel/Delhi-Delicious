@@ -48,7 +48,7 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
     if (!Array.isArray(releases)) return null;
 
     for (const rel of releases) {
-      if (rel.draft || !rel.tag_name?.startsWith('android-v')) continue;
+      if (rel.draft || rel.prerelease || !rel.tag_name?.startsWith('android-v')) continue;
       const assets = Array.isArray(rel.assets) ? rel.assets : [];
       const apkAsset = assets.find(
         (a) =>
@@ -62,7 +62,7 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
       let versionCode = 0;
       let versionName = rel.tag_name.replace(/^android-v/, '');
       let sha256: string | null = null;
-      let signed = true;
+      let signed = false;
 
       const metaAsset = assets.find(
         (a) =>
@@ -84,7 +84,7 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
               sha256?: unknown;
               signed?: unknown;
             } | null;
-            if (typeof meta?.versionCode === 'number' && Number.isFinite(meta.versionCode)) {
+            if (typeof meta?.versionCode === 'number' && Number.isSafeInteger(meta.versionCode)) {
               versionCode = Math.floor(meta.versionCode);
             }
             if (typeof meta?.versionName === 'string' && meta.versionName.trim()) {
@@ -98,20 +98,11 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
             }
           }
         } catch {
-          // Fallback to parsing tag and body below
+          continue;
         }
       }
 
-      if (versionCode <= 0) {
-        const bodyMatch = rel.body?.match(/versionCode:\s*(\d+)/i);
-        const tagRunMatch = versionName.match(/^\d+\.\d+\.(\d+)$/);
-        versionCode = Number(bodyMatch?.[1] || tagRunMatch?.[1] || 0);
-      }
-      if (!sha256) {
-        const shaMatch = rel.body?.match(/sha256:\s*([a-f0-9]{64})/i);
-        if (shaMatch?.[1]) sha256 = shaMatch[1].toLowerCase();
-      }
-      if (versionCode <= 0) continue;
+      if (!signed || !sha256 || versionCode <= 0) continue;
 
       return {
         versionCode,
@@ -135,7 +126,7 @@ async function fetchLatestAndroidReleaseUncached(): Promise<AppUpdateReleaseInfo
 
 const getCachedLatestAndroidRelease = unstable_cache(
   async () => fetchLatestAndroidReleaseUncached(),
-  ['android-app-latest-release-v1'],
+  ['android-app-latest-release-v2'],
   { revalidate: 60 }
 );
 

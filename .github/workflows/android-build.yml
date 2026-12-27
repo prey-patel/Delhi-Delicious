@@ -73,7 +73,7 @@ jobs:
           printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '[:space:]' | base64 --decode > android/app/google-services.json
           node -e "JSON.parse(require('fs').readFileSync('android/app/google-services.json','utf8'))"
 
-      - name: Decode Android Release Keystore (optional for signed release, fallback debug)
+      - name: Decode Android Release Keystore
         id: keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -99,11 +99,11 @@ jobs:
             keytool -list -keystore android/app/release-keystore.jks -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" >/dev/null
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release keystore secrets not set; building unsigned release / debug APK only."
+            echo "::error::Release signing credentials are required."
+            exit 1
           fi
 
-      - name: Build Signed Release APK & AAB (or Debug APK fallback)
+      - name: Build Signed Release APK & AAB
         working-directory: android
         env:
           ANDROID_VERSION_CODE: ${{ github.run_number }}
@@ -114,28 +114,22 @@ jobs:
           ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            ./gradlew assembleRelease bundleRelease --no-daemon
-          else
-            ./gradlew assembleDebug --no-daemon
-          fi
+          ./gradlew testDebugUnitTest assembleRelease bundleRelease --no-daemon
 
       - name: Prepare Versioned Release APK & Metadata
         working-directory: android
         run: |
           mkdir -p release-assets
-          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
             APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
             IS_SIGNED="true"
-          else
-            APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-            IS_SIGNED="false"
-          fi
           if [ -z "$APK_SRC" ] || [ ! -f "$APK_SRC" ]; then
             echo "::error::Built APK file not found"
             exit 1
           fi
           APK_NAME="Delhi-Delicious-v1.0.${{ github.run_number }}.apk"
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$TOOLS" verify "$APK_SRC"
+          if "$(dirname "$TOOLS")/aapt" dump badging "$APK_SRC" | grep application-debuggable; then exit 1; fi
           cp "$APK_SRC" "release-assets/$APK_NAME"
           SHA256=$(sha256sum "release-assets/$APK_NAME" | awk '{print $1}')
           printf '{"versionCode":%s,"versionName":"1.0.%s","fileName":"%s","sha256":"%s","signed":%s,"builtAt":"%s"}\n' \

@@ -18,7 +18,7 @@ import {
   type Preferences,
 } from '@/lib/push/policy';
 import { isFcmConfigured } from '@/lib/push/fcm';
-import { dispatchEvent, dispatchOrderAcknowledged } from '@/lib/push/dispatch-order-push';
+import { dispatchEvent } from '@/lib/push/dispatch-order-push';
 
 async function access() {
   const user = await validateUserAccess();
@@ -136,7 +136,7 @@ export async function unsubscribeFromPushAction(endpoint: string) {
 
 export async function acknowledgeAlertAction(entityId: string, kind?: Kind) {
   const { userId } = await access();
-  return dispatchOrderAcknowledged(entityId, kind ? [kind] : undefined, userId);
+  return {success:true, dispatchedCount:0}; // Compatibility for older clients.
 }
 
 export async function getAlertPanel() {

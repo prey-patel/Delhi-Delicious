@@ -4,7 +4,8 @@ import React, { createContext, useContext, useEffect, useState, ReactNode } from
 import { createClient } from '@/lib/supabase/client';
 import { useAdminOrderAlerts } from '@/hooks/use-admin-order-alerts';
 import { ADMIN_SOUND_STORAGE_KEY } from '@/lib/admin/alert-sound';
-import { isNativeAndroidApp, syncNativeOrderAlarms } from '@/lib/native/android-bridge';
+import {refreshAlerts,snoozeBrowser} from '@/lib/native/alert-client';
+import {useLocale} from 'next-intl';
 import type { ActiveAlertItem } from '@/app/api/notifications/active-alerts/route';
 
 interface AdminAlertsContextType {
@@ -28,7 +29,29 @@ export function AdminAlertsProvider({
   children: ReactNode;
   enabled?: boolean;
 }) {
-  const [pendingCount, setPendingCount] = useState(0);
+  const pl=useLocale()==='pl'
+  const [queue,setQueue]=useState<ActiveAlertItem[]>([])
+  const [disconnected,setDisconnected]=useState(false)
+  const [mute,setMute]=useState<{keys:string[],until:number}>({keys:[],until:0})
+  const [timing,setTiming]=useState({repeatSec:30,escalateSec:60})
+  const pendingCount=queue.filter(a=>a.kind==='pending-admin').length
+  const ringing=queue.filter(a=>!mute.keys.includes(a.alertKey))
+  useEffect(()=>{
+    function read(){
+      try{
+        const x=JSON.parse(localStorage.getItem('dd-snooze')||'null')
+        if(Array.isArray(x?.keys)&&x.until>Date.now()&&x.until<=Date.now()+30000)setMute(x)
+      }catch{}
+    }
+    read()
+    window.addEventListener('storage',read)
+    return ()=>window.removeEventListener('storage',read)
+  },[])
+  useEffect(()=>{
+    if(!mute.until)return
+    const id=setTimeout(()=>setMute({keys:[],until:0}),Math.max(0,mute.until-Date.now()))
+    return ()=>clearTimeout(id)
+  },[mute])
   const soundSetting = 'high-chime';
   const soundSettingReady = true;
 
@@ -40,14 +63,14 @@ export function AdminAlertsProvider({
     hasUnlockedInSession,
     isNativeAndroid,
   } = useAdminOrderAlerts(
-    enabled ? pendingCount : 0,
+    enabled ? ringing.length : 0,
     soundSetting,
-    enabled && soundSettingReady
+    enabled && soundSettingReady, timing.repeatSec, timing.escalateSec
   );
 
   useEffect(() => {
     if (!enabled) {
-      setPendingCount(0);
+      setQueue([]);
       return;
     }
     const supabase = createClient();
@@ -58,76 +81,23 @@ export function AdminAlertsProvider({
       // Ignore storage errors
     }
 
-    let sequence = 0;
-    const fetchPendingCount = async () => {
-      try {
-        const request = ++sequence;
-        if (isNativeAndroidApp()) {
-          const res = await fetch('/api/notifications/active-alerts?scope=admin', {
-            cache: 'no-store',
-          });
-          if (res.ok && request === sequence) {
-            const payload = (await res.json()) as {
-              alerts?: ActiveAlertItem[];
-              config?: {
-                sound?: string;
-                defaultVolume?: number;
-                vibrationEnabled?: boolean;
-                intervalSec?: number;
-                ownerSec?: number;
-                continuous?: boolean;
-                managedKinds?: string[];
-              };
-            };
-            const alerts = payload.alerts || [];
-            const pendingOrders = alerts.filter((a) => a.kind === 'pending-admin');
-            setPendingCount(pendingOrders.length);
-            try {
-              localStorage.setItem(
-                'dd-android-alarm-mode',
-                payload.config?.continuous === false ? 'interval' : 'continuous'
-              );
-            } catch {
-              // Ignore storage errors
-            }
-            const managedKinds = payload.config?.managedKinds ?? [
-              'pending-admin',
-              'delivery-ready',
-              'table-service',
-            ];
-            if (soundEnabled) {
-              void syncNativeOrderAlarms(alerts, {
-                sound: 'high-chime',
-                volume: payload.config?.defaultVolume,
-                vibrate: payload.config?.vibrationEnabled,
-                continuous: payload.config?.continuous ?? true,
-                repeatSec: payload.config?.intervalSec,
-                escalateSec: payload.config?.ownerSec,
-                pruneMissing: true,
-                managedKinds,
-              });
-            } else {
-              void syncNativeOrderAlarms([], {
-                pruneMissing: true,
-                managedKinds,
-              });
-            }
-            return;
-          }
-        }
-
-        const { count, error } = await supabase
-          .from('orders')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'pending');
-        if (request === sequence && !error && count !== null) {
-          setPendingCount(count);
-        }
-      } catch (err) {
-        console.error('[Admin Alerts Context] Failed to fetch pending count:', err);
+    let disposed=false, fetching=false, requested=false
+    const fetchPendingCount=async()=>{
+      if(disposed)return
+      if(fetching){requested=true;return}
+      fetching=true
+      try{
+        const result=await refreshAlerts('admin',()=>!disposed,soundEnabled)
+        if(disposed||!result)return
+        setQueue(result.alerts)
+        setTiming({repeatSec:result.repeatSec,escalateSec:result.escalateSec})
+        setDisconnected(false)
+      }catch{if(!disposed)setDisconnected(true)}
+      finally{
+        fetching=false
+        if(requested&&!disposed){requested=false;void fetchPendingCount()}
       }
-    };
-
+    }
     void fetchPendingCount();
     const refresh = () => {
       if (!document.hidden && navigator.onLine) void fetchPendingCount();
@@ -151,7 +121,7 @@ export function AdminAlertsProvider({
     const serviceChannel = supabase
       .channel('admin-global-service-alert')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_service' }, () => {
-        if (isNativeAndroidApp()) void fetchPendingCount();
+        void fetchPendingCount();
       })
       .subscribe();
 
@@ -162,7 +132,7 @@ export function AdminAlertsProvider({
         { event: '*', schema: 'public', table: 'system_settings' },
         (payload) => {
           const row = payload.new as { key?: string; value?: unknown } | undefined;
-          if (row?.key === 'android_alarm_mode' && isNativeAndroidApp()) {
+          if (row?.key === 'android_alarm_mode') {
             void fetchPendingCount();
           }
         }
@@ -171,7 +141,7 @@ export function AdminAlertsProvider({
 
     return () => {
       clearInterval(timer);
-      sequence++;
+      disposed=true;
       window.removeEventListener('online', refresh);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
@@ -195,6 +165,15 @@ export function AdminAlertsProvider({
         isNativeAndroid,
       }}
     >
+      {enabled&&disconnected&&<div role="alert" className="bg-red-100 p-2 text-center text-sm text-red-900">{pl?'Brak synchronizacji alertów. Sprawdź połączenie.':'Alerts out of sync. Check connection.'}</div>}
+      {enabled&&!isNativeAndroid&&soundEnabled&&queue.length>0&&<div className="flex items-center justify-center gap-4 bg-orange-100 p-2 text-sm text-amber-950">
+        <a className="underline" href={(ringing[0]||queue[0]).clickPath}>{(ringing[0]||queue[0]).title} ({queue.length})</a>
+        <button className="rounded-full bg-white px-3 py-2" disabled={!ringing.length} onClick={()=>{
+          const keys=queue.map(a=>a.alertKey)
+          snoozeBrowser(keys)
+          setMute({keys,until:Date.now()+30000})
+        }}>{ringing.length?(pl?'Wycisz na 30 s':'Snooze 30s'):(pl?'Wyciszono':'Snoozed')}</button>
+      </div>}
       {children}
     </AdminAlertsContext.Provider>
   );

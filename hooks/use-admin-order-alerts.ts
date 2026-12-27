@@ -39,7 +39,7 @@ const createWorkerBlobUrl = () => {
 export function useAdminOrderAlerts(
   pendingCount: number,
   _soundSetting: string = ONLY_ALERT_SOUND,
-  soundSettingReady: boolean = true
+  soundSettingReady: boolean = true, repeatSec=30, escalateSec=60
 ) {
   const nativeAndroid = typeof window !== 'undefined' && isNativeAndroidApp();
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -319,21 +319,22 @@ export function useAdminOrderAlerts(
     }
 
     currentStageRef.current = 1;
-    startSound(8000);
+    const cadence=Math.max(2,repeatSec)*1000;
+    startSound(cadence);
 
     const checkStageInterval = setInterval(() => {
       if (pendingStartTimeRef.current === null) return;
       const elapsedSec = (Date.now() - pendingStartTimeRef.current) / 1000;
 
       let targetStage: 1 | 2 | 3 = 1;
-      let targetInterval = 8000;
+      let targetInterval = cadence;
 
-      if (elapsedSec >= 60) {
+      if (elapsedSec >= escalateSec) {
         targetStage = 3;
         targetInterval = 2000;
-      } else if (elapsedSec >= 30) {
+      } else if (elapsedSec >= escalateSec/2) {
         targetStage = 2;
-        targetInterval = 4000;
+        targetInterval = Math.max(2000,cadence/2);
       }
 
       if (targetStage !== currentStageRef.current) {
@@ -348,7 +349,7 @@ export function useAdminOrderAlerts(
       clearInterval(checkStageInterval);
       stopSound();
     };
-  }, [soundEnabled, pendingCount, isLeader, soundSettingReady]);
+  }, [soundEnabled, pendingCount, isLeader, soundSettingReady, repeatSec, escalateSec]);
 
   const toggleSound = () => {
     setSoundEnabled((prev) => {

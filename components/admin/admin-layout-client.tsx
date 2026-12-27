@@ -83,7 +83,7 @@ export default function AdminLayoutClient({
   }
 
   return (
-    <AdminAlertsProvider enabled={isManagerOrOwner}>
+    <AdminAlertsProvider enabled={isManagerOrOwner || role==='staff'}>
 
       <div 
         className="dd-work flex flex-col w-full admin-theme bg-background text-foreground notranslate relative"

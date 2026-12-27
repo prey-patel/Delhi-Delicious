@@ -73,6 +73,7 @@ public class OrderAlarmService extends Service {
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
     private AlarmSoundPlayer soundPlayer;
     private PowerManager.WakeLock wakeLock;
+    private final AlertPolicy localPolicy = new AlertPolicy();
     private boolean foregroundStarted = false;
     private long lastServerReconcileMs = 0L;
     private long lastVibrateAtMs = 0L;
@@ -115,7 +116,12 @@ public class OrderAlarmService extends Service {
                     handleStartOrUpdate(intent);
                     break;
                 case ACTION_ACKNOWLEDGE_KEY:
-                    handleAcknowledgeKey(intent.getStringExtra(EXTRA_ALERT_KEY));
+                    String key = intent.getStringExtra(EXTRA_ALERT_KEY);
+                if (TEST_ALERT_KEY.equals(key)) handleAcknowledgeKey(key);
+                else if (key != null) {
+                    localPolicy.snooze(key, android.os.SystemClock.elapsedRealtime());
+                    if (soundPlayer != null) soundPlayer.stop();
+                }
                     break;
                 case ACTION_STOP_TRANSITION:
                     handleStopTransition(
@@ -178,7 +184,7 @@ public class OrderAlarmService extends Service {
         return new NotificationCompat.Builder(this, NotificationChannels.CHANNEL_ALARM_SERVICE)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Delhi Delicious · Active Alerts (" + count + ")")
-            .setContentText("Alarms remain active until orders are accepted, rejected or acknowledged")
+            .setContentText("Alarms remain active until orders are accepted, rejected or resolved")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pi)
@@ -270,7 +276,9 @@ public class OrderAlarmService extends Service {
             boolean continuous = cfg != null
                 ? cfg.optBoolean("continuous", OrderAlarmStore.getDefaultContinuous(this))
                 : OrderAlarmStore.getDefaultContinuous(this);
-            boolean pruneMissing = cfg == null || cfg.optBoolean("pruneMissing", true);
+            boolean complete = cfg != null && cfg.optBoolean("complete", false);
+            boolean pruneMissing = complete && alerts != null && cfg.optBoolean("pruneMissing", false);
+            long requestStarted = cfg == null ? 0L : cfg.optLong("requestStarted", 0L);
             List<String> managedKinds = new ArrayList<>();
             if (cfg != null) {
                 JSONArray mk = cfg.optJSONArray("managedKinds");
@@ -287,10 +295,11 @@ public class OrderAlarmService extends Service {
             if (alerts != null) {
                 for (int i = 0; i < alerts.length(); i++) {
                     JSONObject obj = alerts.optJSONObject(i);
-                    if (obj == null) continue;
+                    if (obj == null) return;
                     String alertKey = obj.optString("alertKey", "");
-                    if (alertKey.isEmpty()) continue;
+                    if (alertKey.isEmpty()) return;
                     activeKeysFromServer.add(alertKey);
+                    if (complete) OrderAlarmStore.acceptConfirmedActive(this, alertKey, requestStarted);
                     OrderAlarmStore.AlarmItem item = new OrderAlarmStore.AlarmItem(
                         alertKey,
                         obj.optString("kind", "pending-admin"),
@@ -324,7 +333,9 @@ public class OrderAlarmService extends Service {
                 for (OrderAlarmStore.AlarmItem current : OrderAlarmStore.listActive(this)) {
                     if (TEST_ALERT_KEY.equals(current.alertKey) || "test".equals(current.kind)) continue;
                     if (!managedKinds.contains(current.kind)) continue;
-                    if (!activeKeysFromServer.contains(current.alertKey)) {
+                    if (AlertPolicy.canRetire(complete, true, activeKeysFromServer.contains(current.alertKey),
+                            current.createdAtMs, requestStarted)) {
+                        localPolicy.clear(current.alertKey);
                         OrderAlarmStore.acknowledgeAlarm(this, current.alertKey);
                         if (nm != null) nm.cancel(current.notificationId());
                     }
@@ -410,9 +421,9 @@ public class OrderAlarmService extends Service {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
-            .addAction(0, "Acknowledge", ackPending);
+            .addAction(0, "Snooze 30s", ackPending);
 
-        if (TEST_ALERT_KEY.equals(item.alertKey)) {
+        if (TEST_ALERT_KEY.equals(item.alertKey) || localPolicy.muted(item.alertKey, android.os.SystemClock.elapsedRealtime())) {
             builder.setSilent(true);
         }
 
@@ -433,6 +444,7 @@ public class OrderAlarmService extends Service {
         acquireShortWakeLock();
 
         long now = System.currentTimeMillis();
+        boolean audible = false;
         boolean anyContinuous = false;
         boolean shouldRingBurst = false;
         boolean anyEscalated = false;
@@ -446,6 +458,11 @@ public class OrderAlarmService extends Service {
                 handleAcknowledgeKey(TEST_ALERT_KEY);
                 continue;
             }
+            if (localPolicy.muted(item.alertKey, android.os.SystemClock.elapsedRealtime())) {
+                item.lastRangAtMs = 0L;
+                continue;
+            }
+            audible = true;
             if (TEST_ALERT_KEY.equals(item.alertKey) || (now - item.createdAtMs) >= 1000L) {
                 waitForInitialChannelChime = false;
             }
@@ -464,7 +481,7 @@ public class OrderAlarmService extends Service {
                 }
             } else {
                 long repeatMs = item.repeatSec * 1000L;
-                if (item.lastRangAtMs == 0L || (now - item.lastRangAtMs) >= repeatMs) {
+                if (item.lastRangAtMs == 0L && ageSec >= 1L || item.lastRangAtMs != 0L && (now - item.lastRangAtMs) >= repeatMs) {
                     shouldRingBurst = true;
                     OrderAlarmStore.markRang(this, item.alertKey, now, escalatedNow);
                 }
@@ -483,7 +500,9 @@ public class OrderAlarmService extends Service {
 
         int effectiveVolume = anyEscalated ? 100 : maxVolume;
 
-        if (anyContinuous) {
+        if (!audible) {
+            if (soundPlayer != null) soundPlayer.stop();
+        } else if (anyContinuous) {
             handler.removeCallbacks(stopBurstRunnable);
             if (!waitForInitialChannelChime && soundPlayer != null) {
                 soundPlayer.startContinuous(activeSound, effectiveVolume, anyEscalated);
@@ -493,7 +512,7 @@ public class OrderAlarmService extends Service {
                 lastVibrateAtMs = now;
                 triggerVibration(anyEscalated);
             }
-        } else if (shouldRingBurst) {
+        } else if (shouldRingBurst && !waitForInitialChannelChime) {
             handler.removeCallbacks(stopBurstRunnable);
             if (!waitForInitialChannelChime && soundPlayer != null) {
                 soundPlayer.startContinuous(activeSound, effectiveVolume, anyEscalated);
@@ -513,9 +532,14 @@ public class OrderAlarmService extends Service {
 
     private void reconcileWithServerAsync() {
         networkExecutor.execute(() -> {
+            long requestStarted = System.currentTimeMillis();
             JSONObject resp = LifecycleReporter.fetchActiveAlertsSync(this, "");
             if (resp != null && resp.optBoolean("ok", false)) {
-                handler.post(() -> handleSyncSnapshot(resp.toString()));
+                try {
+                    if (!resp.optBoolean("complete", false)) return;
+                    resp.getJSONObject("config").put("requestStarted", requestStarted);
+                    handler.post(() -> handleSyncSnapshot(resp.toString()));
+                } catch (org.json.JSONException ignored) { /* retain active alarms */ }
             }
         });
     }

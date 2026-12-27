@@ -18,6 +18,8 @@ import {
   sendOrderNewAdminEmail
 } from '@/lib/email/send-order-emails';
 
+import {freshOrder} from '@/lib/orders/offline';
+
 export async function createOrderRequestAction(rawData: any) {
   try {
     // 1. Validate fields with Zod
@@ -95,7 +97,7 @@ export async function createOrderRequestAction(rawData: any) {
     const dayOfWeek = getDayOfWeekWarsaw(todayLocalDate);
     const yesterdayDow = getDayOfWeekWarsaw(yesterdayLocalDate);
 
-    const [{ data: opStatus }, { data: holidays }, { data: serviceHours }] = await Promise.all([
+    const [{ data: opStatus,error: opError }, { data: holidays,error: holidayError }, { data: serviceHours,error: hoursError }] = await Promise.all([
       adminClient
         .from('operational_status')
         .select('delivery_enabled, takeaway_enabled')
@@ -112,6 +114,7 @@ export async function createOrderRequestAction(rawData: any) {
         .in('day_of_week', [dayOfWeek, yesterdayDow]),
     ]);
 
+    if(opError || holidayError || hoursError || !opStatus || !holidays || !serviceHours) return {success:false,error:data.source_language==='pl'?'Nie potwierdzono godzin otwarcia. Spróbuj ponownie.':'Cannot verify opening hours. Please try again.'};
     if (opStatus) {
       if (data.order_type === 'delivery' && !opStatus.delivery_enabled) {
         return {
@@ -155,9 +158,7 @@ export async function createOrderRequestAction(rawData: any) {
     const hasHolidayCustomHours = !!(todayHoliday && !todayHoliday.is_closed && todayHoliday.custom_open_time && todayHoliday.custom_close_time);
 
     const openViaRegularHours = !hasHolidayCustomHours && (
-      todaySlots.length === 0
-        ? true
-        : todaySlots.some((s: any) => !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time))
+      todaySlots.some((s: any) => !s.is_closed && isTimeInWindow(nowParts.timeMinutes, s.open_time, s.close_time))
     );
 
     const yesterdayCarryover = yesterdayHoliday
@@ -177,7 +178,7 @@ export async function createOrderRequestAction(rawData: any) {
         };
       }
       const activeTodaySlot = todaySlots.find((s: any) => !s.is_closed);
-      if (!activeTodaySlot && todaySlots.length > 0) {
+      if (!activeTodaySlot) {
         return {
           success: false,
           error: data.source_language === 'pl'
@@ -215,6 +216,11 @@ export async function createOrderRequestAction(rawData: any) {
         : { data: null }
     ]);
 
+    if ((data.offline_created_at !== undefined || data.expected_total_grosz !== undefined) &&
+        (!freshOrder(data.offline_created_at ?? 0,data.expected_total_grosz ?? -1) ||
+          data.expected_total_grosz !== Math.round(pricingResult.totalAmount * 100))) {
+      return {success:false,error:data.source_language==='pl'?'Zamówienie wygasło lub cena uległa zmianie. Sprawdź koszyk.':'Order expired or price changed. Review your basket.'};
+    }
     if (data.order_type === 'delivery' && !pricingResult.isDeliveryFeeCalculated) {
       return {success:false,error:data.source_language==='pl'
         ? 'Nie udało się potwierdzić kosztu dostawy. Wybierz odbiór lub zadzwoń do restauracji.'
@@ -222,7 +228,7 @@ export async function createOrderRequestAction(rawData: any) {
     }
 
     // 5.5 Block delivery if the matched zone has action='block'
-    if (data.order_type === 'delivery' && pricingResult.deliveryZoneAction === 'block') {
+    if (data.order_type === 'delivery' && pricingResult.deliveryZoneAction !== 'allow') {
       return {
         success: false,
         error: data.source_language === 'pl'
@@ -271,10 +277,7 @@ export async function createOrderRequestAction(rawData: any) {
       total_amount: pricingResult.totalAmount,
       route_distance_km: pricingResult.deliveryDistanceKm ?? null,
       route_duration_car_minutes: pricingResult.deliveryDurationMinutes ?? null,
-      route_provider:
-        pricingResult.deliveryZoneAction === 'contact'
-          ? 'google_routes_contact'
-          : pricingResult.isDeliveryFeeCalculated
+      route_provider: pricingResult.isDeliveryFeeCalculated
             ? 'google_routes_v2'
             : 'unresolved',
       geocoding_status: pricingResult.isDeliveryFeeCalculated ? 'success' : 'pending',

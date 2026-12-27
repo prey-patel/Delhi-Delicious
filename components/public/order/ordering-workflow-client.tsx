@@ -474,7 +474,7 @@ export default function OrderingWorkflowClient({
   })();
 
   const estimatedTotal = itemsSubtotal + packagingTotal + liveDeliveryFee;
-  const isDeliveryBlocked = orderType==='delivery' && (locationLookup.busy || needNumber || !routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action==='block');
+  const isDeliveryBlocked = orderType==='delivery' && (locationLookup.busy || needNumber || !routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action!=='allow');
 
   // Submit Handler
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -526,7 +526,7 @@ export default function OrderingWorkflowClient({
           price: b.menuItem.price
         }));
 
-        await saveOfflineOrder(payload, basketDetails, locale);
+        await saveOfflineOrder({...payload,expected_total_grosz:Math.round(estimatedTotal*100)}, basketDetails, locale);
 
         setSuccessData({
           id: 'offline',
@@ -592,8 +592,7 @@ export default function OrderingWorkflowClient({
       const isNetworkError = !navigator.onLine || 
         err.message?.includes('fetch') || 
         err.message?.includes('NetworkError') || 
-        err.message?.includes('connection') ||
-        err instanceof TypeError;
+        err.message?.includes('connection');
 
       if (isNetworkError) {
         await handleOfflineFallback();
@@ -659,7 +658,7 @@ export default function OrderingWorkflowClient({
             {successData.isOffline 
               ? (locale === 'pl' 
                   ? 'Brak połączenia. Twoje zamówienie zostało zapisane na tym urządzeniu i wyśle się automatycznie, gdy tylko odzyskasz Internet.' 
-                  : 'No connection. Your order has been saved on this device and will automatically send once your Internet is restored.')
+                  : 'Offline. We will retry for up to 2 minutes.')
               : t('successDesc')}
           </p>
         </div>
@@ -782,7 +781,7 @@ export default function OrderingWorkflowClient({
             <p className="text-xs text-[#5c483d] leading-relaxed">
               {locale === 'pl'
                 ? 'Możesz bezpiecznie opuścić tę stronę lub wyłączyć przeglądarkę. Nasz system automatycznie prześle zamówienie w tle gdy tylko połączysz się z siecią.'
-                : 'You can safely close this page. The system will automatically process and submit this order in the background once you regain internet.'}
+                : 'Keep this page open. Check for confirmation before ordering again.'}
             </p>
           </div>
         ) : (

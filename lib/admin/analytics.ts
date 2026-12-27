@@ -1,3 +1,4 @@
+import {fullQueue} from '@/lib/push/snapshot';
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addDaysWarsaw, getWarsawDateStr } from "@/lib/time/warsaw";
@@ -97,19 +98,18 @@ export async function fetchAnalyticsRawData(
 
   // 1. Fetch orders in parallel with reservations, items, and categories metadata (explicit columns only)
   const [ordersRes, reservationsRes, orderItemsRes, menuItemsRes, categoriesRes] = await Promise.all([
-    adminClient
+    fullQueue((from,to)=>adminClient
       .from("orders")
       .select(
-        "id, status, payment_status, payment_method, order_type, total_amount, items_subtotal, delivery_fee, packaging_total, discount_total, created_at"
-      )
+        "id, status, payment_status, payment_method, order_type, total_amount, items_subtotal, delivery_fee, packaging_total, discount_total, created_at",{count:"exact"})
       .gte("created_at", startDateUtc)
-      .lte("created_at", endDateUtc),
+      .lte("created_at", endDateUtc).order("id").range(from,to)).then(data=>({data,error:null})),
     adminClient
       .from("reservations")
       .select("id, status, source, guests_count, reservation_start_at")
       .gte("reservation_start_at", startDateUtc)
       .lte("reservation_start_at", endDateUtc),
-    adminClient
+    fullQueue((from,to)=>adminClient
       .from("order_items")
       .select(`
         id,
@@ -125,9 +125,9 @@ export async function fetchAnalyticsRawData(
           payment_status,
           created_at
         )
-      `)
+      `,{count:"exact"})
       .gte("orders.created_at", startDateUtc)
-      .lte("orders.created_at", endDateUtc),
+      .lte("orders.created_at", endDateUtc).order("id").range(from,to)).then(data=>({data,error:null})),
     adminClient.from("menu_items").select("id, category_id, name_en, name_pl"),
     adminClient.from("categories").select("id, name_en, name_pl"),
   ]);
@@ -204,7 +204,7 @@ export async function fetchAnalyticsRawData(
 
     const amountGrosz = toGrosz(o.total_amount);
 
-    if (o.payment_status !== "paid") {
+    if (o.status === "completed" && o.payment_status !== "paid") {
       unpaidCount++;
       unpaidRevenueGrosz += amountGrosz;
     }

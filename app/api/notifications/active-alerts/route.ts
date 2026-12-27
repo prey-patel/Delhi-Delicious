@@ -1,3 +1,4 @@
+import {fullQueue} from '@/lib/push/snapshot'
 import { NextResponse } from 'next/server';
 import { validateUserAccess } from '@/lib/auth/guards';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -60,8 +61,10 @@ export async function GET(request: Request) {
     db.from('system_settings').select('value').eq('key', 'android_alarm_mode').maybeSingle(),
   ]);
 
+  if(runtimeRes.error || modeRes.error || !runtimeRes.data)
+    return NextResponse.json({ok:false,complete:false},{status:503})
   const isManager = user.role === 'owner' || user.role === 'manager';
-  const wantsKds = scopeParam === 'kds' || user.role === 'kitchen';
+  const wantsKds = user.role === 'kitchen' || (isManager && (scopeParam === 'kds' || !scopeParam));
   const wantsAdmin = isManager && scopeParam !== 'kds';
   const wantsService = (isManager || user.role === 'staff') && scopeParam !== 'kds';
 
@@ -78,7 +81,11 @@ export async function GET(request: Request) {
     vibrationEnabled: runtimeRes.data?.vibration_enabled ?? true,
     defaultVolume: runtimeRes.data?.default_volume ?? 95,
     continuous: modeRes.data?.value !== 'interval',
-    managedKinds,
+    repeatSec: user.role==='kitchen'||scopeParam==='kds' ? runtimeRes.data.kds_repeat_sec ?? runtimeRes.data.interval_sec : runtimeRes.data.interval_sec,
+    escalateSec: runtimeRes.data.owner_sec,
+    volume: runtimeRes.data.default_volume,
+    vibrate: runtimeRes.data.vibration_enabled,
+    pruneMissing:true, complete:true, managedKinds,
     sound: 'high-chime',
   };
 
@@ -89,14 +96,14 @@ export async function GET(request: Request) {
   if (wantsAdmin) {
     queries.push(
       (async () => {
-        const { data } = await db
+        const data = await fullQueue((from,to)=>db
           .from('orders')
           .select(
-            'id, reference_code, order_type, status, total_amount, created_at, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
+            'id, reference_code, order_type, status, total_amount, created_at, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)',{count:'exact'}
           )
           .eq('status', 'pending')
           .order('created_at', { ascending: true })
-          .limit(25);
+          .order('id').range(from,to));
 
         for (const row of data || []) {
           const tableRel = Array.isArray(row.dining_tables)
@@ -141,14 +148,14 @@ export async function GET(request: Request) {
   if (wantsKds) {
     queries.push(
       (async () => {
-        const { data } = await db
+        const data = await fullQueue((from,to)=>db
           .from('orders')
           .select(
-            'id, reference_code, order_type, status, created_at, approved_at, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
+            'id, reference_code, order_type, status, created_at, approved_at, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)',{count:'exact'}
           )
           .eq('status', 'approved')
           .order('approved_at', { ascending: true, nullsFirst: false })
-          .limit(40);
+          .order('id').range(from,to));
 
         for (const row of data || []) {
           const tableRel = Array.isArray(row.dining_tables)
@@ -187,21 +194,21 @@ export async function GET(request: Request) {
     queries.push(
       (async () => {
         const [deliveryRes, serviceRes] = await Promise.all([
-          db
+          fullQueue((from,to)=>db
             .from('orders')
-            .select('id, reference_code, order_type, status, ready_at, created_at')
+            .select('id, reference_code, order_type, status, ready_at, created_at',{count:'exact'})
             .eq('order_type', 'delivery')
             .eq('status', 'ready_for_pickup')
-            .limit(20),
-          db
+            .order('id').range(from,to)),
+          fullQueue((from,to)=>db
             .from('table_service')
-            .select('id, kind, state, created_at, table_sessions!inner(dining_tables!inner(table_number))')
+            .select('id, kind, state, created_at, table_sessions!inner(dining_tables!inner(table_number))',{count:'exact'})
             .eq('state', 'waiting')
             .neq('kind', 'feedback')
-            .limit(20),
+            .order('id').range(from,to)),
         ]);
 
-        for (const row of deliveryRes.data || []) {
+        for (const row of deliveryRes || []) {
           const since = row.ready_at || row.created_at;
           alerts.push({
             alertKey: `delivery-ready:${row.id}`,
@@ -219,7 +226,7 @@ export async function GET(request: Request) {
           });
         }
 
-        for (const row of serviceRes.data || []) {
+        for (const row of serviceRes || []) {
           const sess = row.table_sessions as unknown as {
             dining_tables?: { table_number?: number };
           };
@@ -243,13 +250,15 @@ export async function GET(request: Request) {
     );
   }
 
-  await Promise.all(queries);
+  try { await Promise.all(queries) } catch {
+    return NextResponse.json({ok:false,complete:false},{status:503,headers:{'Cache-Control':'private, no-store'}})
+  }
 
   return NextResponse.json({
-    ok: true,
+    ok: true, complete:true,
     serverTime: new Date(nowMs).toISOString(),
     role: user.role,
-    alerts,
+    alerts:alerts.map(a=>({...a,orderNumber:a.referenceCode,repeatSec:a.kind==="approved-kds"?config.kdsRepeatSec:config.intervalSec})),
     config,
-  });
+  },{headers:{'Cache-Control':'private, no-store'}});
 }

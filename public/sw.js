@@ -92,6 +92,22 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+// Only a complete, authenticated snapshot can retire a browser alert.
+self.addEventListener('message', event => {
+  const d=event.data
+  if(!d || !Array.isArray(d.keys))return
+  if(d.type==='snooze'){
+    event.waitUntil(caches.open(CACHE_NAME).then(c=>c.put('/_local-mute',new Response(JSON.stringify({keys:d.keys,until:Date.now()+30000})))))
+  }else if(d.type==='verified-alerts' && Array.isArray(d.kinds)){
+    event.waitUntil(self.registration.getNotifications().then(list=>{
+      for(const n of list){
+        const key=n.data?.alertKey
+        if(key && d.kinds.includes(key.split(':')[0]) && !d.keys.includes(key) && n.timestamp<d.requestStarted)n.close()
+      }
+    }))
+  }
+})
+
 // PWA WEB PUSH EVENTS (Phase 13C)
 self.addEventListener('push', (event) => {
   if (!event.data) return;
@@ -114,18 +130,20 @@ self.addEventListener('push', (event) => {
       ]
     };
 
-    event.waitUntil(
-      Promise.allSettled([
-        self.registration.showNotification(title || 'Delhi Delicious Alert', options),
-        data?.logId
-          ? fetch('/api/notifications/lifecycle', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ event: 'displayed', logId: data.logId }),
-            }).catch(() => undefined)
-          : Promise.resolve(),
-      ])
-    );
+    event.waitUntil((async()=>{
+      let mute
+      try{mute=await (await caches.match('/_local-mute'))?.json()}catch{}
+      if(mute?.until>Date.now() && mute.keys.includes(data?.alertKey)){
+        options.silent=true
+        options.renotify=false
+        delete options.vibrate
+      }
+      await self.registration.showNotification(title || 'Delhi Delicious Alert', options)
+      if(data?.logId) await fetch('/api/notifications/lifecycle',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({event:'displayed',logId:data.logId})
+      }).catch(()=>{})
+    })())
   } catch (err) {
     console.error('Failed to process push payload:', err);
     event.waitUntil(

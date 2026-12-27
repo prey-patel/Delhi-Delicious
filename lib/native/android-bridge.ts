@@ -242,6 +242,8 @@ export async function syncNativeOrderAlarms(
     continuous?: boolean;
     repeatSec?: number;
     escalateSec?: number;
+    complete?: boolean;
+    requestStarted?: number;
     pruneMissing?: boolean;
     managedKinds?: string[];
   }

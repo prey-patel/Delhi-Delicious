@@ -88,8 +88,7 @@ public class OrderAlarmPlugin extends Plugin {
             intent.setAction(OrderAlarmService.ACTION_ACKNOWLEDGE_KEY);
             intent.putExtra(OrderAlarmService.EXTRA_ALERT_KEY, alertKey);
             ContextCompat.startForegroundService(getContext(), intent);
-        } else {
-            OrderAlarmStore.acknowledgeAlarm(getContext(), alertKey);
+
         }
         call.resolve();
     }

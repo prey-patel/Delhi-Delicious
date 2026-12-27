@@ -103,6 +103,7 @@ type Filters = {
 };
 
 type OrderStats = {
+  grossSales: number;
   totalSales: number;
   paidRevenue: number;
   unpaidRevenue: number;
@@ -689,7 +690,7 @@ export default function OrderSummaryDashboard({
                 <TrendingUp className="w-4 h-4 text-primary" />
               </div>
             </div>
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">Total Sales</p>
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">{pl?'Opłacone i zakończone':'Paid completed sales'}</p>
             <p className="text-xl font-bold font-mono text-primary leading-none">{stats.totalSales.toFixed(2)}</p>
             <p className="text-[9px] text-muted-foreground/50">PLN</p>
           </div>
@@ -762,14 +763,14 @@ export default function OrderSummaryDashboard({
             </div>
             <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">Cash / Card / Online</p>
             <div className="flex items-baseline gap-1 flex-wrap">
-              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.cashTotal.toFixed(0)}</p>
+              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.cashTotal.toFixed(2)}</p>
               <span className="text-[10px] text-muted-foreground/40">/</span>
-              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.cardTotal.toFixed(0)}</p>
+              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.cardTotal.toFixed(2)}</p>
               <span className="text-[10px] text-muted-foreground/40">/</span>
-              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.onlineTotal.toFixed(0)}</p>
+              <p className="text-base font-bold font-mono text-foreground leading-none">{stats.onlineTotal.toFixed(2)}</p>
             </div>
             <p className="text-[9px] text-muted-foreground/50">
-              Paid {stats.paidRevenue.toFixed(0)} · Unpaid {stats.unpaidRevenue.toFixed(0)} PLN
+              {pl?'Razem':'Gross'} {stats.grossSales.toFixed(2)} · {pl?'Nieopłacone':'Unpaid'} {stats.unpaidRevenue.toFixed(2)} PLN
             </p>
           </div>
 

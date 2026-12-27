@@ -295,6 +295,11 @@ export async function updateDeliveryTakeawaySettingsAction(rawData: unknown) {
   try {
     const { supabase, userId } = await verifyAuth();
     const data = DeliveryTakeawaySettingsSchema.parse(rawData);
+    const bands = data.rules.filter(r=>r.is_active).sort((a,b)=>a.min_distance_km-b.min_distance_km);
+    if (!bands.length || bands.some((r,i)=>r.min_distance_km !== (i ? bands[i-1].max_distance_km : 0) ||
+        (r.max_distance_km == null ? i !== bands.length-1 : r.max_distance_km <= r.min_distance_km || i === bands.length-1))) {
+      return {success:false,error:"Active delivery zones must cover 0 km to infinity without gaps or overlaps."};
+    }
 
     // Update delivery zones (unchanged logic)
     for (const zone of data.zones) {

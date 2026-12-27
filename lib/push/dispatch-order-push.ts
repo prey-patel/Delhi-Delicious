@@ -36,6 +36,7 @@ type Message = {
   escalateSec?: number;
   sound?: string;
   volume?: number;
+  vibrate?: boolean;
   continuous?: boolean;
   stopKinds?: Kind[];
 };
@@ -200,7 +201,7 @@ export async function deliver(
           escalateSec: msg.escalateSec ?? prefs.escalateSec,
           sound: 'high-chime',
           volume: msg.volume ?? prefs.volume,
-          vibrate: prefs.vibration !== false,
+          vibrate: msg.vibrate !== false && prefs.vibration !== false,
           stopKinds: msg.stopKinds?.join(',') || '',
           sentAt: nowIso,
         },
@@ -245,7 +246,7 @@ export async function deliver(
           clickPath: msg.clickPath,
           tag: kind + '-' + id,
           alertKey,
-          vibrate: prefs.vibration !== false,
+          vibrate: msg.vibrate !== false && prefs.vibration !== false,
           sentAt: nowIso,
         }
       );
@@ -279,7 +280,7 @@ export async function deliver(
   }
 
   const sentIso = new Date().toISOString();
-  await logs().update({ status: 'sent', sent_at: sentIso }).eq('id', log.id);
+  await logs().update({ status: 'sent', sent_at: sentIso }).eq('id', log.id).eq('status','queued');
   await updateSubscriptionLastUsed(sub.id);
   return true;
 }
@@ -306,7 +307,7 @@ export async function dispatchEvent(
         orderNumber: 'TEST-01',
         orderType: 'delivery',
         sound: cfg.sound,
-        volume: cfg.defaultVolume,
+        volume: cfg.defaultVolume, vibrate: cfg.vibrationEnabled,
         continuous: cfg.continuous,
         repeatSec: cfg.intervalSec,
         escalateSec: ownerSec,
@@ -320,12 +321,13 @@ export async function dispatchEvent(
     if (fcmSubs.length === 0) {
       return { done: true, count: 0, failed: false };
     }
-    const { data: orderRow } = await db
+    const { data: orderRow, error: stateError } = await db
       .from('orders')
       .select('id, status')
       .eq('id', id)
       .maybeSingle();
 
+    if(stateError) throw stateError;
     const stopKinds: Kind[] = [];
     if (!orderRow) {
       stopKinds.push('table-service', 'reservation');
@@ -394,7 +396,7 @@ export async function dispatchEvent(
             repeatSec: cfg.intervalSec,
             escalateSec: ownerSec,
             sound: cfg.sound,
-            volume: cfg.defaultVolume,
+            volume: cfg.defaultVolume, vibrate: cfg.vibrationEnabled,
           })
         )
     );
@@ -547,7 +549,7 @@ export async function dispatchEvent(
           repeatSec: kitchen ? cfg.kdsRepeatSec : cfg.intervalSec,
           escalateSec: ownerSec,
           sound: cfg.sound,
-          volume: cfg.defaultVolume,
+          volume: cfg.defaultVolume, vibrate: cfg.vibrationEnabled,
         });
       })
   );
@@ -594,6 +596,7 @@ export async function dispatchOrderAcknowledged(
       .from('push_notification_logs')
       .update(ackUpdate)
       .eq('entity_id', entityId)
+      .in('metadata->>kind',stopKinds?.length ? stopKinds : ['pending-admin','approved-kds','delivery-ready','table-service'])
       .in('status', ['queued', 'sent', 'received', 'displayed']);
 
     const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'kitchen', 'staff']);

@@ -147,7 +147,7 @@ test('GET /api/app-update validates download host, prefers latest.json, and igno
   });
 });
 
-test('GET /api/app-update falls back to release body metadata when latest.json is missing', async (t) => {
+test('GET /api/app-update rejects release body metadata when latest.json is missing', async (t) => {
   const validPrefix = 'https://github.com/prey-patel/Delhi-Delicious/releases/download/';
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
@@ -183,7 +183,5 @@ test('GET /api/app-update falls back to release body metadata when latest.json i
   const res = await route.GET(new Request('https://delhidelicious.pl/api/app-update?fresh=1'));
   const body = await res.json();
   assert.equal(body.ok, true);
-  assert.equal(body.latest.versionCode, 9);
-  assert.equal(body.latest.versionName, '1.0.9');
-  assert.equal(body.latest.sha256, 'b'.repeat(64));
+  assert.equal(body.latest,null);
 });

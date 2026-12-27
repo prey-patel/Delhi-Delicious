@@ -44,6 +44,8 @@ function warsawRange(date: string): [string, string] {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+import {fullQueue} from '@/lib/push/snapshot';
+
 export default async function AdminOrderSummaryPage({ searchParams }: Props) {
   await requireAdminPageRoles(MANAGEMENT_ROLES);
   const supabase = await createClient();
@@ -144,11 +146,11 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
   const { startUtcIso: statsStart, endExclusiveUtcIso: statsEndExclusive } =
     getWarsawDayUtcBounds(statsFrom, statsTo);
 
-  const { data: statsOrders } = await supabase
+  const statsOrders = await fullQueue((from,to)=>supabase
     .from('orders')
-    .select('id, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, status, payment_method, payment_status, delivery_distance_car_meters')
+    .select('id, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, status, payment_method, payment_status, delivery_distance_car_meters',{count:'exact'})
     .gte('created_at', statsStart)
-    .lt('created_at', statsEndExclusive);
+    .lt('created_at', statsEndExclusive).order('id').range(from,to));
 
   const allStatsOrders = (statsOrders || []) as any[];
   const allSummary = summarizeFinancialOrders(allStatsOrders);
@@ -156,8 +158,8 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
   const completedSummary = summarizeFinancialOrders(completedOrders);
 
   const avgOrderValue =
-    completedSummary.completedCount > 0
-      ? fromGrosz(Math.round(completedSummary.grosz.completedRevenue / completedSummary.completedCount))
+    completedSummary.paidCount > 0
+      ? fromGrosz(Math.round(completedSummary.grosz.paidRevenue / completedSummary.paidCount))
       : 0;
 
   const deliveryWithDist = allStatsOrders.filter(
@@ -176,18 +178,19 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
       : 0;
 
   const stats = {
-    totalSales: completedSummary.completedRevenue,
+    grossSales: completedSummary.completedRevenue,
+    totalSales: completedSummary.paidRevenue,
     paidRevenue: completedSummary.paidRevenue,
-    unpaidRevenue: allSummary.unpaidRevenue,
+    unpaidRevenue: completedSummary.unpaidRevenue,
     totalOrders: allSummary.totalOrdersCount,
     avgOrderValue,
     deliveryCount: allSummary.deliveryCount,
     takeawayCount: allSummary.takeawayCount,
     dineInCount: allSummary.dineInCount,
     cancelledRejectedCount: allSummary.cancelledCount + allSummary.rejectedCount,
-    cashTotal: completedSummary.cashTotal,
-    cardTotal: completedSummary.cardTotal,
-    onlineTotal: completedSummary.onlineTotal,
+    cashTotal: completedSummary.paidCashTotal,
+    cardTotal: completedSummary.paidCardTotal,
+    onlineTotal: completedSummary.paidOnlineTotal,
     avgDeliveryDistanceKm,
   };
 

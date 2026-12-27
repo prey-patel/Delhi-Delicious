@@ -54,8 +54,8 @@ import {
   disableNativeKdsMode,
   enableNativeKdsMode,
   isNativeAndroidApp,
-  syncNativeOrderAlarms,
 } from '@/lib/native/android-bridge';
+import {refreshAlerts} from '@/lib/native/alert-client';
 import type { ActiveAlertItem } from '@/app/api/notifications/active-alerts/route';
 import NotificationPermissionCard from '@/components/admin/alerts/notification-permission-card';
 import KdsAlertBanner from '@/components/admin/alerts/kds-alert-banner';
@@ -120,11 +120,15 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
   // Single authoritative wake lock (native KdsKioskPlugin on Android, browser WakeLock on web)
   useScreenWakeLock(!nativeAndroid);
 
-  const { soundEnabled, toggleSound, unlockAudio } = useKdsAlerts(orders, {
+  const [alarmOffline,setAlarmOffline]=useState(false);
+  const [tickets,setTickets]=useState<Array<{id:string,status:string}>>(()=>initialOrders.filter(o=>o.status==='approved'));
+  const [alarmTiming,setAlarmTiming]=useState({repeatSec:30,escalateSec:60});
+  const ticketSignature=orders.filter(o=>o.status==='approved').map(o=>o.id).sort().join(',');
+  const { soundEnabled, toggleSound, unlockAudio } = useKdsAlerts(tickets, {
     onAudioStateChange: setKdsAudioState,
     onUnacknowledgedChange: setKdsAlarmUnackedCount,
     controlsRef: kdsAlertControlsRef,
-  });
+  },alarmTiming);
 
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -274,53 +278,27 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     }
   }, []);
 
-  // Native fallback alarm reconciliation while KDS is active on Android
   useEffect(() => {
-    if (!isNativeAndroidApp()) return;
-    const reconcileNativeFallback = async () => {
-      if (!navigator.onLine || !soundEnabled) return;
-      try {
-        const res = await fetch('/api/notifications/active-alerts?scope=kds', {
-          cache: 'no-store',
-        });
-        if (!res.ok) return;
-        const body = (await res.json()) as {
-          alerts?: ActiveAlertItem[];
-          config?: {
-            sound?: string;
-            defaultVolume?: number;
-            vibrationEnabled?: boolean;
-            kdsRepeatSec?: number;
-            ownerSec?: number;
-            continuous?: boolean;
-            managedKinds?: string[];
-          };
-        };
-        const activeKdsAlerts = (body.alerts || []).filter((a) =>
-          unseenOrderIds.has(a.entityId)
-        );
-        if (activeKdsAlerts.length > 0) {
-          void syncNativeOrderAlarms(activeKdsAlerts, {
-            sound: body.config?.sound,
-            volume: body.config?.defaultVolume,
-            vibrate: body.config?.vibrationEnabled,
-            continuous: body.config?.continuous ?? true,
-            repeatSec: body.config?.kdsRepeatSec,
-            escalateSec: body.config?.ownerSec,
-            pruneMissing: false,
-            managedKinds: body.config?.managedKinds ?? ['approved-kds'],
-          });
-        }
-      } catch {
-        // Fallback sync is best-effort
+    let disposed=false, busy=false;
+    async function check(){
+      if(disposed||busy||!navigator.onLine)return;
+      busy=true;
+      try{
+        const result=await refreshAlerts('kds',()=>!disposed,soundEnabled);
+        if(!result || disposed)return;
+        setAlarmOffline(false);
+        setAlarmTiming({repeatSec:result.repeatSec,escalateSec:result.escalateSec});
+        setTickets(result.alerts.filter(a=>a.kind==='approved-kds').map(a=>({id:a.entityId,status:'approved'})));
       }
-    };
-
-    const timer = setInterval(() => {
-      if (!document.hidden) void reconcileNativeFallback();
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [soundEnabled, unseenOrderIds]);
+      catch{ if(!disposed)setAlarmOffline(true); }
+      finally{busy=false}
+    }
+    void check();
+    const timer=setInterval(check,15000);
+    window.addEventListener('online',check);
+    window.addEventListener('focus',check);
+    return ()=>{disposed=true;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('focus',check)};
+  }, [soundEnabled,ticketSignature]);
 
   // Follow-up sync for split order/item inserts
   useEffect(() => {
@@ -506,7 +484,6 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         )
       );
 
-      kdsAlertControlsRef.current?.acknowledgeOrder(orderId);
       setUnseenOrderIds((prev) => {
         if (!prev.has(orderId)) return prev;
         const next = new Set(prev);
@@ -523,6 +500,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       try {
         const res = await serverAction(orderId);
         if (res.success) {
+          setTickets(prev=>prev.filter(ticket=>ticket.id!==orderId));
           if (typeof BroadcastChannel !== 'undefined') {
             try {
               const bc = new BroadcastChannel('dd-kds-sync');
@@ -853,6 +831,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         </div>
       )}
 
+      {alarmOffline && <p role="alert">{pl?"Brak synchronizacji alarmów":"Alarm sync unavailable"}</p>}
       <div className="kitchen-queue">
         <div className="kitchen-controls">
           <nav aria-label={pl ? 'Etap przygotowania' : 'Ticket stage'}>

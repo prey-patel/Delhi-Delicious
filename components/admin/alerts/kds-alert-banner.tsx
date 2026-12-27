@@ -26,7 +26,7 @@ export default function KdsAlertBanner({ unseenCount, onMarkSeen }: Props) {
         className="bg-primary hover:bg-primary/90 text-black text-xs font-bold px-4 py-2 flex items-center gap-1.5 shrink-0"
       >
         <Check className="w-4 h-4" />
-        {pl?'Odczytano':'Mark as seen'}
+        {pl?'Wycisz na 30 s':'Snooze 30s'}
       </Button>
     </div>
   );

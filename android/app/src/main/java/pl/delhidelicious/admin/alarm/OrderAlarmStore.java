@@ -295,6 +295,12 @@ public final class OrderAlarmStore {
         return removedList;
     }
 
+    public static synchronized void acceptConfirmedActive(Context ctx, String key, long requestStarted) {
+        ensureLoaded(ctx);
+        Long stopped = ACKED.get(key);
+        if (stopped != null && stopped < requestStarted) ACKED.remove(key);
+    }
+
     public static synchronized void clearAcknowledgementMemory(Context ctx, String alertKey) {
         ensureLoaded(ctx);
         ACKED.remove(alertKey);

@@ -13,7 +13,7 @@ import {
 } from '@/lib/native/android-bridge';
 import type { AppUpdateReleaseInfo } from '@/app/api/app-update/route';
 
-const CHECK_STORAGE_KEY = 'dd-app-update-check-v1';
+const CHECK_STORAGE_KEY = 'dd-app-update-check-v2';
 const CHECK_TTL_MS = 30 * 60 * 1000;
 
 export function useNativeAppUpdate() {
@@ -95,7 +95,7 @@ export function useNativeAppUpdate() {
   }, [nativeAndroid, checkForUpdate]);
 
   const installUpdate = useCallback(async () => {
-    if (!latest || downloading) return;
+    if (!latest?.signed || !latest.sha256 || downloading) return;
     setErrorMsg(null);
     setSignatureMismatch(false);
 

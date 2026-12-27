@@ -150,7 +150,7 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
       .select('reservations_enabled')
       .single();
 
-    if (opStatus && !opStatus.reservations_enabled) {
+    if (!opStatus?.reservations_enabled) {
       return {
         success: false,
         error: data.source_language === 'pl'
@@ -160,7 +160,7 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
     }
 
     // 5. Holiday Closures Verification (service-specific + custom hours)
-    const { data: holiday } = await adminClient
+    const { data: holiday,error: holidayError } = await adminClient
       .from('holiday_closures')
       .select('id, title_pl, title_en, affected_service, is_closed, custom_open_time, custom_close_time')
       .eq('date', data.reservation_date)
@@ -179,7 +179,7 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
 
     // 6. Service Hours Verification (custom holiday hours override regular service hours)
     const dayOfWeek = getDayOfWeekWarsaw(data.reservation_date);
-    const { data: serviceHour } = await adminClient
+    const { data: serviceHour,error: hoursError } = await adminClient
       .from('service_hours')
       .select('open_time, close_time, is_closed')
       .eq('service_type', 'reservations')
@@ -188,6 +188,7 @@ export async function createReservationRequestAction(rawData: z.infer<typeof res
 
     const reservationTimeMinutes = parseTimeToMinutes(data.reservation_time) ?? -1;
 
+    if(holidayError || hoursError || (!serviceHour && !(holiday?.custom_open_time && holiday.custom_close_time))) return {success:false,error:data.source_language==='pl'?'Nie potwierdzono godzin otwarcia. Spróbuj ponownie.':'Cannot verify opening hours. Please try again.'};
     if (holiday && !holiday.is_closed && holiday.custom_open_time && holiday.custom_close_time) {
       if (!isTimeInWindow(reservationTimeMinutes, holiday.custom_open_time, holiday.custom_close_time)) {
         return {

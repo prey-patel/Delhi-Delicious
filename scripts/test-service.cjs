@@ -12,7 +12,7 @@ const rows = {
     takeaway_enabled: true,
     delivery_enabled: true,
   }],
-  service_hours: [],
+  service_hours: ['delivery','takeaway','dine_in','reservations'].flatMap(service_type=>Array.from({length:7},(_,day_of_week)=>({service_type,day_of_week,is_closed:false,open_time:'00:00:00',close_time:'24:00:00'}))),
   holiday_closures: [],
 }
 
@@ -197,6 +197,13 @@ async function test() {
   const items = [{ menu_item_id: item.id, quantity: 2 }]
   const pickup = { ...customer, order_type: 'takeaway', payment_method: 'cash_on_pickup', items }
   const create = site('order').createOrderRequestAction
+  const hours=rows.service_hours
+  rows.service_hours=[]
+  assert.equal((await create(pickup)).success,false)
+  rows.service_hours=hours
+  assert.equal((await create({...pickup,offline_created_at:Date.now()-121000,expected_total_grosz:5400})).success,false)
+  assert.equal((await create({...pickup,offline_created_at:Date.now(),expected_total_grosz:5300})).success,false)
+  assert.equal(rows.orders?.length ?? 0,0)
   const { id } = await ok(create(pickup))
   assert.match(rows.orders[0].reference_code, /^T[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   assert.equal(rows.orders[0].total_amount, 54)

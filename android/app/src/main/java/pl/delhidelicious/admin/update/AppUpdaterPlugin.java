@@ -105,6 +105,10 @@ public class AppUpdaterPlugin extends Plugin {
         Integer expectedVersionCodeObj = call.getInt("versionCode", 0);
         long expectedVersionCode = expectedVersionCodeObj != null ? expectedVersionCodeObj.longValue() : 0L;
 
+        if (expectedSha256 == null || !expectedSha256.matches("(?i)[a-f0-9]{64}") || expectedVersionCode <= 0) {
+            call.reject("Missing verified release metadata");
+            return;
+        }
         if (!isAllowedApkUrl(downloadUrl)) {
             call.reject("Blocked untrusted APK download URL");
             return;
@@ -159,7 +163,8 @@ public class AppUpdaterPlugin extends Plugin {
                 }
 
                 PackageInfo archiveInfo = getPackageInfoWithSigning(pm, apkFile.getAbsolutePath(), true);
-                if (archiveInfo == null || !ctx.getPackageName().equals(archiveInfo.packageName)) {
+                if (archiveInfo == null || archiveInfo.applicationInfo == null ||
+                    (archiveInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 || !ctx.getPackageName().equals(archiveInfo.packageName)) {
                     throw new SecurityException("Downloaded APK does not match app package ID");
                 }
 

@@ -22,6 +22,8 @@ interface ToastMessage {
   referenceCode?: string;
 }
 
+import {freshOrder} from '@/lib/orders/offline';
+
 export default function OfflineSyncManager() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [failedOrders, setFailedOrders] = useState<OfflineOrder[]>([]);
@@ -51,14 +53,23 @@ export default function OfflineSyncManager() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const expire = useCallback(async (order:OfflineOrder)=>{
+    if(freshOrder(order.createdAt,order.payload?.expected_total_grosz))return false;
+    await deleteOrder(order.id);
+    addToast('error', isPl?'Kolejka wygasła':'Retry window expired',isPl?'Sprawdź potwierdzenie przed ponownym zamówieniem.':'Check for confirmation before ordering again.');
+    return true;
+  },[addToast,isPl]);
+
   const refreshFailedOrders = useCallback(async () => {
     try {
       const failed = await getFailedOrders();
-      setFailedOrders(failed);
+      const recent=[];
+      for(const order of failed)if(!await expire(order))recent.push(order);
+      setFailedOrders(recent);
     } catch {
       // Ignore IndexedDB unavailability
     }
-  }, []);
+  }, [expire]);
 
   const syncOrders = useCallback(async () => {
     if (
@@ -71,6 +82,7 @@ export default function OfflineSyncManager() {
     }
 
     try {
+      syncingRef.current = true;
       const pending = await getPendingOrders();
       if (pending.length === 0) {
         await refreshFailedOrders();
@@ -89,8 +101,9 @@ export default function OfflineSyncManager() {
 
       for (const order of pending) {
         try {
+          if(await expire(order))continue;
           await updateOrderStatus(order.id, 'syncing');
-          const res = await createOrderRequestAction(order.payload);
+          const res = await createOrderRequestAction({...order.payload,offline_created_at:order.createdAt});
 
           if (res.success && res.id && res.token) {
             await deleteOrder(order.id);
@@ -131,7 +144,7 @@ export default function OfflineSyncManager() {
       syncingRef.current = false;
       setIsSyncing(false);
     }
-  }, [isPl, addToast, refreshFailedOrders]);
+  }, [isPl, addToast, refreshFailedOrders,expire]);
 
   const handleRetryFailed = async (orderId: string) => {
     try {

@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { validateUserAccess } from '@/lib/auth/guards';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { recordDeviceHeartbeat } from '@/lib/push/subscriptions';
-import { dispatchOrderAcknowledged } from '@/lib/push/dispatch-order-push';
 import type { Kind } from '@/lib/push/policy';
 
 const LifecycleSchema = z.discriminatedUnion('event', [
@@ -110,6 +109,7 @@ export async function POST(request: Request) {
           acknowledged_by: user.userId,
         })
         .eq('id', payload.logId)
+        .eq('recipient_user_id', user.userId)
         .in('status', ['queued', 'pending', 'sent', 'received', 'displayed']);
     } else if (payload.event === 'failed') {
       await db
@@ -132,13 +132,7 @@ export async function POST(request: Request) {
         .eq('id', payload.subscriptionId)
         .eq('user_id', user.userId);
     }
-    if (payload.entityId && payload.broadcastAck !== false) {
-      await dispatchOrderAcknowledged(
-        payload.entityId,
-        payload.kind ? [payload.kind as Kind] : undefined,
-        user.userId
-      );
-    }
+    // Device interaction is telemetry only. Order transitions own remote stops.
   }
 
   return NextResponse.json({ ok: true, serverTime: nowIso });
