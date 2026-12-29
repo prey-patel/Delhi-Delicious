@@ -24,7 +24,8 @@ export async function refreshAlerts(scope:'admin'|'kds',current:()=>boolean,soun
     navigator.serviceWorker?.controller?.postMessage({type:'verified-alerts',requestStarted,
       keys:alerts.map(a=>a.alertKey),kinds:result.config.managedKinds})
   }
-  return {alerts,repeatSec:Number(result.config.repeatSec)||30,escalateSec:Number(result.config.escalateSec)||60}
+  return {alerts,config:result.config,pendingCount:result.pendingCount??alerts.filter(a=>a.kind==='pending-admin').length,
+    deliveryCount:result.deliveryCount??alerts.filter(a=>a.kind==='delivery-ready').length,repeatSec:Number(result.config.repeatSec)||30,escalateSec:Number(result.config.escalateSec)||60}
 }
 
 export function snoozeBrowser(keys:string[]){

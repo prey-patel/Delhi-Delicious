@@ -1,3 +1,5 @@
+import {measure} from '@/lib/orders/telemetry';
+import {issueRoute} from '@/lib/orders/route-proof';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { geocodeAddressGoogle, calculateRouteGoogle } from '@/lib/delivery/google-maps';
@@ -33,7 +35,10 @@ function normaliseAction(raw: string): 'allow' | 'contact' | 'block' {
   return 'contact'; // 'contact_restaurant' and any other contact variant
 }
 
-export async function POST(req: NextRequest): Promise<NextResponse<DeliveryFeeResponse>> {
+export async function POST(req:NextRequest){
+  return measure('delivery-fee',()=>quote(req),response=>response.status>=500);
+}
+async function quote(req: NextRequest): Promise<NextResponse<DeliveryFeeResponse>> {
   // 1. Persistent DB Rate limiting by hashed IP
   const ip =
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
@@ -187,6 +192,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<DeliveryFeeRe
     return NextResponse.json({
       success: true,
       fee,
+      routeProof: !includeWalking && action==='allow' ? issueRoute(origin,{street:cleanStreet,postalCode:cleanPostal,city:cleanCity},{geo:customerGeo,drive:route}) : undefined,
       distanceKm: parseFloat(distanceKm.toFixed(2)),
       durationMinutes,
       walkDistanceKm: walkRoute ? parseFloat((walkRoute.distanceMeters / 1000).toFixed(2)) : null,

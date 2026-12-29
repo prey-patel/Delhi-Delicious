@@ -308,6 +308,8 @@ test('delivery fee API distinguishes valid 0 PLN free delivery from invalid zone
     },
   };
   const { POST } = loadModule('app/api/delivery-fee/route.ts', {
+    '@/lib/orders/telemetry': {measure:(_,fn)=>fn()},
+    '@/lib/orders/route-proof': {issueRoute:()=>undefined},
     'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
     '@/lib/security/rate-limit': {
       isRateLimited: async () => ({ limited: false }),

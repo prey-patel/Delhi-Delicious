@@ -1,3 +1,4 @@
+import {measure} from '@/lib/orders/telemetry';
 import {fullQueue} from '@/lib/push/snapshot'
 import { NextResponse } from 'next/server';
 import { validateUserAccess } from '@/lib/auth/guards';
@@ -39,7 +40,10 @@ function summarizeDishes(
  * 1. Native Android fallback alarm verification & missed-order recovery when FCM is delayed.
  * 2. Verifying before sounding an alarm that an order/request has not already been processed.
  */
-export async function GET(request: Request) {
+export async function GET(request:Request){
+  return measure('alerts',()=>snapshot(request),response=>response.status>=500);
+}
+async function snapshot(request: Request) {
   let user: { userId: string; role: string };
   try {
     user = await validateUserAccess();
@@ -261,6 +265,8 @@ export async function GET(request: Request) {
     ok: true, complete:true,
     serverTime: new Date(nowMs).toISOString(),
     role: user.role,
+    pendingCount:alerts.filter(a=>a.kind==='pending-admin').length,
+    deliveryCount:alerts.filter(a=>a.kind==='delivery-ready').length,
     alerts:alerts.filter(a=>deviceRes?.data?.is_active!==false && eligible(prefs,a.kind,(nowMs-Date.parse(a.createdAt))/1000,config.ownerSec)).map(a=>({...a,orderNumber:a.referenceCode,repeatSec:a.kind==="approved-kds"?config.kdsRepeatSec:config.intervalSec})),
     config,
   },{headers:{'Cache-Control':'private, no-store'}});

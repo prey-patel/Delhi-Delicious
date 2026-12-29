@@ -1,3 +1,4 @@
+import ExperienceMonitor from '@/components/common/experience-monitor';
 import { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import { getSiteUrl } from '@/lib/seo/site-url';
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: Props) {
           Skip to main content / Przejdź do treści
         </a>
         <PwaRegister />
+        <ExperienceMonitor />
         <div id="main-content" className="flex-1 flex flex-col">
           {children}
         </div>

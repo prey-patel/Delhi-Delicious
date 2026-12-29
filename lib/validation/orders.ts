@@ -10,6 +10,7 @@ export const orderRequestSchema = z.object({
   customer_name: z.string().min(2, 'Name must be at least 2 characters').max(100),
   customer_email: z.string().max(100).optional().nullable().or(z.literal('')),
   customer_phone: z.string().max(30).optional().nullable().or(z.literal('')),
+  route_proof: z.string().max(4096).optional(),
   offline_created_at: z.number().int().optional(),
   expected_total_grosz: z.number().int().nonnegative().optional(),
   order_type: z.enum(['delivery', 'takeaway', 'dine_in']),

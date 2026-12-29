@@ -21,6 +21,8 @@ type State = 'checking' | 'off' | 'blocked' | 'unsupported' | 'ready' | 'configu
 let state: State = 'checking';
 let busy = false;
 let nativeCleanup: (() => void) | null = null;
+import {useRouter} from 'next/navigation';
+let navigateAdmin: ((href:string)=>void) | undefined;
 let nativeTokenCache: string | null = null;
 const listeners = new Set<() => void>();
 
@@ -153,7 +155,8 @@ export async function syncPush(explicit = false) {
           },
           (clickPath) => {
             if (/^\/admin(\/|$)/i.test(clickPath) && window.location.pathname !== clickPath) {
-              window.location.assign(clickPath);
+              if(navigateAdmin)navigateAdmin(clickPath);
+              else window.location.assign(clickPath);
             }
           }
         );
@@ -264,6 +267,12 @@ export async function disablePush() {
 }
 
 export function useAdminPushRegister(enabled = true) {
+  const router=useRouter();
+  useEffect(()=>{
+    if(!enabled)return;
+    navigateAdmin=href=>router.push(href);
+    return ()=>{navigateAdmin=undefined};
+  },[enabled,router]);
   useEffect(() => {
     if (!enabled) return;
     const check = () => {

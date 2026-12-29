@@ -1,3 +1,5 @@
+import {measure} from '@/lib/orders/telemetry';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {normalizeReference} from '@/lib/tracking';
 import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import { getWarsawDayUtcBounds } from '@/lib/time/warsaw';
@@ -136,63 +138,68 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
     }
   }
 
-  const { data: orders, error: ordersError } = await qb;
-  if (ordersError) {
-    console.error('[OrderSummary] Failed to fetch orders:', ordersError);
-  }
-  const safeOrders = (orders || []) as any[];
-
   // Stats computation in Europe/Warsaw + integer grosz
   const { startUtcIso: statsStart, endExclusiveUtcIso: statsEndExclusive } =
     getWarsawDayUtcBounds(statsFrom, statsTo);
 
-  const statsOrders = await fullQueue((from,to)=>supabase
-    .from('orders')
-    .select('id, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, status, payment_method, payment_status, delivery_distance_car_meters',{count:'exact'})
-    .gte('created_at', statsStart)
-    .lt('created_at', statsEndExclusive).order('id').range(from,to));
+  async function report(){
+    const {data,error}=await createAdminClient().rpc('dd_sales_summary_v1',{p_start:statsStart,p_end:statsEndExclusive});
+    if(!error && data)return data;
+    if(error?.code!=='PGRST202' && error?.code!=='42883')throw Error('Sales report unavailable');
+    // During rolling deployment keep existing calculations until the function is available.
+    const statsOrders = await fullQueue((from,to)=>supabase
+      .from('orders')
+      .select('id, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, status, payment_method, payment_status, delivery_distance_car_meters',{count:'exact'})
+      .gte('created_at', statsStart)
+      .lt('created_at', statsEndExclusive).order('id').range(from,to));
 
-  const allStatsOrders = (statsOrders || []) as any[];
-  const allSummary = summarizeFinancialOrders(allStatsOrders);
-  const completedOrders = allStatsOrders.filter((o: any) => o.status === 'completed');
-  const completedSummary = summarizeFinancialOrders(completedOrders);
+    const allStatsOrders = (statsOrders || []) as any[];
+    const allSummary = summarizeFinancialOrders(allStatsOrders);
+    const completedOrders = allStatsOrders.filter((o: any) => o.status === 'completed');
+    const completedSummary = summarizeFinancialOrders(completedOrders);
 
-  const avgOrderValue =
-    completedSummary.paidCount > 0
-      ? fromGrosz(Math.round(completedSummary.grosz.paidRevenue / completedSummary.paidCount))
-      : 0;
+    const avgOrderValue =
+      completedSummary.paidCount > 0
+        ? fromGrosz(Math.round(completedSummary.grosz.paidRevenue / completedSummary.paidCount))
+        : 0;
 
-  const deliveryWithDist = allStatsOrders.filter(
-    (o: any) =>
-      o.order_type === 'delivery' &&
-      o.status !== 'cancelled' &&
-      o.status !== 'rejected' &&
-      o.delivery_distance_car_meters != null &&
-      o.delivery_distance_car_meters > 0
-  );
-  const avgDeliveryDistanceKm =
-    deliveryWithDist.length > 0
-      ? deliveryWithDist.reduce((sum: number, o: any) => sum + Number(o.delivery_distance_car_meters), 0) /
-        deliveryWithDist.length /
-        1000
-      : 0;
+    const deliveryWithDist = allStatsOrders.filter(
+      (o: any) =>
+        o.order_type === 'delivery' &&
+        o.status !== 'cancelled' &&
+        o.status !== 'rejected' &&
+        o.delivery_distance_car_meters != null &&
+        o.delivery_distance_car_meters > 0
+    );
+    const avgDeliveryDistanceKm =
+      deliveryWithDist.length > 0
+        ? deliveryWithDist.reduce((sum: number, o: any) => sum + Number(o.delivery_distance_car_meters), 0) /
+          deliveryWithDist.length /
+          1000
+        : 0;
 
-  const stats = {
-    grossSales: completedSummary.completedRevenue,
-    totalSales: completedSummary.paidRevenue,
-    paidRevenue: completedSummary.paidRevenue,
-    unpaidRevenue: completedSummary.unpaidRevenue,
-    totalOrders: allSummary.totalOrdersCount,
-    avgOrderValue,
-    deliveryCount: allSummary.deliveryCount,
-    takeawayCount: allSummary.takeawayCount,
-    dineInCount: allSummary.dineInCount,
-    cancelledRejectedCount: allSummary.cancelledCount + allSummary.rejectedCount,
-    cashTotal: completedSummary.paidCashTotal,
-    cardTotal: completedSummary.paidCardTotal,
-    onlineTotal: completedSummary.paidOnlineTotal,
-    avgDeliveryDistanceKm,
-  };
+    return {
+      grossSales: completedSummary.completedRevenue,
+      totalSales: completedSummary.paidRevenue,
+      paidRevenue: completedSummary.paidRevenue,
+      unpaidRevenue: completedSummary.unpaidRevenue,
+      totalOrders: allSummary.totalOrdersCount,
+      avgOrderValue,
+      deliveryCount: allSummary.deliveryCount,
+      takeawayCount: allSummary.takeawayCount,
+      dineInCount: allSummary.dineInCount,
+      cancelledRejectedCount: allSummary.cancelledCount + allSummary.rejectedCount,
+      cashTotal: completedSummary.paidCashTotal,
+      cardTotal: completedSummary.paidCardTotal,
+      onlineTotal: completedSummary.paidOnlineTotal,
+      avgDeliveryDistanceKm,
+    };
+  }
+  const [{data:orders,error:ordersError},stats]=await Promise.all([qb,measure('sales-report',report)]);
+  if (ordersError) {
+    console.error('[OrderSummary] Failed to fetch orders:', ordersError);
+  }
+  const safeOrders = (orders || []) as any[];
 
   // 5. Customer CRM data — fetched only when a customer email is selected
   let selectedCustomer: { name: string; email: string; phone: string } | null = null;

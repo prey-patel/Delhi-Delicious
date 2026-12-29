@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import {sessionHealth} from '@/components/common/experience-monitor';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { RefreshCw, Activity, Bell } from 'lucide-react';
@@ -19,6 +20,7 @@ type Snapshot = {
 export default function HealthPanel({ pl, data }: { pl: boolean; data: Snapshot }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [session,setSession]=useState<ReturnType<typeof sessionHealth>|null>(null);
   const [probe, setProbe] = useState<{
     db: number | null;
     total: number | null;
@@ -26,6 +28,7 @@ export default function HealthPanel({ pl, data }: { pl: boolean; data: Snapshot 
   } | null>(null);
 
   useEffect(() => {
+    setSession(sessionHealth());
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     let active = true;
@@ -154,6 +157,11 @@ export default function HealthPanel({ pl, data }: { pl: boolean; data: Snapshot 
           false,
           true
         )}
+        {card(label('Admin navigation p95','Nawigacja panelu p95'),session?.p95,
+          label('Click to route change in this tab','Od klikniecia do zmiany strony w tej karcie')+' ('+(session?.count??0)+')',
+          (session?.p95??0)>1000,true)}
+        {card(label('Browser errors','Bledy przegladarki'),session?.errors,
+          label('Uncaught errors in the last 100 events on this tab','Bledy w ostatnich 100 zdarzeniach tej karty'),!!session?.errors)}
         {card(
           label('Active push subscriptions', 'Aktywne subskrypcje push'),
           data.devices,

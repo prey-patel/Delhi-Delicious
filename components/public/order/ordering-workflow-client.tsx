@@ -299,6 +299,7 @@ export default function OrderingWorkflowClient({
 
   // Real-time delivery fee state
   const [deliveryFeeInfo, setDeliveryFeeInfo] = useState<{
+    routeProof?: string;
     fee: number;
     distanceKm: number;
     durationMinutes: number;
@@ -354,6 +355,7 @@ export default function OrderingWorkflowClient({
 
       if (data.success) {
         setDeliveryFeeInfo({
+          routeProof:data.routeProof,
           fee: data.fee,
           distanceKm: data.distanceKm,
           durationMinutes: data.durationMinutes,
@@ -558,7 +560,7 @@ export default function OrderingWorkflowClient({
     }
 
     try {
-      const res = await createOrderRequestAction(payload);
+      const res = await createOrderRequestAction({...payload,route_proof:orderType==='delivery'?deliveryFeeInfo?.routeProof:undefined});
       if (res.success && res.id && res.token) {
         if(!preview)try {
           localStorage.setItem(historyKey,JSON.stringify([{time:Date.now(),lines:snapshot(basket)},...readHistory()].slice(0,5)));

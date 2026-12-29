@@ -25,6 +25,8 @@ test('checkout skips walking without changing the fee, staff still get both rout
     'next/server': { NextResponse: { json: x => x } },
     '@/lib/security/rate-limit': { isRateLimited: async () => ({ limited: false }), hashRateLimitIdentifier: (...args) => args.join(':') },
     '@/lib/supabase/admin': { createAdminClient: () => rules },
+    '@/lib/orders/telemetry': {measure:(_,fn)=>fn()},
+    '@/lib/orders/route-proof': load('lib/orders/route-proof.ts',{}),
     '@/lib/delivery/distance': { geocodeRestaurantAddress: async () => ({}) },
     '@/lib/delivery/google-maps': {
       geocodeAddressGoogle: async () => ({}),
@@ -88,4 +90,56 @@ test('history paging keeps active tickets and reads one extra record to find the
   assert.equal(props.hasOlder, true)
   assert.equal(props.metrics.pendingCount, 1)
   assert.equal(reads, 3)
+})
+
+test('delivery proof reuses Maps calls without trusting old rates or changed addresses',async()=>{
+  const proof=load('lib/orders/route-proof.ts',{})
+  const origin={latitude:52,longitude:21}
+  const address={street:'Example 1',city:'Warsaw',postalCode:'00-001'}
+  const result={geo:{latitude:52.02,longitude:21.1,formattedAddress:'Example 1'},drive:{distanceMeters:2500,durationSeconds:600}}
+  let fee=10,calls=0
+  const db={from(table){
+    const data=({
+      menu_items:[{id:'a',price:21,is_active:true,is_available:true}],
+      delivery_fee_rules:[{min_distance_km:0,max_distance_km:20,fee_amount:fee,rule_action:'allow'}]
+    })[table]??[]
+    return {data,select(){return this},eq(){return this},in(){return this},order(){return this}}
+  }}
+  const {calculateOrderTotalServerSide:price}=load('lib/orders/pricing.ts',{
+    'server-only':{},'@/lib/orders/route-proof':proof,
+    '@/lib/supabase/admin':{createAdminClient:()=>db},
+    '@/lib/delivery/distance':{geocodeRestaurantAddress:async()=>origin},
+    '@/lib/delivery/google-maps':{
+      geocodeAddressGoogle:async()=>{calls++;return result.geo},
+      calculateRouteGoogle:async()=>{calls++;return result.drive}
+    }
+  })
+  const checkout=(a,token)=>price([{menu_item_id:'a',quantity:1}],'delivery',a,token)
+  const token=proof.issueRoute(origin,address,result)
+  assert.equal((await checkout(address,token)).totalAmount,31)
+  fee=15
+  assert.equal((await checkout(address,token)).totalAmount,36)
+  assert.equal(calls,0)
+  await checkout({...address,city:'Other'},token)
+  assert.equal(calls,2)
+  await checkout(address,'X'+token)
+  assert.equal(calls,4)
+  assert.equal(proof.readRoute(token,{...origin,longitude:22},address),null)
+  const real=Date.now
+  try{
+    Date.now=()=>real()+120001
+    await checkout(address,token)
+    assert.equal(calls,6)
+  }finally{Date.now=real}
+})
+test('telemetry keeps exception details out of operational records',async()=>{
+  const {measure}=load('lib/orders/telemetry.ts',{})
+  const original=console.error
+  let output
+  try {
+    console.error=line=>{output=line}
+    await assert.rejects(measure('pricing',async()=>{throw Error('private data')}))
+  }finally{console.error=original}
+  assert.equal(JSON.parse(output).result,'error')
+  assert.equal(output.includes('private data'),false)
 })

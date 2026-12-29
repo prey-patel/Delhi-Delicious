@@ -122,7 +122,9 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
 
   const [alarmOffline,setAlarmOffline]=useState(false);
   const [tickets,setTickets]=useState<Array<{id:string,status:string}>>(()=>initialOrders.filter(o=>o.status==='approved'));
-  const [alarmTiming,setAlarmTiming]=useState({repeatSec:30,escalateSec:60});
+  const [alarmTiming,setAlarmTiming]=useState({repeatSec:30,escalateSec:60,continuous:true,vibrate:true});
+  const connectedRef=useRef(isConnected);
+  useEffect(()=>{connectedRef.current=isConnected},[isConnected]);
   const ticketSignature=orders.filter(o=>o.status==='approved').map(o=>o.id).sort().join(',');
   const { soundEnabled, toggleSound, unlockAudio } = useKdsAlerts(tickets, {
     onAudioStateChange: setKdsAudioState,
@@ -287,14 +289,19 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
         const result=await refreshAlerts('kds',()=>!disposed,soundEnabled);
         if(!result || disposed)return;
         setAlarmOffline(false);
-        setAlarmTiming({repeatSec:result.repeatSec,escalateSec:result.escalateSec});
+        setAlarmTiming({repeatSec:result.repeatSec,escalateSec:result.escalateSec,continuous:result.config.continuous!==false,vibrate:result.config.vibrate!==false});
         setTickets(result.alerts.filter(a=>a.kind==='approved-kds').map(a=>({id:a.entityId,status:'approved'})));
       }
       catch{ if(!disposed)setAlarmOffline(true); }
       finally{busy=false}
     }
     void check();
-    const timer=setInterval(check,15000);
+    let ticks=0;
+    const timer=setInterval(()=>{
+      ticks++;
+      if(!ticketSignature && connectedRef.current && ticks%2===1)return;
+      void check();
+    },15000);
     window.addEventListener('online',check);
     window.addEventListener('focus',check);
     return ()=>{disposed=true;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('focus',check)};

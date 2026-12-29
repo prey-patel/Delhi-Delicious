@@ -20,7 +20,11 @@ import {
 
 import {freshOrder} from '@/lib/orders/offline';
 
+import {measure} from '@/lib/orders/telemetry';
 export async function createOrderRequestAction(rawData: any) {
+  return measure('checkout',()=>submitOrder(rawData),r=>!r.success);
+}
+async function submitOrder(rawData:any){
   try {
     // 1. Validate fields with Zod
     const result = orderRequestSchema.safeParse(rawData);
@@ -205,17 +209,19 @@ export async function createOrderRequestAction(rawData: any) {
         }
       : null;
 
-    const [pricingResult, { data: minOrderSetting }] = await Promise.all([
-      calculateOrderTotalServerSide(
+    const [pricingResult, { data: minOrderSetting,error:minOrderError }] = await Promise.all([
+      measure('pricing',()=>calculateOrderTotalServerSide(
         data.items.map(i => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
         data.order_type,
-        deliveryAddressInput
-      ),
+        deliveryAddressInput,
+        data.route_proof
+      )),
       data.order_type === 'delivery'
         ? adminClient.from('system_settings').select('value').eq('key', 'delivery_minimum_order_value').maybeSingle()
-        : { data: null }
+        : { data: null,error:null }
     ]);
 
+    if(minOrderError)throw Error("Minimum order setting unavailable");
     if ((data.offline_created_at !== undefined || data.expected_total_grosz !== undefined) &&
         (!freshOrder(data.offline_created_at ?? 0,data.expected_total_grosz ?? -1) ||
           data.expected_total_grosz !== Math.round(pricingResult.totalAmount * 100))) {

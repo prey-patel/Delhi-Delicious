@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAdminOrderAlerts } from '@/hooks/use-admin-order-alerts';
@@ -13,6 +14,7 @@ interface AdminAlertsContextType {
   toggleSound: () => void;
   unlockAudio: () => void;
   pendingCount: number;
+  deliveryCount: number;
   audioState: AudioContextState;
   hasUnlockedInSession: boolean;
   soundSetting: string;
@@ -34,7 +36,7 @@ export function AdminAlertsProvider({
   const [disconnected,setDisconnected]=useState(false)
   const [mute,setMute]=useState<{keys:string[],until:number}>({keys:[],until:0})
   const [timing,setTiming]=useState({repeatSec:30,escalateSec:60})
-  const pendingCount=queue.filter(a=>a.kind==='pending-admin').length
+  const [counts,setCounts]=useState({pendingCount:0,deliveryCount:0})
   const ringing=queue.filter(a=>!mute.keys.includes(a.alertKey))
   useEffect(()=>{
     function read(){
@@ -71,6 +73,7 @@ export function AdminAlertsProvider({
   useEffect(() => {
     if (!enabled) {
       setQueue([]);
+      setCounts({pendingCount:0,deliveryCount:0});
       return;
     }
     const supabase = createClient();
@@ -90,6 +93,7 @@ export function AdminAlertsProvider({
         const result=await refreshAlerts('admin',()=>!disposed,soundEnabled)
         if(disposed||!result)return
         setQueue(result.alerts)
+        setCounts({pendingCount:result.pendingCount,deliveryCount:result.deliveryCount})
         setTiming({repeatSec:result.repeatSec,escalateSec:result.escalateSec})
         setDisconnected(false)
       }catch{if(!disposed)setDisconnected(true)}
@@ -99,8 +103,13 @@ export function AdminAlertsProvider({
       }
     }
     void fetchPendingCount();
+    let debounce:ReturnType<typeof setTimeout>|undefined;
+    const schedule=()=>{
+      if(debounce)return;
+      debounce=setTimeout(()=>{debounce=undefined;void fetchPendingCount()},120);
+    };
     const refresh = () => {
-      if (!document.hidden && navigator.onLine) void fetchPendingCount();
+      if (!document.hidden && navigator.onLine) schedule();
     };
     const timer = setInterval(refresh, 20000);
     window.addEventListener('online', refresh);
@@ -110,18 +119,18 @@ export function AdminAlertsProvider({
     const ordersChannel = supabase
       .channel('admin-global-orders-alert')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
-        void fetchPendingCount();
+        schedule();
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
-          void fetchPendingCount();
+          schedule();
         }
       });
 
     const serviceChannel = supabase
       .channel('admin-global-service-alert')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_service' }, () => {
-        void fetchPendingCount();
+        schedule();
       })
       .subscribe();
 
@@ -141,6 +150,7 @@ export function AdminAlertsProvider({
 
     return () => {
       clearInterval(timer);
+      clearTimeout(debounce);
       disposed=true;
       window.removeEventListener('online', refresh);
       window.removeEventListener('focus', refresh);
@@ -157,7 +167,7 @@ export function AdminAlertsProvider({
         soundEnabled,
         toggleSound,
         unlockAudio,
-        pendingCount,
+        ...counts,
         audioState,
         hasUnlockedInSession,
         soundSetting,
@@ -167,7 +177,7 @@ export function AdminAlertsProvider({
     >
       {enabled&&disconnected&&<div role="alert" className="bg-red-100 p-2 text-center text-sm text-red-900">{pl?'Brak synchronizacji alertów. Sprawdź połączenie.':'Alerts out of sync. Check connection.'}</div>}
       {enabled&&!isNativeAndroid&&soundEnabled&&queue.length>0&&<div className="flex items-center justify-center gap-4 bg-orange-100 p-2 text-sm text-amber-950">
-        <a className="underline" href={(ringing[0]||queue[0]).clickPath}>{(ringing[0]||queue[0]).title} ({queue.length})</a>
+        <Link className="underline" href={(ringing[0]||queue[0]).clickPath}>{(ringing[0]||queue[0]).title} ({queue.length})</Link>
         <button className="rounded-full bg-white px-3 py-2" disabled={!ringing.length} onClick={()=>{
           const keys=queue.map(a=>a.alertKey)
           snoozeBrowser(keys)

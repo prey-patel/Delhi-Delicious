@@ -197,7 +197,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
         if (status === 'SUBSCRIBED') {
           connected = true;
           setIsConnected(true);
-        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           connected = false;
           setIsConnected(false);
         }
@@ -308,7 +308,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
     router.push('/admin/orders');
   };
 
-  // Mutator triggers
+  // Order actions already revalidate this route and return updated props.
   const handleStartPreparing = async (id: string) => {
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -316,7 +316,6 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
       const res = await startPreparingOrderAction(id);
       if (res.success) {
         setSuccessMessage(t('successUpdate'));
-        router.refresh();
       } else {
         setErrorMessage(res.error || t('errorUpdate'));
       }
@@ -330,7 +329,6 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
       const res = await markOrderReadyAction(id);
       if (res.success) {
         setSuccessMessage(t('successUpdate'));
-        router.refresh();
       } else {
         setErrorMessage(res.error || t('errorUpdate'));
       }
@@ -374,7 +372,6 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
       if (res.success) {
         setSuccessMessage(t('successUpdate'));
         handleCloseModal();
-        router.refresh();
       } else {
         setErrorMessage(res.error || t('errorUpdate'));
       }

@@ -4,7 +4,8 @@ import { useLocale } from 'next-intl';
 
 import WorkSections from '../work-sections';
 import {QuietState} from '../service-art';
-import React, { useState } from 'react';
+import {useRouter} from 'next/navigation';
+import React, { useState, useEffect } from 'react';
 import { 
   Users, UserCheck, ShieldCheck, ChefHat, UserX, 
   Plus, Edit3, ShieldAlert, KeyRound, Unlock, Lock
@@ -38,6 +39,8 @@ interface UsersDashboardProps {
 
 export default function UsersDashboard({ initialUsers, maintenanceSettings, caller }: UsersDashboardProps) {
   const locale = useLocale();
+  const router=useRouter();
+  useEffect(()=>setUsers(initialUsers),[initialUsers]);
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [search, setSearch] = useState('');
   
@@ -126,8 +129,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
 
   const handleModalClose = () => {
     setIsModalOpen(false);
-    // Reload users list by forcing page refresh (actions revalidate the path anyway)
-    window.location.reload();
+
   };
 
   const getRoleLabel = (role: string) => {
@@ -434,6 +436,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
       <UserModal
         isOpen={isModalOpen}
         onClose={handleModalClose}
+        onSaved={()=>router.refresh()}
         user={selectedUser}
         callerRole={caller.role}
         isActiveOwnerLast={isActiveOwnerLast}

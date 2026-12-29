@@ -41,7 +41,7 @@ export type UseKdsAlertsOptions = {
   controlsRef?: { current: KdsAlertControls | null };
 };
 
-export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAlertsOptions, timing={repeatSec:30,escalateSec:60}) {
+export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAlertsOptions, timing={repeatSec:30,escalateSec:60,continuous:true,vibrate:true}) {
   const nativeAndroid = typeof window !== 'undefined' && isNativeAndroidApp();
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [audioState, setAudioState] = useState<KdsAudioState>(
@@ -187,28 +187,7 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
       } catch {
         // Ignore storage read errors
       }
-      const loadNativeConfig = () => {
-        if (!navigator.onLine) return;
-        void fetch('/api/notifications/active-alerts?scope=kds', { cache: 'no-store' })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((payload) => {
-            const cfg = payload?.config;
-            if (!cfg) return;
-            nativeConfigRef.current = {
-              sound: typeof cfg.sound === 'string' && cfg.sound ? cfg.sound : nativeConfigRef.current.sound,
-              continuous: cfg.continuous !== false,
-              repeatSec: typeof cfg.kdsRepeatSec === 'number' ? cfg.kdsRepeatSec : 30,
-              escalateSec: typeof cfg.ownerSec === 'number' ? cfg.ownerSec : 60,
-              vibrate: cfg.vibrationEnabled !== false,
-            };
-          })
-          .catch(() => {});
-      };
-      loadNativeConfig();
-      window.addEventListener('online', loadNativeConfig);
-      return () => {
-        window.removeEventListener('online', loadNativeConfig);
-      };
+      return;
     }
 
     const ctx = handlersRef.current.getOrInitAudioContext();
@@ -354,8 +333,8 @@ export function useKdsAlerts(currentOrders: KdsOrderSimple[], options?: UseKdsAl
           return await triggerNativeTestAlarm({
             sound: nativeConfigRef.current.sound,
             volume: Math.round(volumeRef.current * 100),
-            vibrate: nativeConfigRef.current.vibrate,
-            continuous: nativeConfigRef.current.continuous,
+            vibrate: timing.vibrate,
+            continuous: timing.continuous,
           });
         }
         const running = await handlersRef.current.ensureAudioRunning();

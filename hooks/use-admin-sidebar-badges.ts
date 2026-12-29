@@ -12,10 +12,9 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
   const [isActive, setIsActive] = useState<boolean>(initialRole !== null);
   const [loading, setLoading] = useState(initialRole === null);
 
-  const { pendingCount: ordersApprovalCount } = useAdminAlerts();
+  const { pendingCount: ordersApprovalCount, deliveryCount } = useAdminAlerts();
   const [kdsCount, setKdsCount] = useState<number>(0);
   const [reservationsCount, setReservationsCount] = useState<number>(0);
-  const [deliveryCount, setDeliveryCount] = useState<number>(0);
   const [inquiriesCount, setInquiriesCount] = useState<number>(0);
 
   const channelStatusRef = useRef<string>('INITIAL');
@@ -106,22 +105,6 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
     }
   }, [supabase]);
 
-  const fetchDeliveryCount = useCallback(async () => {
-    try {
-      const { count, error } = await supabase
-        .from('orders')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'ready_for_pickup')
-        .eq('order_type', 'delivery');
-
-      if (!error && count !== null) {
-        setDeliveryCount(count);
-      }
-    } catch (err) {
-      console.error('[Sidebar Badges] Error fetching delivery count:', err);
-    }
-  }, [supabase]);
-
   const fetchReservationsCount = useCallback(async () => {
     try {
       const { count, error } = await supabase
@@ -158,15 +141,12 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
       await Promise.all([
         fetchKdsCount(),
         fetchReservationsCount(),
-        fetchDeliveryCount(),
         fetchInquiriesCount(),
       ]);
     } else if (role === 'kitchen') {
       await fetchKdsCount();
-    } else if (role === 'staff') {
-      await fetchDeliveryCount();
     }
-  }, [role, fetchKdsCount, fetchReservationsCount, fetchDeliveryCount, fetchInquiriesCount]);
+  }, [role, fetchKdsCount, fetchReservationsCount, fetchInquiriesCount]);
 
   const pendingRefreshRef = useRef(false);
 
@@ -177,15 +157,9 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
     }
     if (ordersDebounceRef.current) clearTimeout(ordersDebounceRef.current);
     ordersDebounceRef.current = setTimeout(() => {
-      if (role === 'owner' || role === 'manager') {
-        void Promise.all([fetchKdsCount(), fetchDeliveryCount()]);
-      } else if (role === 'kitchen') {
-        void fetchKdsCount();
-      } else if (role === 'staff') {
-        void fetchDeliveryCount();
-      }
+      void fetchKdsCount();
     }, 600);
-  }, [role, fetchKdsCount, fetchDeliveryCount]);
+  }, [role, fetchKdsCount]);
 
   const triggerReservationsRefetch = useCallback(() => {
     if (document.hidden) {
@@ -215,14 +189,14 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
 
   // 4. Set up Realtime listener & Polling fallback
   useEffect(() => {
-    if (loading || !isActive || !role) return;
+    if (loading || !isActive || !role || role==='staff') return;
 
     // Run initial fetches concurrently
     void refreshAllVisibleBadges();
 
     const channel = supabase.channel('admin-sidebar-badges-channel');
 
-    const canSeeOrders = ['owner', 'manager', 'kitchen', 'staff'].includes(role);
+    const canSeeOrders = ['owner', 'manager', 'kitchen'].includes(role);
     const canSeeReservations = ['owner', 'manager'].includes(role);
 
     if (canSeeOrders) {

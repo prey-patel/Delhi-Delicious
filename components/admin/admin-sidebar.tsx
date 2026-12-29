@@ -64,6 +64,13 @@ export default function AdminSidebar({
   role?: UserRole | null;
 }) {
   const pathname = usePathname();
+  useEffect(()=>{
+    if(pathname!==a.orders && pathname!==a.delivery)return;
+    const network=(navigator as Navigator & {connection?:{effectiveType?:string}}).connection;
+    if(network?.effectiveType?.includes('2g'))return;
+    const timer=setTimeout(()=>{if(!document.hidden)warmBoard(pathname===a.orders?a.delivery:a.orders)},750);
+    return ()=>clearTimeout(timer);
+  },[pathname]);
   const locale = useLocale();
   const i = locale==='pl' ? 1 : 0;
   const {ordersApprovalCount,kdsCount,reservationsCount,deliveryCount,inquiriesCount,role:resolvedRole}=useAdminSidebarBadges(role);
@@ -118,7 +125,7 @@ export default function AdminSidebar({
       </Link>
       <nav aria-label={i?'Obsługa':'Service'}>
         {primary.map(({href,label,icon:Icon})=><Link key={href} href={href}
-          onPointerEnter={()=>warmBoard(href)} onFocus={()=>warmBoard(href)}
+          onPointerDown={()=>warmBoard(href)} onPointerEnter={()=>warmBoard(href)} onFocus={()=>warmBoard(href)}
           aria-current={active(href)?'page':undefined}>
           <NavIcon icon={Icon}/><span>{label[i]}</span>{badge(href)}
         </Link>)}

@@ -31,7 +31,6 @@ export async function geocodeAddressGoogle(address: string): Promise<GeocodingRe
     address
   )}&key=${apiKey}`;
 
-  console.log(`[Google Maps Geocoding] Fetching coordinates for: ${address.substring(0, 50)}...`);
   const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) {
     throw new Error(`Geocoding HTTP error! Status: ${response.status}`);
@@ -69,7 +68,6 @@ export async function calculateRouteDistanceMatrix(
   const travelMode = mode === "walking" ? "walking" : "driving";
   const url = `https://maps.googleapis.com/maps/api/distancematrix/json?origins=${origin.latitude},${origin.longitude}&destinations=${destination.latitude},${destination.longitude}&mode=${travelMode}&key=${apiKey}`;
 
-  console.log(`[Distance Matrix Fallback] Fetching route (${mode}) between points...`);
   const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) {
     throw new Error(`Distance Matrix API HTTP error! Status: ${response.status}`);
@@ -143,7 +141,6 @@ export async function calculateRouteGoogle(
       body.routingPreference = "TRAFFIC_AWARE";
     }
 
-    console.log(`[Google Routes API] Fetching route (${mode}) between points...`);
     const response = await fetch(url, {
       method: "POST",
       signal: AbortSignal.timeout(8000),
@@ -156,8 +153,6 @@ export async function calculateRouteGoogle(
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`[Google Routes API] Error response: ${errorText}`);
       throw new Error(`Routes API HTTP error! Status: ${response.status}`);
     }
 
@@ -182,7 +177,7 @@ export async function calculateRouteGoogle(
       durationSeconds,
     };
   } catch (err: any) {
-    console.warn(`[Google Routes API] Failed to compute route using Routes API. Attempting Distance Matrix fallback. Error: ${err.message}`);
+    console.warn('[Maps] Routes unavailable, using fallback');
     return calculateRouteDistanceMatrix(origin, destination, mode);
   }
 }

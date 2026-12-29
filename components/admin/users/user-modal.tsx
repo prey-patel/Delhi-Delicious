@@ -19,6 +19,7 @@ interface User {
 interface UserModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSaved?: () => void;
   user: User | null; // null means "Add New User"
   callerRole: 'owner' | 'manager';
   isActiveOwnerLast: boolean;
@@ -27,6 +28,7 @@ interface UserModalProps {
 export default function UserModal({
   isOpen,
   onClose,
+  onSaved,
   user,
   callerRole,
   isActiveOwnerLast,
@@ -107,6 +109,7 @@ export default function UserModal({
         });
 
         if (result.success) {
+          onSaved?.();
           onClose();
         } else {
           setError(result.error || 'Failed to update user.');
@@ -115,6 +118,7 @@ export default function UserModal({
         // Add User
         const result = await createUserAction(payload);
         if (result.success) {
+          onSaved?.();
           if (result.tempPassword) {
             setCreatedPassword(result.tempPassword);
           } else {

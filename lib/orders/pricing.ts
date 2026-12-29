@@ -1,3 +1,4 @@
+import {readRoute} from '@/lib/orders/route-proof';
 import "server-only";
 import { createAdminClient } from '@/lib/supabase/admin';
 import { geocodeRestaurantAddress, type PricedRoute } from '@/lib/delivery/distance';
@@ -54,7 +55,8 @@ export interface DeliveryAddressInput {
 export async function calculateOrderTotalServerSide(
   items: PriceCalculationItem[],
   orderType: 'delivery' | 'takeaway' | 'dine_in',
-  deliveryAddress?: DeliveryAddressInput | null
+  deliveryAddress?: DeliveryAddressInput | null,
+  routeProof?: string
 ): Promise<PriceCalculationResult> {
   const adminClient = createAdminClient();
 
@@ -76,7 +78,8 @@ export async function calculateOrderTotalServerSide(
 
   const uniqueItemIds = Array.from(quantityByItem.keys());
 
-  const [{ data: dbItems, error: itemsError }, { data: packagingRules }, { data: itemPackagingMaps }] =
+  const delivery=orderType==='delivery' && !!deliveryAddress?.street;
+  const [{ data: dbItems, error: itemsError }, { data: packagingRules,error:packagingError }, { data: itemPackagingMaps,error:mapError },origin,ruleResult] =
     await Promise.all([
       adminClient
         .from('menu_items')
@@ -91,8 +94,13 @@ export async function calculateOrderTotalServerSide(
         .select('menu_item_id, packaging_fee_rule_id, default_quantity')
         .in('menu_item_id', uniqueItemIds)
         .eq('is_required', true),
+      delivery ? geocodeRestaurantAddress() : null,
+      delivery ? adminClient.from('delivery_fee_rules')
+        .select('fee_amount, rule_action, min_distance_km, max_distance_km')
+        .eq('is_active', true).order('min_distance_km', { ascending: true }) : null,
     ]);
 
+  if(packagingError || mapError || ruleResult?.error)throw Error("Pricing unavailable");
   if (itemsError || !dbItems || dbItems.length !== uniqueItemIds.length) {
     throw new Error('Some selected items are not available or do not exist');
   }
@@ -171,22 +179,16 @@ export async function calculateOrderTotalServerSide(
 
   if (orderType === 'delivery' && deliveryAddress?.street) {
     try {
-      // Get restaurant coordinates (cached)
-      const origin = await geocodeRestaurantAddress();
 
       if (origin) {
         const street = deliveryAddress.street.split(', apt. ')[0].trim();
         const locality = [deliveryAddress.postalCode,deliveryAddress.city].filter(Boolean).join(' ');
         const customerAddressStr = [street,locality,'Poland'].filter(Boolean).join(', ');
 
-        const customerGeo = await geocodeAddressGoogle(customerAddressStr);
-        const [route, { data: rules }] = await Promise.all([
-          calculateRouteGoogle(origin, customerGeo, 'driving'),
-          adminClient.from('delivery_fee_rules')
-            .select('fee_amount, rule_action, min_distance_km, max_distance_km')
-            .eq('is_active', true)
-            .order('min_distance_km', { ascending: true })
-        ]);
+        const verified=readRoute(routeProof,origin,{...deliveryAddress,street});
+        const customerGeo = verified?.geo ?? await geocodeAddressGoogle(customerAddressStr);
+        const route = verified?.drive ?? await calculateRouteGoogle(origin, customerGeo, 'driving');
+        const rules=ruleResult?.data;
         pricedRoute = { ...deliveryAddress, origin, geo: customerGeo, drive: route };
         deliveryDistanceKm = parseFloat((route.distanceMeters / 1000).toFixed(2));
         deliveryDurationMinutes = Math.ceil(route.durationSeconds / 60);
