@@ -5,6 +5,8 @@ export interface FinancialOrderInput {
   id?: string;
   status?: string | null;
   order_type?: string | null;
+  pos_cash?: number|string|null;
+  pos_card?: number|string|null;
   payment_method?: string | null;
   payment_status?: string | null;
   total_amount?: number | string | null;
@@ -230,7 +232,12 @@ export function summarizeFinancialOrders(orders: FinancialOrderInput[]): Financi
       unpaidRevenueGrosz += amountGrosz;
     }
 
-    if (channel === 'cash') {
+    if (order.pos_cash != null && order.pos_card != null) {
+      const cash=toGrosz(order.pos_cash), card=toGrosz(order.pos_card);
+      cashTotalGrosz+=cash;
+      cardTotalGrosz+=card;
+      if(paid){paidCashTotalGrosz+=cash; paidCardTotalGrosz+=card;}
+    } else if (channel === 'cash') {
       cashTotalGrosz += amountGrosz;
       if (paid) paidCashTotalGrosz += amountGrosz;
     } else if (channel === 'card') {

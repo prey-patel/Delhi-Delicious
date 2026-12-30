@@ -1,328 +1,133 @@
-"use server";
+'use server'
+import {z} from 'zod'
+import {after} from 'next/server'
+import {revalidatePath} from 'next/cache'
+import {requirePermission} from '@/lib/auth/guards'
+import {createAdminClient} from '@/lib/supabase/admin'
+import {calculateOrderTotalServerSide} from '@/lib/orders/pricing'
+import {issueRoute} from '@/lib/orders/route-proof'
+import {calculateDeliveryDistance} from '@/lib/delivery/distance'
+import {sendOrderApprovedCustomerEmail} from '@/lib/email/send-order-emails'
+import {dispatchOrderPush} from '@/lib/push/dispatch-order-push'
+import {executeWithReferenceRetry,generateOrderReference,isReferenceConflictError} from '@/lib/tracking'
+import {kind,tender,type Table,type Mode} from './pos'
 
-import { z } from "zod";
-
-import { createAdminClient } from "@/lib/supabase/admin";
-import { calculateOrderTotalServerSide } from "@/lib/orders/pricing";
-import { sendOrderApprovedCustomerEmail } from "@/lib/email/send-order-emails";
-import { revalidatePath } from "next/cache";
-import { calculateDeliveryDistance } from "@/lib/delivery/distance";
-import { executeWithReferenceRetry, generateOrderReference, isReferenceConflictError } from "@/lib/tracking";
-
-// 1. Zod validation schemas
-const manualOrderItemSchema = z.object({
-  menu_item_id: z.string().uuid("Invalid menu item identifier"),
-  quantity: z.number().int().min(1, "Quantity must be at least 1").max(50, "Quantity cannot exceed 50 per item"),
-  customer_notes: z.string().max(200, "Notes must not exceed 200 characters").optional().nullable()
-});
-
-const manualOrderRequestSchema = z.object({
-  customer_language: z.enum(["pl", "en"]).default("pl"),
-  customer_name: z.string().min(2, "Name must be at least 2 characters").max(100),
-  customer_email: z.string().email("Please enter a valid email address").optional().nullable().or(z.literal("")),
-  customer_phone: z.string()
-    .min(9, "Phone number must be at least 9 characters")
-    .max(20, "Phone number must not exceed 20 characters")
-    .regex(/^[\d\s+\-()]+$/, "Invalid phone number format"),
-  order_type: z.enum(["delivery", "takeaway"]),
-  source: z.enum(["phone", "walk_in", "admin", "catering"]),
-  customer_notes: z.string().max(500, "Notes must not exceed 500 characters").optional().nullable(),
-  admin_notes: z.string().max(500, "Notes must not exceed 500 characters").optional().nullable(),
-  payment_method: z.enum([
-    "cash_on_delivery",
-    "cash_on_pickup",
-    "card_on_delivery",
-    "card_on_pickup"
-  ]),
-  delivery_address: z.string().max(200, "Address must not exceed 200 characters").optional().nullable(),
-  delivery_postal_code: z.string()
-    .regex(/^\d{2}-\d{3}$/, "Postal code must be in Polish format (XX-XXX)")
-    .optional().nullable()
-    .or(z.literal("")),
-  delivery_city: z.string().max(100, "City must not exceed 100 characters").optional().nullable(),
-  delivery_fee: z.number().nonnegative("Delivery fee must be non-negative").default(0),
-  estimated_time_minutes: z.number().int().min(1, "ETA must be at least 1 minute").max(360, "ETA cannot exceed 360 minutes").optional().nullable(),
-  status: z.enum(["approved", "pending"]).default("approved"),
-  send_customer_email: z.boolean().default(true),
-  items: z.array(manualOrderItemSchema).min(1, "At least 1 item must be added to the basket")
-})
-.refine((data) => {
-  if (data.order_type === "takeaway") {
-    return data.payment_method === "cash_on_pickup" || data.payment_method === "card_on_pickup";
-  }
-  if (data.order_type === "delivery") {
-    return data.payment_method === "cash_on_delivery" || data.payment_method === "card_on_delivery";
-  }
-  return false;
-}, {
-  message: "Payment method must match the selected order type",
-  path: ["payment_method"]
-})
-.refine((data) => {
-  if (data.order_type === "delivery") {
-    return !!data.delivery_address && data.delivery_address.trim().length >= 5;
-  }
-  return true;
-}, {
-  message: "Full street address is required for delivery",
-  path: ["delivery_address"]
-})
-.refine((data) => {
-  if (data.order_type === "delivery") {
-    return !!data.delivery_postal_code && /^\d{2}-\d{3}$/.test(data.delivery_postal_code);
-  }
-  return true;
-}, {
-  message: "Valid postal code is required for delivery (XX-XXX)",
-  path: ["delivery_postal_code"]
-})
-.refine((data) => {
-  if (data.order_type === "delivery") {
-    return !!data.delivery_city && data.delivery_city.trim().length >= 2;
-  }
-  return true;
-}, {
-  message: "City name is required for delivery",
-  path: ["delivery_city"]
-});
-
-// Helper for security role check
-import { validateAdminAccess } from "@/lib/auth/guards";
-
-/**
- * Validates a postal code and returns delivery fee if found.
- */
-export async function lookupPostalCodeAction(postalCode: string) {
-  try {
-    await validateAdminAccess('orders');
-    const adminClient = createAdminClient();
-
-    const { data, error } = await adminClient
-      .from("delivery_postal_codes")
-      .select("*, delivery_zones(*)")
-      .eq("postal_code", postalCode)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (error || !data) {
-      return { success: false, error: "Postal code is not covered by active delivery zones." };
-    }
-
-    const fee = data.delivery_fee_override !== null
-      ? Number(data.delivery_fee_override)
-      : (data.delivery_zones ? Number(data.delivery_zones.delivery_fee) : 0);
-
-    return { success: true, fee };
-  } catch (err: any) {
-    return { success: false, error: err.message || "Failed to look up postal code." };
-  }
+async function authorize(mode:Mode){
+  return mode==='dine_in'?requirePermission('pos','pos_table'):requirePermission('pos')
 }
 
-/**
- * Calculates manual order totals dynamically from DB values.
- */
-export async function calculateManualOrderTotalsAction(
-  items: { menu_item_id: string; quantity: number }[],
-  orderType: "delivery" | "takeaway",
-  deliveryFee: number
-) {
-  try {
-    await validateAdminAccess('orders');
-
-    if (items.length === 0) {
-      return { success: true, subtotal: 0, packagingTotal: 0, totalAmount: 0 };
-    }
-
-    const pricingResult = await calculateOrderTotalServerSide(items, orderType);
-    const subtotal = pricingResult.itemsSubtotal;
-    const packagingTotal = pricingResult.packagingTotal;
-    const finalDeliveryFee = orderType === "delivery" ? deliveryFee : 0;
-    const totalAmount = subtotal + packagingTotal + finalDeliveryFee;
-
-    return {
-      success: true,
-      subtotal,
-      packagingTotal,
-      totalAmount
-    };
-  } catch (err: any) {
-    return { success: false, error: err.message || "Failed to calculate totals." };
-  }
+export async function listTables():Promise<Table[]>{
+  await authorize('dine_in')
+  const db=createAdminClient()
+  const [tables,sessions]=await Promise.all([
+    db.from('dining_tables').select('id,table_number').eq('is_active',true).order('table_number'),
+    db.from('table_sessions').select('id,table_id,orders(total_amount,payment_status,status)').eq('status','active')
+  ])
+  if(tables.error||sessions.error)throw Error('Table list unavailable')
+  return tables.data.map(t=>{
+    const current=sessions.data.find(s=>s.table_id===t.id)
+    const due=current?.orders.filter(o=>o.payment_status!=='paid'&&!['cancelled','rejected'].includes(o.status))
+      .reduce((n,o)=>n+Math.round(Number(o.total_amount)*100),0)??0
+    return {id:t.id,number:String(t.table_number),session:current?.id??null,balance:due}
+  })
 }
 
-/**
- * Transactionally inserts a new manual order.
- */
-export async function createManualOrderAction(rawData: any) {
-  try {
-    const adminUserId = await validateAdminAccess('orders');
-    const adminClient = createAdminClient();
+export async function findCustomer(raw:string){
+  const actor=await authorize('phone')
+  const phone=z.string().max(25).parse(raw).replace(/\D/g,'').replace(/^48(\d{9})$/,'$1')
+  if(!/^\d{9,15}$/.test(phone))return null
+  const db=createAdminClient()
+  const {data,error}=await db.rpc('pos_customer',{p_phone:phone}).maybeSingle()
+  if(error)throw error
+  const log=await db.from('team_audit').insert({actor:actor.userId,event:'pos.lookup',subject:'…'+phone.slice(-3)})
+  if(log.error)throw log.error
+  return data as {customer_name:string;delivery_address:string|null;delivery_city:string|null;delivery_postal_code:string|null}|null
+}
 
-    // 1. Zod parsing
-    const result = manualOrderRequestSchema.safeParse(rawData);
-    if (!result.success) {
-      const errorMsg = result.error.errors[0]?.message || "Invalid form data.";
-      return { success: false, error: errorMsg, invalidField: result.error.errors[0]?.path[0] };
-    }
-    const data = result.data;
-
-    // 2. Trustworthy Server-side Pricing Recalculation
-    const pricingResult = await calculateOrderTotalServerSide(
-      data.items.map(item => ({ menu_item_id: item.menu_item_id, quantity: item.quantity })),
-      data.order_type
-    );
-
-    const subtotal = pricingResult.itemsSubtotal;
-    const packagingTotal = pricingResult.packagingTotal;
-    const finalDeliveryFee = data.order_type === "delivery" ? data.delivery_fee : 0;
-    const totalAmount = subtotal + packagingTotal + finalDeliveryFee;
-
-    // 3. Determine if manual_delivery_fee is true
-    let isManualDeliveryFee = false;
-    if (data.order_type === "delivery") {
-      // Look up system postal code fee to compare
-      const pcLookup = await lookupPostalCodeAction(data.delivery_postal_code || "");
-      if (!pcLookup.success || pcLookup.fee !== data.delivery_fee) {
-        isManualDeliveryFee = true;
-      }
-    }
-
-    // 4. Calculate ETA times
-    let estimatedTime: string | null = null;
-    const now = new Date();
-    if (data.status === "approved" && data.estimated_time_minutes) {
-      estimatedTime = new Date(now.getTime() + data.estimated_time_minutes * 60000).toISOString();
-    }
-
-    // 5. Insert order
-    const orderPayload: Record<string, any> = {
-      customer_name: data.customer_name,
-        customer_language: data.customer_language,
-      customer_email: data.customer_email || null,
-      customer_phone: data.customer_phone,
-      order_type: data.order_type,
-      status: data.status,
-      payment_status: "pending",
-      payment_method: data.payment_method,
-      customer_notes: data.customer_notes || null,
-      admin_notes: data.admin_notes || null,
-      items_subtotal: subtotal,
-      packaging_total: packagingTotal,
-      delivery_fee: finalDeliveryFee,
-      total_amount: totalAmount,
-      manual_delivery_fee: isManualDeliveryFee,
-      source: data.source,
-      send_customer_email: data.send_customer_email,
-      created_by_admin_id: adminUserId,
-      estimated_time: estimatedTime
-    };
-
-    if (data.status === "approved") {
-      orderPayload.approved_at = now.toISOString();
-    }
-
-    if (data.order_type === "delivery") {
-      orderPayload.delivery_address = data.delivery_address;
-      orderPayload.delivery_postal_code = data.delivery_postal_code;
-      orderPayload.delivery_city = data.delivery_city;
-    }
-
-    const insertOutcome = await executeWithReferenceRetry({
-      generate: () =>
-        generateOrderReference({
-          kind: "order",
-          orderType: data.order_type,
-          source: data.source,
-        }),
-      attempt: async (referenceCode) => {
-        const { data: insertedOrder, error: insertError } = await adminClient
-          .from("orders")
-          .insert({ ...orderPayload, reference_code: referenceCode })
-          .select("id, reference_code")
-          .single();
-
-        if (isReferenceConflictError(insertError)) {
-          return { result: { order: null, error: insertError }, retryReferenceConflict: true };
-        }
-        return { result: { order: insertedOrder, error: insertError } };
-      },
-    });
-
-    const newOrder = insertOutcome.order;
-    const orderError = insertOutcome.error;
-
-    if (orderError || !newOrder) {
-      console.error("Manual order creation failed:", orderError);
-      return { success: false, error: "Failed to create order in database." };
-    }
-
-    // 6. Insert order items
-    const itemsPayload = data.items.map(item => {
-      const snap = pricingResult.dbItemsSnapshots[item.menu_item_id];
-      const unitPrice = snap.priceGrosz / 100;
-      const lineTotal = unitPrice * item.quantity;
-      return {
-        order_id: newOrder.id,
-        menu_item_id: item.menu_item_id,
-        item_name_pl: snap.name_pl,
-        item_name_en: snap.name_en,
-        unit_price: unitPrice,
-        quantity: item.quantity,
-        line_total: lineTotal,
-        customer_notes: item.customer_notes || null,
-        allergens_snapshot: snap.allergens,
-        spice_level_snapshot: snap.spiciness
-      };
-    });
-
-    const { error: itemsError } = await adminClient
-      .from("order_items")
-      .insert(itemsPayload);
-
-    if (itemsError) {
-      console.error("Manual order items creation failed:", itemsError);
-      // Clean up order to act transactionally (since we can't do client-side multi-table transactions easily without RPC)
-      await adminClient.from("orders").delete().eq("id", newOrder.id);
-      return { success: false, error: "Failed to create order items in database." };
-    }
-
-    // 7. Initial status event log is inserted automatically by trg_log_order_status_event DB trigger.
-    // Record actor reason update on that event or skip manual duplicate insert.
-
-    // 7.5 Calculate delivery distance and route metrics (non-blocking)
-    if (data.order_type === "delivery") {
-      try {
-        await calculateDeliveryDistance(newOrder.id);
-      } catch (distErr) {
-        console.error("Failed to calculate delivery distance for manual order:", distErr);
-      }
-    }
-
-    // 8. Trigger customer email if applicable
-    if (data.status === "approved" && data.send_customer_email && data.customer_email) {
-      // sendOrderApprovedCustomerEmail fetches details and honors the send_customer_email flag
-      await sendOrderApprovedCustomerEmail(newOrder.id);
-    }
-
-    // Trigger PWA push notifications (non-blocking, isolated)
-    try {
-      const { dispatchOrderPush } = await import('@/lib/push/dispatch-order-push');
-      if (data.status === 'approved') {
-        await dispatchOrderPush(newOrder.id, 'approved-kds');
-      } else if (data.status === 'pending') {
-        await dispatchOrderPush(newOrder.id, 'pending-admin');
-      }
-    } catch (pushErr) {
-      console.error("Failed to dispatch manual order push alert:", pushErr);
-    }
-
-    // 9. Revalidate paths
-    revalidatePath("/admin/orders", "layout");
-    revalidatePath("/admin/kds", "layout");
-
-    return { success: true, orderId: newOrder.id, referenceCode: newOrder.reference_code };
-  } catch (err: any) {
-    console.error("createManualOrderAction error:", err);
-    return { success: false, error: err.message || "An unexpected error occurred." };
+const quoteSchema=z.object({
+  mode:z.enum(['takeaway','phone','delivery','dine_in']),
+  lines:z.array(z.object({menu_item_id:z.string().uuid(),quantity:z.number().int().min(1).max(50),
+    customer_notes:z.string().trim().max(200).default('')})).min(1).max(150),
+  street:z.string().trim().max(200),city:z.string().trim().max(100),postalCode:z.string().trim().max(6),
+  proof:z.string().max(4096).optional()
+})
+async function price(input:z.infer<typeof quoteSchema>){
+  const delivery=input.mode==='delivery'
+  if(delivery&&(input.street.length<4||input.city.length<2||!/^\d{2}-\d{3}$/.test(input.postalCode)))return null
+  const p=await calculateOrderTotalServerSide(input.lines,kind(input.mode),
+    delivery?{street:input.street,city:input.city,postalCode:input.postalCode}:null,input.proof)
+  if(delivery&&(!p.isDeliveryFeeCalculated||p.deliveryZoneAction!=='allow'))return null
+  return p
+}
+export async function quoteOrder(raw:unknown){
+  const input=quoteSchema.parse(raw)
+  await authorize(input.mode)
+  const p=await price(input)
+  if(!p)return null
+  const route=p.pricedRoute
+  return {subtotal:p.itemsSubtotal,packaging:p.packagingTotal,fee:p.deliveryFee,total:Math.round(p.totalAmount*100),
+    proof:route?issueRoute(route.origin,route,route):undefined}
+}
+const sale=quoteSchema.extend({
+  ticket:z.string().uuid(),expected:z.number().int().positive(),
+  name:z.string().trim().max(100),phone:z.string().trim().max(20).regex(/^[\d+ ()-]*$/),
+  language:z.enum(['pl','en']),email:z.union([z.literal(''),z.string().email().max(254)]),sendEmail:z.boolean(),
+  notes:z.string().trim().max(500),internal:z.string().trim().max(500),
+  table:z.object({id:z.string().uuid(),session:z.string().uuid().nullable()}).nullable(),
+  eta:z.number().int().min(1).max(360),paid:z.boolean(),method:z.enum(['cash','card','split']),
+  received:z.string().max(12),portion:z.string().max(12)
+})
+export async function createManualOrderAction(raw:unknown){
+  const parsed=sale.safeParse(raw)
+  if(!parsed.success)return {error:'invalid'} as const
+  const d=parsed.data
+  const actor=await authorize(d.mode)
+  const table=d.mode==='dine_in', delivery=d.mode==='delivery'
+  if((table&&!d.table)||((delivery||d.mode==='phone')&&!d.phone)||
+    (d.phone&&!/^\d{9,15}$/.test(d.phone.replace(/\D/g,'')))||(delivery&&d.name.length<2))return {error:'invalid'} as const
+  const p=await price(d)
+  if(!p||Math.round(p.totalAmount*100)!==d.expected)return {error:'price'} as const
+  const payment=d.paid?tender(d.expected,d.method,d.received,d.portion):null
+  if((d.paid&&!payment)||(!d.paid&&d.method==='split'))return {error:'payment'} as const
+  const source=d.mode==='phone'?'phone':delivery?'admin':'walk_in'
+  const method=d.method==='split'?'split_cash_card':d.method+(table?'_at_table':delivery?'_on_delivery':'_on_pickup')
+  const order={
+    order_type:kind(d.mode),source,status:'approved',approved_at:new Date().toISOString(),
+    customer_name:d.name||(table?'Stolik':d.mode==='phone'?'Telefon':'Walk-in'),
+    customer_phone:d.phone,customer_email:d.email,customer_language:d.language,
+    send_customer_email:!!d.email&&d.sendEmail,customer_notes:d.notes,admin_notes:d.internal,
+    table_id:table?d.table!.id:null,delivery_address:delivery?d.street:null,
+    delivery_city:delivery?d.city:null,delivery_postal_code:delivery?d.postalCode:null,
+    estimated_time:new Date(Date.now()+d.eta*60000).toISOString(),
+    created_by_admin_id:actor.userId,idempotency_key:'pos:'+actor.userId+':'+d.ticket,
+    items_subtotal:p.itemsSubtotal,packaging_total:p.packagingTotal,delivery_fee:p.deliveryFee,
+    total_amount:p.totalAmount,payment_status:d.paid?'paid':'pending',payment_method:method
   }
+  const items=d.lines.map(line=>{
+    const item=p.dbItemsSnapshots[line.menu_item_id]
+    return {...line,item_name_pl:item.name_pl,item_name_en:item.name_en,unit_price:item.priceGrosz/100,
+      line_total:item.priceGrosz*line.quantity/100,allergens_snapshot:item.allergens??[],spice_level_snapshot:item.spiciness}
+  })
+  const db=createAdminClient()
+  const {data,error}=await executeWithReferenceRetry({
+    generate:()=>generateOrderReference({kind:'order',orderType:order.order_type,source}),
+    attempt:async reference_code=>{
+      const result=await db.rpc('pos_submit',{p_order:{...order,reference_code},p_items:items,
+        p_expected:table?d.table!.session:null,p_cash:payment?.cash??null,p_card:payment?.card??null})
+        .single<{id:string;reference_code:string;replayed:boolean}>()
+      return {result,retryReferenceConflict:!!result.error&&isReferenceConflictError(result.error)}
+    }
+  })
+  if(error||!data){
+    console.error('POS submit',error?.code)
+    return {error:error?.message.includes('TABLE_CHANGED')?'table':'save'} as const
+  }
+  if(!data.replayed)after(async()=>{
+    const tasks=await Promise.allSettled([dispatchOrderPush(data.id,'approved-kds'),
+      delivery&&calculateDeliveryDistance(data.id,p.pricedRoute),
+      order.send_customer_email&&sendOrderApprovedCustomerEmail(data.id)])
+    tasks.forEach((task,i)=>{if(task.status==='rejected')console.error('POS follow-up failed',i,data.id)})
+  })
+  for(const path of ['/admin/orders','/admin/kds','/admin/tables'])revalidatePath(path)
+  return {reference:data.reference_code,replayed:data.replayed} as const
 }

@@ -20,7 +20,7 @@ type Props = {
 };
 
 export default async function AdminOrdersPage({ searchParams }: Props) {
-  await requireAdminPageRoles('orders');
+  const profile=await requireAdminPageRoles('orders');
   const supabase = await createClient();
 
   // 3. Calculate timezone bounds for completed orders today (Warsaw)
@@ -165,7 +165,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
   });
 
   return (
-    <OrdersDashboard
+    <OrdersDashboard canSell={profile.permissions.includes('pos') || profile.permissions.includes('pos_table')}
       historyPage={historyPage}
       hasOlder={(history.data?.length ?? 0) > size}
       initialOrders={formattedOrders as any[]}

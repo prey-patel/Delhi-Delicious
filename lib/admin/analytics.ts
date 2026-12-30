@@ -101,7 +101,7 @@ export async function fetchAnalyticsRawData(
     fullQueue((from,to)=>adminClient
       .from("orders")
       .select(
-        "id, status, payment_status, payment_method, order_type, total_amount, items_subtotal, delivery_fee, packaging_total, discount_total, created_at",{count:"exact"})
+        "id, status, payment_status, payment_method, pos_cash, pos_card, order_type, total_amount, items_subtotal, delivery_fee, packaging_total, discount_total, created_at",{count:"exact"})
       .gte("created_at", startDateUtc)
       .lte("created_at", endDateUtc).order("id").range(from,to)).then(data=>({data,error:null})),
     adminClient
@@ -218,7 +218,10 @@ export async function fetchAnalyticsRawData(
       completedPaidDiscountsGrosz += toGrosz(o.discount_total);
 
       const channel = classifyPaymentChannel(o.payment_method);
-      if (channel === "cash") cashRevenueGrosz += amountGrosz;
+      if (o.pos_cash != null && o.pos_card != null) {
+        cashRevenueGrosz += toGrosz(o.pos_cash);
+        cardRevenueGrosz += toGrosz(o.pos_card);
+      } else if (channel === "cash") cashRevenueGrosz += amountGrosz;
       else if (channel === "card") cardRevenueGrosz += amountGrosz;
       else onlineRevenueGrosz += amountGrosz;
 

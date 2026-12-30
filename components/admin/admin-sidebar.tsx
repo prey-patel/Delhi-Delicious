@@ -133,7 +133,7 @@ export default function AdminSidebar({
           </button>
         )}
       </nav>
-      <AdminTopbar canOrder={permissions.includes("orders")}/>
+      <AdminTopbar canOrder={permissions.includes('pos') || permissions.includes('pos_table')}/>
     </header>
     <dialog ref={dialog} className="station-launcher" aria-label={more} onClose={()=>{setQuery('');onClose()}} onClick={e=>{if(e.target===dialog.current)onClose()}}>
       <div>

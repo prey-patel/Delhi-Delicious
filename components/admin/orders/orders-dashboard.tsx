@@ -71,6 +71,7 @@ type Metrics = {
 };
 
 type Props = {
+  canSell?: boolean;
   initialOrders: Order[];
   historyPage: number;
   hasOlder: boolean;
@@ -127,7 +128,7 @@ function OrderAgeTimer({ createdAt }: { createdAt: string }) {
   );
 }
 
-export default function OrdersDashboard({ initialOrders, metrics, filters, historyPage, hasOlder }: Props) {
+export default function OrdersDashboard({ canSell, initialOrders, metrics, filters, historyPage, hasOlder }: Props) {
   const router = useRouter();
   
   const [mounted, setMounted] = useState(false);
@@ -405,7 +406,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
         <h1>{pl?'Zamówienia':'Orders'}</h1>
         <div><span className="folio-live" data-live={isConnected}>{isConnected?(pl?'Połączono':'Live'):(pl?'Łączenie…':'Reconnecting')}</span>
           <button onClick={()=>router.refresh()} aria-label={pl?'Odśwież':'Refresh'}><RefreshCw size={17}/></button>
-          <Link className="folio-cta" href="/admin/orders/new"><Plus size={18}/>{pl?'Nowe zamówienie':'New order'}</Link>
+          {canSell && <Link className="folio-cta" href="/admin/orders/new"><Plus size={18}/>{pl?'Nowe zamówienie':'New order'}</Link>}
         </div>
       </header>
       {/* Alerts */}
@@ -578,7 +579,7 @@ export default function OrdersDashboard({ initialOrders, metrics, filters, histo
           {orders.length===0 && historyPage===1?<QuietState scene="orders" title={pl?'Brak zamówień':'No orders here'}>
             {filters.query||filters.date||filters.type!=='all'||filters.status!=='all'||filters.payment_status!=='all'?<button onClick={handleResetFilters}>{pl?'Wyczyść filtry':'Clear filters'}</button>:<>
               <p>{pl?'Nowe zamówienia online pojawią się tutaj.':'New online orders will appear here.'}</p>
-              <Link href="/admin/orders/new">{pl?'Dodaj zamówienie telefoniczne':'Take a phone order'} ↗</Link>
+              {canSell && <Link href="/admin/orders/new">{pl?'Dodaj zamówienie telefoniczne':'Take a phone order'} ↗</Link>}
             </>}
           </QuietState>:(
       <div className="ticket-surface">

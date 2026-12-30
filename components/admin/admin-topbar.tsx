@@ -36,7 +36,7 @@ export default function AdminTopbar({canOrder=false}:{canOrder?:boolean}) {
     <div className="station-tools">
       {canOrder && <Link href="/admin/orders/new" aria-label={pl ? 'Nowe zamówienie' : 'New order'}>
         <Plus size={19} />
-        <span>{pl ? 'Nowe zamówienie' : 'New order'}</span>
+        <span>{pl ? 'POS · Nowe zamówienie' : 'POS · New order'}</span>
       </Link>}
       <button
         aria-label={pl ? 'Switch to English' : 'Przełącz na polski'}

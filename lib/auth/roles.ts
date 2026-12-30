@@ -1,6 +1,8 @@
 export const ADMIN_ROLES = ['owner','manager','kitchen','waiter','driver','custom'] as const;
 export type UserRole = typeof ADMIN_ROLES[number];
 export const capabilities = {
+  pos:['POS · all modes and customer lookup','POS · wszystkie tryby i wyszukiwanie klientów'],
+  pos_table:['POS · dine-in only','POS · tylko na miejscu'],
   orders:['Orders & customer details','Zamówienia i dane klientów'],
   kitchen:['Kitchen display','Kuchnia'],
   tables:['Table service & settlement','Obsługa i rozliczanie stolików'],
@@ -26,7 +28,7 @@ const routes:Record<string,Permission[]>={
   '/admin/tables':['tables'], '/admin/delivery':['drive','dispatch'], '/admin/reservations':['reservations'],
   '/admin/menu':['menu'], '/admin/inquiries':['messages'], '/admin/reviews':['messages'],
   '/admin/analytics':['reports'], '/admin/order-summary':['reports'], '/admin/performance':['reports'],
-  '/admin/settings':['settings'], '/admin/users':['team'], '/admin/health':['health']
+  '/admin/settings':['settings'], '/admin/orders/new':['pos','pos_table'], '/admin/users':['team'], '/admin/health':['health']
 };
 export function canRoleAccessAdminPath(role:unknown, pathname:string, permissions?:readonly Permission[]) {
   if(!isValidAdminRole(role)) return false;
@@ -34,7 +36,7 @@ export function canRoleAccessAdminPath(role:unknown, pathname:string, permission
   const required=routes[path] ?? routes[path.split('/').slice(0,3).join('/')];
   if (!required) return false;
   if(role==='owner') return true;
-  const defaults:Partial<Record<UserRole, Permission[]>>={kitchen:['kitchen'],waiter:['tables','reservations'],driver:['drive'],manager:Object.keys(capabilities) as Permission[]};
+  const defaults:Partial<Record<UserRole, Permission[]>>={kitchen:['kitchen'],waiter:['tables','reservations','pos_table'],driver:['drive'],manager:Object.keys(capabilities) as Permission[]};
   return required.some(key=>(permissions ?? defaults[role] ?? []).includes(key));
 }
 export const canRoleSeeNavHref=canRoleAccessAdminPath;

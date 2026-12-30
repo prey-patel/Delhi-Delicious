@@ -148,7 +148,7 @@ export default async function AdminOrderSummaryPage({ searchParams }: Props) {
     // During rolling deployment keep existing calculations until the function is available.
     const statsOrders = await fullQueue((from,to)=>supabase
       .from('orders')
-      .select('id, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, status, payment_method, payment_status, delivery_distance_car_meters',{count:'exact'})
+      .select('id, total_amount, items_subtotal, packaging_total, delivery_fee, discount_total, order_type, status, payment_method, pos_cash, pos_card, payment_status, delivery_distance_car_meters',{count:'exact'})
       .gte('created_at', statsStart)
       .lt('created_at', statsEndExclusive).order('id').range(from,to));
 
