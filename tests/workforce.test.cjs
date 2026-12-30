@@ -123,10 +123,10 @@ test('rest warnings are based on elapsed time and exclude cancelled shifts',()=>
  assert.deepEqual(api.restWarnings([a,{...b,start:a.end+11*hour}]),[])
 })
 test('calendar renders role-appropriate controls in English and Polish',()=>{
- const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),mod={}
- const load=name=>name==='lucide-react'?new Proxy({},{get:()=>()=>React.createElement('svg')}):require(name)
- Function('exports','require',ts.transpileModule(fs.readFileSync('app/admin/workforce/schedule.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(mod,load)
- const data={now,people:users.map(u=>({...u,full_name:u.role})),rows:[shift],policy:p,restWarnings:[]}
+ const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),cache={}
+ const load=name=>name==='lucide-react'?new Proxy({},{get:()=>()=>React.createElement('svg')}):name==='./actions'?{}:name.startsWith('./')?compile(name.slice(2)):require(name)
+ function compile(name){if(cache[name])return cache[name];const mod={};cache[name]=mod;Function('exports','require',ts.transpileModule(fs.readFileSync('app/admin/workforce/'+name+'.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(mod,load);return mod}
+ const mod=compile('schedule'),data={now,me:worker.id,people:users.map(u=>({...u,full_name:u.role})),rows:[shift],policy:p,restWarnings:[],draftRestWarnings:[]}
  const render=(manager,owner,pl)=>renderToStaticMarkup(React.createElement(mod.default,{data:{...data,manager,owner},pl,busy:false,run:async()=>true}))
  assert.match(render(true,true,false),/Copy weekly schedule/)
  assert.match(render(true,true,false),/Reason for historical change/)
@@ -134,4 +134,72 @@ test('calendar renders role-appropriate controls in English and Polish',()=>{
  assert.doesNotMatch(render(true,false,false),/Reason for historical change/)
  assert.doesNotMatch(render(false,false,false),/Plan shifts|Copy weekly schedule/)
  assert.match(render(false,false,false),/10:00.*18:00/)
+})
+const apply=(rows,changes)=>[...rows.filter(r=>!changes.some(c=>c.id===r.id)),...changes]
+test('draft shifts do not change attendance, staff visibility or notifications until atomic publication',()=>{
+ const x={action:'shift',input:{employee:worker.id,start:'2026-12-01T10:00',end:'2026-12-01T12:00',repeat:'once'}}
+ const [draft]=run([p],'planedit',x,mgr)
+ assert.equal(draft.kind,'plan_draft');assert.equal(draft.changes.length,1)
+ assert.equal(api.plannedRows([p,draft]).filter(r=>r.kind==='shift').length,1)
+ assert.equal(visible([p,draft],worker).length,1)
+ assert.throws(()=>run([p,draft],'in',point),/schedule/)
+ assert.equal(notices([p,draft],users,now).length,0)
+ assert.throws(()=>run([p,draft],'planpublish',{},worker),/permission/)
+ const published=run([p,draft],'planpublish',{},mgr),rows=apply([p,draft],published)
+ assert.equal(rows.filter(r=>r.kind==='shift').length,1)
+ assert.equal(rows.filter(r=>r.kind==='plan_version').length,1)
+ assert.equal(rows.filter(r=>r.kind==='plan_notice').length,1)
+ assert.equal(notices(rows,users,now).filter(r=>r.label==='publish').length,1)
+ assert.equal(run(rows,'in',point)[0].kind,'time')
+ assert.throws(()=>run(rows,'planpublish',{},mgr),/emptyplan/)
+ const n=rows.find(r=>r.kind==='plan_notice');assert.equal(run(rows,'planconfirm',{id:n.id},worker)[0].confirmed,true)
+})
+test('custom arbitrary dates and exact employee/date cell pairs allow 2-hour shifts and multiple roles',()=>{
+ const start='2026-12-02T10:00',end='2026-12-02T12:00',dates=['2026-12-02','2026-12-05','2026-12-12']
+ const result=run([p],'shift',{employees:[worker.id,driver.id],start,end,repeat:'dates',dates},mgr)
+ assert.equal(result.length,6);assert.ok(result.every(r=>r.end-r.start===2*hour))
+ const [draft]=run([p],'planedit',{action:'batchshift',input:{start,end,pairs:[{employee:worker.id,date:dates[0]},{employee:driver.id,date:dates[1]}]}},mgr)
+ assert.equal(draft.changes.length,2);assert.equal(draft.changes[1].after.employee,driver.id)
+ assert.throws(()=>run([p],'planedit',{action:'batchshift',input:{start,end,pairs:[{employee:worker.id,date:dates[0]},{employee:worker.id,date:dates[0]}]}},mgr),/overlap/)
+})
+test('publish rejects stale edits, new attendance, approved leave, locks and availability changes',()=>{
+ const future={...shift,start:now+24*hour,end:now+26*hour}
+ const [draft]=run([p,future],'planedit',{action:'shift',input:{id:future.id,employee:worker.id,start:'2026-12-02T11:00',end:'2026-12-02T13:00'}},mgr)
+ assert.throws(()=>run([p,{...future,end:future.end+hour},draft],'planpublish',{},mgr),/planconflict/)
+ assert.throws(()=>run([p,future,draft,{...record,shift:future.id}],'planpublish',{},mgr),/attendance/)
+ assert.throws(()=>run([p,future,draft,{kind:'period',locked:true,month:'2026-12'}],'planpublish',{},mgr),/locked/)
+ const leave={kind:'request',type:'leave',state:'approved',id:'leave',employee:worker.id,start:future.start,end:future.end+hour}
+ assert.throws(()=>run([p,future,draft,leave],'planpublish',{},mgr),/overlap/)
+ const [rule]=run([p],'availability',{employee:worker.id,date:'2026-12-02',from:'09:00',to:'10:00',available:true},worker)
+ assert.throws(()=>run([p,future,draft,rule],'planpublish',{},mgr),/availability/)
+})
+test('draft undo, redo, discard and version reversal preserve original published shifts',()=>{
+ const x={action:'shift',input:{employee:worker.id,start:'2026-12-02T10:00',end:'2026-12-02T13:00',repeat:'once'}}
+ const [draft]=run([p],'planedit',x,mgr),[undone]=run([p,draft],'planundo',{},mgr),[redone]=run([p,undone],'planredo',{},mgr)
+ assert.equal(undone.changes.length,0);assert.equal(redone.changes.length,1)
+ const rows=apply([p,redone],run([p,redone],'planpublish',{},mgr)),version=rows.find(r=>r.kind==='plan_version')
+ const [restore]=run(rows,'planrestore',{id:version.id,reason:'Revert roster'},mgr)
+ assert.equal(restore.changes[0].after.cancelled,true);assert.equal(rows.find(r=>r.kind==='shift').cancelled,undefined)
+ const [discard]=run(apply(rows,[restore]),'plandiscard',{},mgr);assert.equal(discard.changes.length,0)
+})
+test('staffing, availability and fair auto-fill respect rest, role and minimum coverage',()=>{
+ const [rule]=run([p],'staffing',{role:'kitchen',weekday:-1,from:'10:00',to:'12:00',minimum:1},mgr)
+ assert.equal(api.coverage([p,rule],users,'2026-12-02')[0].missing,1)
+ const [draft]=run([p,rule],'planauto',{start:'2026-12-02',end:'2026-12-03'},mgr)
+ assert.equal(draft.changes.length,2);assert.ok(draft.changes.every(r=>r.after.employee===worker.id))
+ assert.equal(api.coverage(api.plannedRows([p,rule,draft]),users,'2026-12-02')[0].missing,0)
+ const [unavailable]=run([p],'availability',{employee:worker.id,date:'2026-12-02',from:'09:00',to:'18:00',available:false},worker)
+ assert.throws(()=>run([p,rule,unavailable],'planauto',{start:'2026-12-02',end:'2026-12-02'},mgr),/emptyplan/)
+})
+test('custom templates, forecast, contract targets and open shift approval',()=>{
+ const [template]=run([p],'template',{name:'Lunch',from:'12:00',to:'14:30',color:'saffron',breakMinutes:15},mgr)
+ const [planned]=run([p,template],'shift',{employee:worker.id,start:'2026-12-02T12:00',end:'2026-12-02T14:30',template:template.id,breakMinutes:15,repeat:'once'},mgr)
+ const rate={kind:'rate',employee:worker.id,start:now,unit:'hourly',amount:4000}
+ assert.equal(api.forecast([p,planned,rate],instant('2026-12-02T00:00'),instant('2026-12-03T00:00')).cost,9000)
+ assert.throws(()=>run([p],'contracttarget',{employee:worker.id,weekly:20,maximum:30},mgr),/permission/)
+ const [slot]=run([p],'openshift',{role:'driver',start:'2026-12-02T12:00',end:'2026-12-02T14:00'},mgr)
+ assert.throws(()=>run([p,slot],'openclaim',{id:slot.id},worker),/permission/)
+ const [claim]=run([p,slot],'openclaim',{id:slot.id},driver)
+ const approval=run([p,slot,claim],'openreview',{id:claim.id,approve:true},mgr)
+ assert.ok(approval.some(r=>r.kind==='shift'&&r.employee===driver.id));assert.ok(approval.some(r=>r.kind==='plan_version'))
 })
