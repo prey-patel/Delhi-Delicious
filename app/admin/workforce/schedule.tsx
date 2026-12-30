@@ -1,0 +1,58 @@
+'use client'
+import {useState,type FormEvent} from 'react'
+import {CalendarDays,ChevronLeft,ChevronRight,Copy,Plus,AlertTriangle} from 'lucide-react'
+import type {loadDesk} from './actions'
+
+type Data=Awaited<ReturnType<typeof loadDesk>>
+type Run=(op:string,input:Record<string,unknown>,form?:HTMLFormElement)=>Promise<boolean|void>
+const local=(t:number)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t).replace(' ','T')
+const add=(date:string,n:number)=>new Date(Date.parse(date+'T12:00Z')+n*86400000).toISOString().slice(0,10)
+const monday=(date:string)=>add(date,-((new Date(date+'T12:00Z').getUTCDay()+6)%7))
+const display=(date:string)=>date.slice(8,10)+'/'+date.slice(5,7)+'/'+date.slice(0,4)
+const nextMonth=(date:string,n:number)=>new Date(Date.UTC(+date.slice(0,4),+date.slice(5,7)-1+n,1,12)).toISOString().slice(0,10)
+const weekdays=['Mon|Pon','Tue|Wt','Wed|Śr','Thu|Czw','Fri|Pt','Sat|Sob','Sun|Nd']
+
+export default function Schedule({data,run,busy,pl}:{data:Data;run:Run;busy:boolean;pl:boolean}){
+ const t=(s:string)=>s.split('|')[pl?1:0]||s.split('|')[0]
+ const today=local(data.now).slice(0,10)
+ const [date,setDate]=useState(today),[view,setView]=useState<'week'|'month'>('week'),[employee,setEmployee]=useState(''),[role,setRole]=useState('')
+ const [people,setPeople]=useState<string[]>([]),[repeat,setRepeat]=useState('once'),[selected,setSelected]=useState<number[]>([0,1,2,3,4]),[start,setStart]=useState(today+'T10:00'),[end,setEnd]=useState(today+'T18:00'),[until,setUntil]=useState(add(today,28)),[editing,setEditing]=useState('')
+ const shifts=data.rows.filter(r=>r.kind==='shift'&&!r.cancelled),active=data.people.filter(u=>u.is_active),week=monday(date),month=date.slice(0,7)
+ const startDay=view==='week'?week:monday(month+'-01'),length=view==='week'?7:Math.ceil((Date.parse(nextMonth(date,1))-Date.parse(startDay))/86400000/7)*7
+ const days=Array.from({length},(_,i)=>add(startDay,i)),peopleMap=new Map(data.people.map(u=>[u.id,u]))
+ const roleNames:Record<string,string>={owner:'Owner|Właściciel',manager:'Manager|Kierownik',waiter:'Waiter|Kelner',kitchen:'Kitchen|Kuchnia',driver:'Driver|Kierowca',custom:'Custom|Inna'}
+ const filtered=shifts.filter(r=>(!employee||r.employee===employee)&&(!role||peopleMap.get(r.employee!)?.role===role))
+ const visible=filtered.filter(r=>local(r.start).slice(0,10)<=days[days.length-1]&&local(r.end).slice(0,10)>=days[0])
+ const name=(id:string)=>peopleMap.get(id)?.full_name??id
+ const warning=(id:string)=>data.restWarnings.includes(id)
+ const selectedShift=shifts.find(r=>r.id===editing)
+ const ShiftTag=data.manager?'button':'div'
+ const chooseDay=(day:string)=>{setStart(day+'T10:00');setEnd(day+'T18:00');setUntil(add(day,28));setEditing('')}
+ const navigate=(n:number)=>setDate(view==='week'?add(week,n*7):nextMonth(date,n))
+ const time=(ts:number)=>local(ts).slice(11)
+ const reason=(required=false)=><label>{t('Reason for historical change|Powód zmiany historycznej')}<input name="reason" maxLength={500} required={required}/></label>
+ async function save(e:FormEvent<HTMLFormElement>){
+   e.preventDefault();const fd=new FormData(e.currentTarget)
+   const success=await run('shift',{employees:people,start,end,repeat,...(repeat!=='once'?{until}:{}),...(repeat==='weekdays'?{weekdays:selected}:{}),reason:fd.get('reason')??''})
+   if(success)setEditing('')
+ }
+ return <section className="wf-schedule">
+  <div className="wf-schedule-head"><div><h2><CalendarDays/>{t('Shift calendar|Grafik zmian')}</h2><small>{t('Warsaw time · 24-hour format|Czas warszawski · format 24-godzinny')}</small></div><div className="wf-segment"><button type="button" aria-pressed={view==='week'} onClick={()=>setView('week')}>{t('Week|Tydzień')}</button><button type="button" aria-pressed={view==='month'} onClick={()=>setView('month')}>{t('Month|Miesiąc')}</button></div></div>
+  <div className="wf-calendar-toolbar"><div className="wf-calendar-nav"><button type="button" className="sub" aria-label={t('Previous period|Poprzedni okres')} onClick={()=>navigate(-1)}><ChevronLeft size={19}/></button><button type="button" className="sub" onClick={()=>setDate(today)}>{t('Today|Dzisiaj')}</button><button type="button" className="sub" aria-label={t('Next period|Następny okres')} onClick={()=>navigate(1)}><ChevronRight size={19}/></button></div><strong>{view==='week'?display(week)+' – '+display(add(week,6)):new Date(month+'-15T12:00Z').toLocaleDateString(pl?'pl-PL':'en-GB',{month:'long',year:'numeric',timeZone:'Europe/Warsaw'})}</strong><label>{t('Go to date|Przejdź do daty')}<input type="date" value={date} onChange={e=>e.target.value&&setDate(e.target.value)}/></label></div>
+  {data.manager&&<div className="wf-calendar-filters"><label>{t('Employee|Pracownik')}<select value={employee} onChange={e=>setEmployee(e.target.value)}><option value="">{t('All employees|Wszyscy pracownicy')}</option>{data.people.map(u=><option key={u.id} value={u.id}>{u.full_name}</option>)}</select></label><label>{t('Role|Rola')}<select value={role} onChange={e=>setRole(e.target.value)}><option value="">{t('All roles|Wszystkie role')}</option>{Array.from(new Set(data.people.map(u=>u.role))).map(r=><option key={r} value={r}>{t(roleNames[r]??r)}</option>)}</select></label></div>}
+  <div className="wf-calendar-grid" aria-label={t('Shift calendar|Grafik zmian')}>{days.map((day,i)=>{
+   const list=visible.filter(r=>local(r.start).slice(0,10)<=day&&local(r.end-1).slice(0,10)>=day).sort((a,b)=>a.start-b.start)
+   const starts=shifts.filter(r=>local(r.start).slice(0,10)===day)
+   return <article className={'wf-calendar-day'+(day===today?' is-today':'')+(view==='month'&&!day.startsWith(month)?' outside':'')} key={day}><div className="wf-day-head"><div><small>{t(weekdays[i%7])}</small><strong>{day.slice(8,10)}<span>/{day.slice(5,7)}</span></strong></div>{data.manager&&<button type="button" className="sub" aria-label={t('Add shift|Dodaj zmianę')+' '+display(day)} onClick={()=>chooseDay(day)}><Plus size={16}/></button>}</div>
+    {data.manager&&view==='week'&&['kitchen','waiter','driver'].map((r,i)=>new Set(starts.filter(s=>peopleMap.get(s.employee!)?.role===r).map(s=>s.employee)).size<([data.policy.minKitchen,data.policy.minWaiter,data.policy.minDriver][i] as number)&&<small className="wf-coverage" key={r}>{t(roleNames[r])}: {t('below target|poniżej minimum')}</small>)}
+    {list.map(r=><ShiftTag type={data.manager?"button":undefined} key={r.id} className={'wf-shift'+(r.end<data.now?' historical':'')+(warning(r.id)?' warning':'')} onClick={data.manager?()=>setEditing(r.id):undefined} aria-label={name(r.employee!)+' '+display(day)+' '+time(r.start)+'–'+time(r.end)}><strong>{name(r.employee!)}</strong><span>{time(r.start)}–{time(r.end)}{local(r.start).slice(0,10)!==local(r.end).slice(0,10)&&' +1'}</span>{warning(r.id)&&<small><AlertTriangle size={12}/>{t('Rest < 11h|Odpoczynek < 11h')}</small>}</ShiftTag>)}
+    {!list.length&&<small className="wf-empty">{t('No shifts|Brak zmian')}</small>}
+   </article>})}</div>
+  {visible.some(r=>warning(r.id))&&<p className="wf-rest-note"><AlertTriangle size={16}/> {t('Short rest warning: less than 11 hours between scheduled shifts. Check the applicable work rules.|Ostrzeżenie: mniej niż 11 godzin odpoczynku między zmianami. Sprawdź obowiązujące zasady pracy.')}</p>}
+  {data.manager&&<div className="wf-schedule-tools">
+   {selectedShift&&<div className="wf-edit"><div className="wf-schedule-head"><h2>{t('Edit shift|Edytuj zmianę')} · {name(selectedShift.employee!)}</h2><button className="sub" onClick={()=>setEditing('')}>{t('Close|Zamknij')}</button></div><p>{display(local(selectedShift.start).slice(0,10))} · {time(selectedShift.start)}–{time(selectedShift.end)}</p>{(data.owner||selectedShift.start>data.now)?<><form key={selectedShift.id} onSubmit={async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);if(await run('shift',{...Object.fromEntries(fd),id:selectedShift.id,repeat:'once'}))setEditing('')}}><label>{t('Employee|Pracownik')}<select name="employee" defaultValue={selectedShift.employee} required>{active.map(u=><option key={u.id} value={u.id}>{u.full_name}</option>)}</select></label><label>{t('Start|Początek')}<input name="start" type="datetime-local" defaultValue={local(selectedShift.start)} required/></label><label>{t('End|Koniec')}<input name="end" type="datetime-local" defaultValue={local(selectedShift.end)} required/></label>{data.owner&&reason(selectedShift.start<data.now)}<button disabled={busy}>{t('Save changes|Zapisz zmiany')}</button></form><form onSubmit={async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);if(await run('cancel',{id:selectedShift.id,reason:fd.get('reason')}))setEditing('')}}><label>{t('Cancellation reason|Powód anulowania')}<input name="reason" required maxLength={500}/></label><button className="sub" disabled={busy}>{t('Cancel shift|Anuluj zmianę')}</button></form></>:<p>{t('Only the owner can correct historical shifts.|Tylko właściciel może korygować historyczne zmiany.')}</p>}</div>}
+   <div><h2><Plus size={20}/>{t('Plan shifts|Zaplanuj zmiany')}</h2><form className="wf-plan-form" onSubmit={save}><fieldset><legend>{t('Employees|Pracownicy')} ({people.length})</legend><div className="wf-employee-list">{active.map(u=><label className="check" key={u.id}><input type="checkbox" checked={people.includes(u.id)} onChange={e=>setPeople(prev=>e.target.checked?[...prev,u.id]:prev.filter(id=>id!==u.id))}/>{u.full_name}</label>)}</div></fieldset><div className="wf-form-grid"><label>{t('Start|Początek')}<input type="datetime-local" required value={start} onChange={e=>setStart(e.target.value)}/></label><label>{t('End|Koniec')}<input type="datetime-local" required value={end} onChange={e=>setEnd(e.target.value)}/></label><label>{t('Repeat|Powtarzaj')}<select value={repeat} onChange={e=>setRepeat(e.target.value)}>{[['once','Once|Jednorazowo'],['daily','Daily|Codziennie'],['weekly','Weekly|Co tydzień'],['weekdays','Selected weekdays|Wybrane dni']].map(([v,l])=><option key={v} value={v}>{t(l)}</option>)}</select></label>{repeat!=='once'&&<label>{t('Repeat until (inclusive)|Powtarzaj do (włącznie)')}<input type="date" required min={start.slice(0,10)} value={until} onChange={e=>setUntil(e.target.value)}/></label>}</div>{repeat==='weekdays'&&<fieldset><legend>{t('Weekdays|Dni tygodnia')}</legend><div className="wf-weekdays">{weekdays.map((d,i)=><label className="check" key={d}><input type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(prev=>e.target.checked?[...prev,i]:prev.filter(n=>n!==i))}/>{t(d)}</label>)}</div></fieldset>}{data.owner&&reason(start<local(data.now))}<button disabled={busy||!people.length||repeat==='weekdays'&&!selected.length}>{t('Save shifts|Zapisz zmiany')}</button></form></div>
+   <div><h2><Copy size={20}/>{t('Copy weekly schedule|Kopiuj grafik tygodnia')}</h2><p>{t('Copies all active shifts starting in the source week. Existing conflicts are rejected as a batch.|Kopiuje wszystkie nieanulowane zmiany rozpoczynające się w tygodniu źródłowym. Konflikty blokują całą operację.')}</p><form key={week} onSubmit={e=>{e.preventDefault();void run('copyweek',Object.fromEntries(new FormData(e.currentTarget)))}}><label>{t('Source Monday|Poniedziałek źródłowy')}<input name="source" type="date" defaultValue={add(week,-7)} required/></label><label>{t('Target Monday|Poniedziałek docelowy')}<input name="target" type="date" defaultValue={week} required/></label>{data.owner&&reason()}<button disabled={busy}>{t('Copy week|Kopiuj tydzień')}</button></form></div>
+  </div>}
+ </section>
+}
