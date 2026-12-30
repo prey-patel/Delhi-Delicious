@@ -1,11 +1,12 @@
 'use server'
 import {validateUserAccess} from '@/lib/auth/guards'
 import {snapshot,commit} from '@/lib/workforce/store'
-import {act,check,bounds,code,defaults,digest,earnings,local,notices,visible,restWarnings} from '@/lib/workforce/model'
+import {act,check,bounds,code,defaults,digest,earnings,local,notices,visible,restWarnings,plannedRows,coverage,forecast,instant,net,available} from '@/lib/workforce/model'
 import {randomBytes} from 'node:crypto'
 import {cookies} from 'next/headers'
 import QRCode from 'qrcode'
 import {z} from 'zod'
+import {isVoidOrderStatus,normalizeOrderTypeChannel} from '@/lib/orders/financials'
 
 async function context(){
  const user=await validateUserAccess()
@@ -35,10 +36,47 @@ export async function loadDesk(month?:string){
  manager&&enabled?db.from('order_status_events').select('changed_by,new_status',{count:'exact'}).gte('created_at',range[0]).lt('created_at',range[1]).not('changed_by','is',null).limit(1000):null
  ])
  return {me:actor.id,owner,manager,enabled,people:team,revision:site.revision as number,now,month:m,
- rows:allowed,restWarnings:restWarnings(allowed),policy:{...defaults,lat:coord("restaurant_latitude"),lon:coord("restaurant_longitude"),...allowed.find(r=>r.kind==='policy')},pay,
+ rows:allowed,restWarnings:restWarnings(allowed),draftRestWarnings:manager?restWarnings(plannedRows(rows)):[],policy:{...defaults,lat:coord("restaurant_latitude"),lon:coord("restaurant_longitude"),...allowed.find(r=>r.kind==='policy')},pay,
  alerts:notices(rows,people,now).filter(a=>a.recipient===actor.id).map(a=>a.label),
  audit:(log?.data??[]).map(({changes,...entry})=>({...entry,shiftChanges:Array.isArray(changes)?changes.filter(v=>v?.after?.kind==='shift').map(v=>({employee:v.after.employee,start:v.after.start,end:v.after.end,previousStart:v.before?.start,previousEnd:v.before?.end,previousEmployee:v.before?.employee,reason:v.after.reason,cancelled:!!v.after.cancelled})):[]})),sales:sales?.data?.paidRevenue??null,
  stats:stats?.data&&stats.data.length===stats.count?team.map(u=>({id:u.id,events:stats.data.filter(r=>r.changed_by===u.id).map(r=>String(r.new_status))})):null}
+}
+export async function plannerMetrics(from:string,to:string,draft:boolean){
+ const {actor,rows,people}=await context();check(['owner','manager'].includes(actor.role),'permission')
+ const start=instant(from+'T00:00'),end=instant(to+'T00:00');check(end>start&&end-start<=44*86400000,'invalid')
+ const working=draft?plannedRows(rows):rows,days=[]
+ for(let date=from;date<to;date=new Date(Date.parse(date+'T12:00Z')+86400000).toISOString().slice(0,10)){
+   days.push({date,slots:coverage(working,people,date)})
+ }
+ const totals=forecast(working,start,end,people.filter(u=>u.is_active).map(u=>u.id))
+ const actual=rows.filter(r=>r.kind==='time'&&r.end&&r.start<end&&r.end>start).reduce((n,r)=>n+net(r,start,end),0)/3600000
+ const targets=working.filter(r=>r.kind==='contract_target').flatMap(r=>{
+   const warnings=[];for(let d=from;d<to;d=new Date(Date.parse(d+'T12:00Z')+86400000).toISOString().slice(0,10)){
+     if(new Date(d+'T12:00Z').getUTCDay()!==1)continue
+     const a=instant(d+'T00:00'),next=new Date(Date.parse(d+'T12:00Z')+7*86400000).toISOString().slice(0,10),b=instant(next+'T00:00')
+     const planned=working.filter(s=>s.kind==='shift'&&!s.cancelled&&s.employee===r.employee&&s.start<b&&s.end>a).reduce((n,s)=>n+(Math.min(s.end,b)-Math.max(s.start,a))/3600000,0)
+     if(planned>r.maximum)warnings.push({employee:r.employee!,week:d,planned,maximum:r.maximum})
+   }return warnings
+ })
+ return {days,hours:totals.hours,actual,cost:actor.role==='owner'?totals.cost:null,unpriced:actor.role==='owner'?totals.unpriced:null,targets}
+}
+export async function demandProfile(){
+ const {actor,db}=await context();check(['owner','manager'].includes(actor.role),'permission')
+ const today=local(Date.now()).slice(0,10),from=new Date(Date.parse(today+'T12:00Z')-28*86400000).toISOString().slice(0,10)
+ const start=new Date(instant(from+'T00:00')).toISOString(),end=new Date(instant(today+'T00:00')).toISOString()
+ const blocks=new Map<string,{weekday:number;hour:number;orders:number;delivery:number;dineIn:number}>()
+ for(let offset=0;offset<10000;offset+=500){
+   const {data,error}=await db.from('orders').select('created_at,status,order_type').gte('created_at',start).lt('created_at',end).order('id').range(offset,offset+499);check(!error&&data,'storage')
+   for(const r of data){if(isVoidOrderStatus(r.status))continue;const s=local(Date.parse(r.created_at)),weekday=(new Date(s.slice(0,10)+'T12:00Z').getUTCDay()+6)%7,hour=Math.floor(Number(s.slice(11,13))/2)*2,key=weekday+'-'+hour,b=blocks.get(key)??{weekday,hour,orders:0,delivery:0,dineIn:0};b.orders++;const channel=normalizeOrderTypeChannel(r.order_type);if(channel==='delivery')b.delivery++;if(channel==='dine_in')b.dineIn++;blocks.set(key,b)}
+   if(data.length<500)return {from,to:today,blocks:[...blocks.values()].map(b=>({...b,orders:b.orders/4,delivery:b.delivery/4,dineIn:b.dineIn/4})).sort((a,b)=>a.weekday-b.weekday||a.hour-b.hour)}
+ }
+ throw Error('batchlimit')
+}
+export async function shiftCandidates(startText:string,endText:string,role:string,skip?:string){
+ const {actor,rows,people}=await context();check(['owner','manager'].includes(actor.role),'permission')
+ const start=instant(startText),end=instant(endText);check(end>start&&end-start<=86400000,'duration')
+ const working=plannedRows(rows)
+ return people.filter(u=>u.is_active&&(!role||u.role===role)&&available(working,u.id,start,end)&&!working.some(r=>r.id!==skip&&r.employee===u.id&&!r.cancelled&&r.start<end&&r.end>start&&(r.kind==='shift'||r.kind==='request'&&r.type==='leave'&&r.state==='approved'))).map(u=>({id:u.id,shortRest:working.some(r=>r.id!==skip&&r.employee===u.id&&r.kind==='shift'&&!r.cancelled&&r.start<end+11*3600000&&r.end>start-11*3600000)})).sort((a,b)=>Number(a.shortRest)-Number(b.shortRest))
 }
 function failure(e:unknown){
  const msg=e instanceof Error?e.message:'invalid'
