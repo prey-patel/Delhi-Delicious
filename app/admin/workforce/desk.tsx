@@ -32,6 +32,9 @@ export default function Desk({initial}:{initial:Data}){
  const [type,choose]=useState('correction'),[subject,select]=useState(me)
  const guard=useRef(false)
  useEffect(()=>{
+   if(initial.enabled&&initial.policy.planning&&new URLSearchParams(location.search).get('tab')==='schedule')go('schedule')
+ },[initial.enabled,initial.policy.planning])
+ useEffect(()=>{
    scan(location.hash.slice(1));if(location.hash)history.replaceState(null,'',location.pathname)
    remember(localStorage.getItem(offlineKey+me)||'')
  },[me])
@@ -88,7 +91,7 @@ export default function Desk({initial}:{initial:Data}){
  const reason=input('reason','Reason • no medical details|Powód • bez danych medycznych')
  const when=(r?:Input)=><>{input('start','From|Od','datetime-local',r?local(r.start):date+'T10:00')}{input('end','Until|Do','datetime-local',r?local(r.end):date+'T18:00')}</>
  const tabs={home:'My shift|Moja zmiana',schedule:'Schedule|Grafik',requests:'Requests|Wnioski',board:'Team board|Tablica',team:'Employees|Pracownicy',money:'Earnings|Wynagrodzenia',settings:'Settings|Ustawienia',audit:'History|Historia'}
- const flags={enabled:'Enable workforce|Włącz czas pracy',planning:'Shift planning|Grafiki',gps:'Check location|Sprawdzaj lokalizację',qr:'Rotating QR|Zmienny kod QR',kiosk:'Tablet clock|Kiosk',unscheduled:'Allow unscheduled starts|Zezwól na pracę poza grafikiem',paid:'Paid breaks|Płatne przerwy',swap:'Shift swaps|Zamiany',driver:'Driver remote requests|Wnioski kierowców',earnings:'Show own earnings|Pokaż własne zarobki',pay:'Pay estimates|Szacunki płac',notify:'Push reminders|Powiadomienia',tasks:'Checklists|Listy zadań'}
+ const flags={enabled:'Enable workforce|Włącz czas pracy',planning:'Shift planning|Grafiki',gps:'Check location|Sprawdzaj lokalizację',qr:'Rotating QR|Zmienny kod QR',kiosk:'Tablet clock|Kiosk',unscheduled:'Allow unscheduled starts|Zezwól na pracę poza grafikiem',paid:'Paid breaks|Płatne przerwy',swap:'Shift swaps|Zamiany',driver:'Driver remote requests|Wnioski kierowców',earnings:'Show own earnings|Pokaż własne zarobki',pay:'Pay estimates|Szacunki płac',scheduleEmail:'Email employees when schedules are published|Wysyłaj grafik e-mailem po publikacji',notify:'Push reminders|Powiadomienia',tasks:'Checklists|Listy zadań'}
  const fields={lat:'Latitude|Szerokość',lon:'Longitude|Długość',radius:'Radius (m)|Promień (m)',early:'Early start (min)|Wcześniej (min)',late:'Late alert (min)|Spóźnienie (min)',missed:'Escalation (min)|Eskalacja (min)',breakLimit:'Break reminder (min)|Przerwa (min)',minKitchen:'Min. kitchen|Min. kuchnia',minWaiter:'Min. waiters|Min. kelnerzy',minDriver:'Min. drivers|Min. kierowcy'}
  const pending=[...requests.filter(r=>r.state==='pending'),...times.filter(r=>r.review)]
 
