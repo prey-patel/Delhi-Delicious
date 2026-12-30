@@ -37,32 +37,16 @@ export default async function AdminAnalyticsPage() {
     console.error("Failed to load initial analytics:", err);
   }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-serif font-bold text-foreground">
-          {isEn ? "Analytics" : "Raporty i Analizy"}
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          {isEn
-            ? "Monitor sales, reservations, and dish popularity in real time."
-            : "Monitoruj sprzedaż, rezerwacje i popularność dań w czasie rzeczywistym."}
-        </p>
-      </div>
-
-      {initialData ? (
-        <AnalyticsDashboard
-          initialData={initialData}
-          defaultStartDate={startDateStr}
-          defaultEndDate={endDateStr}
-        />
-      ) : (
-        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-6 text-center text-red-600 [.admin-theme_&]:text-red-800">
-          {isEn
-            ? "Failed to load analytics data. Please refresh the page."
-            : "Nie udało się załadować danych analitycznych. Spróbuj odświeżyć stronę."}
-        </div>
-      )}
+  return initialData ? (
+    <AnalyticsDashboard
+      initialData={initialData}
+      defaultStartDate={startDateStr}
+      defaultEndDate={endDateStr}
+    />
+  ) : (
+    <div role="alert">
+      <h1>{isEn ? "Analytics" : "Analizy"}</h1>
+      {isEn ? "Failed to load analytics data. Please refresh the page." : "Nie udało się załadować danych. Odśwież stronę."}
     </div>
   );
 }
