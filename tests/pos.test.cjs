@@ -69,3 +69,20 @@ test('POS checks role and rejects unverified totals before writing',async()=>{
  assert.equal((await api.createManualOrderAction({...sale,expected:1000,received:'9'})).error,'payment')
  assert.equal(calls,0)
 })
+
+test('POS links unpaid rounds to each active session even without a nested relationship',async()=>{
+ const rows={dining_tables:[{id:'a',table_number:1},{id:'b',table_number:2},{id:'c',table_number:3}],
+   table_sessions:[{table_id:'a',id:'A'},{table_id:'b',id:'B'}],
+   orders:[{table_session_id:'A',total_amount:'12.99'},{table_session_id:'B',total_amount:8},{table_session_id:'A',total_amount:9.01}]}
+ const db={from(name){return {data:rows[name],select(){return this},eq(){return this},order(){return this},
+   in(field,ids){assert.deepEqual(ids,['A','B']);return this},
+   neq(field,value){assert.deepEqual([field,value],['payment_status','paid']);return this},
+   not(field,op,value){assert.match(value,/cancelled.*rejected/);return this}}}}
+ const api=load('app/admin/orders/new/actions.ts',{
+  'next/server':{},'next/cache':{},'@/lib/auth/guards':{requirePermission:async()=>({userId:'waiter'})},
+  '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/orders/pricing':{},
+  '@/lib/orders/route-proof':{},'@/lib/delivery/distance':{},'@/lib/email/send-order-emails':{},
+  '@/lib/push/dispatch-order-push':{},'@/lib/tracking':{},'./pos':pos
+ })
+ assert.deepEqual((await api.listTables()).map(t=>t.balance),[2200,800,0])
+})

@@ -21,13 +21,23 @@ export async function listTables():Promise<Table[]>{
   const db=createAdminClient()
   const [tables,sessions]=await Promise.all([
     db.from('dining_tables').select('id,table_number').eq('is_active',true).order('table_number'),
-    db.from('table_sessions').select('id,table_id,orders(total_amount,payment_status,status)').eq('status','active')
+    db.from('table_sessions').select('id,table_id').eq('status','active')
   ])
   if(tables.error||sessions.error)throw Error('Table list unavailable')
+  const balances=new Map<string,number>()
+  if(sessions.data.length){
+    const orders=await db.from('orders').select('table_session_id,total_amount')
+      .in('table_session_id',sessions.data.map(s=>s.id)).eq('order_type','dine_in')
+      .neq('payment_status','paid').not('status','in','("cancelled","rejected")')
+    if(orders.error)throw Error('Table balances unavailable')
+    for(const o of orders.data){
+      const key=o.table_session_id
+      balances.set(key,(balances.get(key)??0)+Math.round(Number(o.total_amount)*100))
+    }
+  }
   return tables.data.map(t=>{
     const current=sessions.data.find(s=>s.table_id===t.id)
-    const due=current?.orders.filter(o=>o.payment_status!=='paid'&&!['cancelled','rejected'].includes(o.status))
-      .reduce((n,o)=>n+Math.round(Number(o.total_amount)*100),0)??0
+    const due=current?balances.get(current.id)??0:0
     return {id:t.id,number:String(t.table_number),session:current?.id??null,balance:due}
   })
 }
