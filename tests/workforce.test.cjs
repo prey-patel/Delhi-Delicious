@@ -75,3 +75,63 @@ test('forgotten break requires explicit end and a second person',()=>{
  const [req]=run([p,r],'request',{...x,breakEnd:'2026-12-01T11:30'},worker,now+3*hour)
  assert.equal(run([p,r,req],'review',{id:req.id,note:'ok',approve:true},mgr,now+4*hour)[0].breaks[0].end,now+1.5*hour)
 })
+test('historical shift creation is owner-only and requires a reason, including recurring dates',()=>{
+ const x={employee:worker.id,start:'2026-11-30T10:00',end:'2026-11-30T18:00',weeks:10}
+ assert.throws(()=>run([p],'shift',x,mgr),/historical/)
+ assert.throws(()=>run([p],'shift',x,boss),/reason/)
+ const records=run([p],'shift',{...x,reason:'Correct published roster'},boss)
+ assert.equal(records.length,10)
+ assert.equal(records[0].reason,'Correct published roster')
+ assert.equal(records[0].start,instant(x.start))
+ assert.throws(()=>run([p,{kind:'period',locked:true,month:'2026-11'}],'shift',{...x,reason:'correction'},boss),/locked/)
+ assert.throws(()=>run([p],'shift',x,worker),/permission/)
+})
+test('bulk and selected weekdays preserve Warsaw time over DST and reject generated overlaps',()=>{
+ const x={employees:[worker.id,driver.id],start:'2027-03-26T22:00',end:'2027-03-27T06:00',repeat:'weekdays',weekdays:[0,4],until:'2027-03-29'}
+ const records=run([p],'shift',x,mgr)
+ assert.equal(records.length,4)
+ assert.deepEqual(records.map(r=>api.local(r.start)),['2027-03-26T22:00','2027-03-26T22:00','2027-03-29T22:00','2027-03-29T22:00'])
+ assert.throws(()=>run([p,records[3]],'shift',x,mgr),/overlap/)
+ assert.throws(()=>run([p],'shift',{...x,employees:[worker.id,worker.id]},mgr),/invalid/)
+ assert.throws(()=>run([p],'shift',{...x,start:'2027-03-28T02:15'},mgr),/dst/)
+ const daily=run([p],'shift',{...x,repeat:'daily',until:'2027-03-28'},mgr)
+ assert.equal(daily.length,6)
+})
+test('copy week keeps overnight dates, assigns new IDs and rejects conflicting or inactive recipients',()=>{
+ const r={...shift,start:instant('2026-12-01T22:00'),end:instant('2026-12-02T06:00')}
+ const x={source:'2026-11-30',target:'2026-12-07'}
+ const [copy]=run([p,r],'copyweek',x,mgr)
+ assert.notEqual(copy.id,r.id)
+ assert.equal(api.local(copy.start),'2026-12-08T22:00');assert.equal(api.local(copy.end),'2026-12-09T06:00')
+ assert.throws(()=>run([p,r,copy],'copyweek',x,mgr),/overlap/)
+ assert.throws(()=>run([p,r],'copyweek',{...x,target:'2026-12-08'},mgr),/weekstart/)
+})
+test('historical editing preserves identity and protects attendance and absences',()=>{
+ const old={...shift,start:now-24*hour,end:now-16*hour}
+ const x={id:old.id,employee:worker.id,start:'2026-11-30T11:00',end:'2026-11-30T18:00',reason:'Correct roster'}
+ const [changed]=run([p,old],'shift',x,boss)
+ assert.equal(changed.id,old.id)
+ assert.throws(()=>run([p,old],'shift',x,mgr),/historical/)
+ assert.throws(()=>run([p,old,{...record,shift:old.id}],'shift',x,boss),/attendance/)
+ assert.throws(()=>run([p,{...old,absent:true}],'cancel',{id:old.id,reason:'test'},boss),/attendance/)
+ assert.equal(run([p,old],'cancel',{id:old.id,reason:'Duplicate'},boss)[0].cancelled,true)
+})
+test('rest warnings are based on elapsed time and exclude cancelled shifts',()=>{
+ const a={...shift,end:now+8*hour},b={...shift,id:'b',start:a.end+10*hour,end:a.end+18*hour}
+ assert.deepEqual(api.restWarnings([a,b]),['s','b'])
+ assert.deepEqual(api.restWarnings([a,{...b,cancelled:true}]),[])
+ assert.deepEqual(api.restWarnings([a,{...b,start:a.end+11*hour}]),[])
+})
+test('calendar renders role-appropriate controls in English and Polish',()=>{
+ const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),mod={}
+ const load=name=>name==='lucide-react'?new Proxy({},{get:()=>()=>React.createElement('svg')}):require(name)
+ Function('exports','require',ts.transpileModule(fs.readFileSync('app/admin/workforce/schedule.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(mod,load)
+ const data={now,people:users.map(u=>({...u,full_name:u.role})),rows:[shift],policy:p,restWarnings:[]}
+ const render=(manager,owner,pl)=>renderToStaticMarkup(React.createElement(mod.default,{data:{...data,manager,owner},pl,busy:false,run:async()=>true}))
+ assert.match(render(true,true,false),/Copy weekly schedule/)
+ assert.match(render(true,true,false),/Reason for historical change/)
+ assert.match(render(true,false,true),/Kopiuj grafik tygodnia/)
+ assert.doesNotMatch(render(true,false,false),/Reason for historical change/)
+ assert.doesNotMatch(render(false,false,false),/Plan shifts|Copy weekly schedule/)
+ assert.match(render(false,false,false),/10:00.*18:00/)
+})
