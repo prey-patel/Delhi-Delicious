@@ -222,3 +222,59 @@ test('custom templates, forecast, contract targets and open shift approval',()=>
  const approval=run([p,slot,claim],'openreview',{id:claim.id,approve:true},mgr)
  assert.ok(approval.some(r=>r.kind==='shift'&&r.employee===driver.id));assert.ok(approval.some(r=>r.kind==='plan_version'))
 })
+
+test('availability reviews preserve the original, notify only approvers and respect access',()=>{
+ const input={weekday:0,from:'09:00',to:'22:00',available:true}
+ const [old,event]=run([p],'availability',input)
+ assert.deepEqual(notices([p,event],users,now).map(n=>n.recipient),[boss.id,mgr.id])
+ assert.throws(()=>run([p],'avpolicy',{review:true},mgr))
+ const [policy]=run([p],'avpolicy',{review:true},boss)
+ const [request]=run([policy,old],'availability',{...input,available:false})
+ const rows=[policy,old,request]
+ assert.equal(request.state,'pending')
+ assert.equal(visible(rows,driver).length,1)
+ assert.equal(visible(rows,boss).length,3)
+ assert.throws(()=>run(rows,'avreview',{id:request.id,approve:true}))
+ assert.throws(()=>run(rows,'availability',{...input,employee:worker.id},mgr),/pending/)
+ const [decision,rule]=run(rows,'avreview',{id:request.id,approve:true},mgr)
+ assert.equal(rule.id,old.id)
+ assert.equal(rule.available,false)
+ assert.equal(notices([policy,decision],users,now)[0].recipient,worker.id)
+ assert.throws(()=>run([policy,decision,rule],'avreview',{id:request.id,approve:true},boss))
+ assert.equal(run(rows,'avreview',{id:request.id,approve:false},boss).length,1)
+})
+test('Warsaw deadlines cover additions, recurring changes and removals, with manager override',()=>{
+ const input={start:'2026-12-07',period:'week',due:'2026-12-04T16:30'}
+ assert.throws(()=>run([p],'avdeadline',input))
+ assert.throws(()=>run([p],'avdeadline',{...input,due:'2026-12-07T10:00'},boss))
+ const [limit]=run([p],'avdeadline',input,boss)
+ assert.equal(limit.end,'2026-12-13')
+ assert.equal(run([p],'avdeadline',{...input,start:'2027-01-01',period:'month'},boss)[0].end,'2027-01-31')
+ const options={weekday:0,from:'09:00',to:'22:00',available:true}
+ const [rule]=run([p,limit],'availability',options)
+ const submit=x=>run([p,limit,rule],'availability',x,worker,limit.due)[0]
+ assert.equal(submit({id:rule.id,disabled:true}).state,'pending')
+ assert.equal(submit({...options,date:limit.end}).late,true)
+ assert.equal(submit({...options,date:'2026-12-14'}).kind,'availability')
+ assert.equal(run([p,limit],'availability',{...options,employee:worker.id},mgr,limit.due)[0].kind,'availability')
+})
+
+test('owner calendar counts submitted hours, applies date exceptions and hides team for employees',()=>{
+ const React=require('react'),{renderToStaticMarkup}=require('react-dom/server')
+ const load=(path,imports)=>{
+   const mod={}
+   const js=ts.transpileModule(fs.readFileSync('app/admin/workforce/'+path+'.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
+   Function('exports','require',js)(mod,id=>id==='lucide-react'?{ChevronLeft:()=>null,ChevronRight:()=>null}:imports[id]||require(id))
+   return mod
+ }
+ const common=load('planner-common',{})
+ const {AvailabilityBoard,availabilityIndex}=load('availability-board',{'./planner-common':common})
+ const rows=[{kind:'availability',employee:worker.id,weekday:0,available:true,preferred:true,from:'09:00',to:'22:00'},{kind:'availability',employee:worker.id,date:'2026-12-01',available:false}]
+ const lookup=availabilityIndex([...rows,{...rows[1],date:'2026-11-30'}])
+ assert.equal(lookup(worker.id,'2026-11-30').available,false)
+ assert.equal(lookup(worker.id,'2026-12-07').preferred,true)
+ const render=manager=>renderToStaticMarkup(React.createElement(AvailabilityBoard,{data:{now,manager,owner:manager,people:users.map(u=>({...u,full_name:u.role})),policy:p,rows},t:s=>s.split('|')[0]}))
+ const html=render(true)
+ for(const label of ['09:00–22:00','Preferred','Unavailable','Not submitted','1 / 1','0 / 1'])assert.ok(html.includes(label),label)
+ assert.ok(!render(false).includes('<table'))
+})
