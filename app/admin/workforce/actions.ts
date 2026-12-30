@@ -3,6 +3,8 @@ import {validateUserAccess} from '@/lib/auth/guards'
 import {snapshot,commit} from '@/lib/workforce/store'
 import {act,check,bounds,code,defaults,digest,earnings,local,notices,visible,restWarnings,plannedRows,coverage,forecast,instant,net,available} from '@/lib/workforce/model'
 import {randomBytes} from 'node:crypto'
+import {after} from 'next/server'
+import {dispatchScheduleEmails} from '@/lib/workforce/schedule-mail'
 import {cookies} from 'next/headers'
 import QRCode from 'qrcode'
 import {z} from 'zod'
@@ -89,6 +91,9 @@ export async function change(op:string,input:Record<string,unknown>,revision:num
    const key=op==='pair'?randomBytes(32).toString('hex'):''
    const changes=act(s.rows,s.people,s.actor,op,{...input,key},Date.now())
    await commit(s,s.actor,op,changes)
+   if(changes.some(r=>r.kind==='plan_notice'&&r.emailQueued)&&changes.some(r=>r.kind==='plan_version')){
+     after(async()=>{try{await dispatchScheduleEmails(s.db,s.site.id,changes)}catch{console.warn('Schedule email dispatch deferred')}})
+   }
    return {error:'',key}
  }catch(e){return failure(e)}
 }
