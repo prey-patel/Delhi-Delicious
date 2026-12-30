@@ -1,3 +1,4 @@
+import {dispatchScheduleEmails} from './schedule-mail'
 import {snapshot} from './store'
 import {notices} from './model'
 import {createAdminClient} from '@/lib/supabase/admin'
@@ -12,13 +13,15 @@ export async function remind(){
  if(error)throw error
  if(!lease?.length)return
  const {site,people,rows}=await snapshot()
- if(!rows.find(r=>r.kind==='policy')?.notify)return
+ const policy=rows.find(r=>r.kind==='policy')
+ if(policy?.enabled&&policy.scheduleEmail!==false)await dispatchScheduleEmails(db,site.id,rows).catch(()=>console.warn('Schedule email queue unavailable'))
+ if(!policy?.notify)return
  const due=notices(rows,people,now).filter(n=>people.some(u=>u.id===n.recipient&&u.is_active))
  if(!due.length)return
  const table=()=>db.from('workforce_notices')
  const {data:jobs,error:err}=await table().upsert(due.map(({recipient,key})=>({recipient,key,site:site.id})),{ignoreDuplicates:true}).select('key,recipient')
  if(err)throw err
- const {data:failed}=await table().select('key,recipient').eq('site',site.id).eq('delivered',false)
+ const {data:failed}=await table().select('key,recipient').eq('site',site.id).eq('delivered',false).not('key','like','mail-%')
    .lt('created_at',new Date(now-90000).toISOString()).gt('created_at',new Date(now-300000).toISOString()).limit(100)
  const batch=[...jobs,...(failed??[]).filter(j=>due.some(n=>n.key===j.key&&n.recipient===j.recipient))]
  const users=Array.from(new Set(batch.map(j=>j.recipient)))
