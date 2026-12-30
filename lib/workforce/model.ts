@@ -2,7 +2,7 @@ import {z} from 'zod'
 import {randomUUID,randomBytes,scryptSync,timingSafeEqual,createHash,createHmac} from 'node:crypto'
 export type Person={id:string;role:string;full_name:string|null;is_active:boolean}
 export type Row={id:string;kind:string;employee?:string;[k:string]:any}
-export const defaults={enabled:false,radius:100,early:15,late:10,missed:30,breakLimit:30,paid:false,earnings:true,swap:true,scheduleEmail:true,notify:true,kiosk:true,
+export const defaults={reviewAvailability:false,enabled:false,radius:100,early:15,late:10,missed:30,breakLimit:30,paid:false,earnings:true,swap:true,scheduleEmail:true,notify:true,kiosk:true,
   gps:true,qr:true,unscheduled:false,driver:true,planning:true,pay:true,tasks:true,minKitchen:1,minWaiter:1,minDriver:0}
 const count=(n:number)=>z.coerce.number().int().min(0).max(n)
 const flag=z.boolean()
@@ -205,16 +205,55 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    const breakMinutes=count(length-1).parse(x.breakMinutes??0)
    return [{...make('template',{}),...old,name:text(x.name),from,to,breakMinutes,color:z.enum(['saffron','blue','violet','rose','slate','teal']).parse(x.color),disabled:false}]
  }
+ if(op==='avpolicy'){
+   check(owner,'permission')
+   return [{...p,reviewAvailability:flag.parse(x.review)}]
+ }
+ if(op==='avdeadline'){
+   check(manager,'permission')
+   if(x.id){
+     const r=find('av_deadline',x.id);check(r)
+     return [{...r,disabled:true}]
+   }
+   const start=day(x.start),period=z.enum(['week','month']).parse(x.period)
+   check(start>=today&&(period==='week'?weekday(start)===0:start.endsWith('-01')),'invalid')
+   const end=period==='week'?calendarDay(start,6):calendarDay(calendarDay(start,32).slice(0,7)+'-01',-1)
+   const due=instant(x.due)
+   check(due>now&&due<instant(start+'T00:00'),'deadline')
+   const old=rows.find(r=>r.kind==='av_deadline'&&r.start===start&&r.period===period)
+   return [{...make('av_deadline',{}),...old,start,end,period,due,disabled:false}]
+ }
+ if(op==='avreview'){
+   const r=find('av_change',x.id)
+   check(manager&&r?.state==='pending','permission')
+   const approve=flag.parse(x.approve)
+   if(approve)person(r.employee!)
+   return [{...r,state:approve?'approved':'declined',reviewer:me,updated:now},...(approve?[r.proposal]:[])]
+ }
  if(op==='availability'){
    const id=person(x.employee??me).id;check(manager||id===me,'permission')
-   const old=x.id?find('availability',x.id):undefined;check(!x.id||old?.employee===id,'permission')
-   if(x.disabled===true){check(old);return [{...old,disabled:true}]}
+   const submit=(proposal:Row)=>{
+     const {date,weekday:wd}=proposal
+     const same=(r:Row)=>r.kind==='av_change'&&r.employee===id&&r.proposal.date===date&&r.proposal.weekday===wd
+     const pending=rows.find(r=>same(r)&&r.state==='pending')
+     check(!pending||!manager,'pending')
+     if(manager)return [proposal]
+     const late=rows.some(r=>r.kind==='av_deadline'&&!r.disabled&&r.due<=now&&r.end>=today&&(!date||date>=r.start&&date<=r.end))
+     const review=late||p.reviewAvailability||!!pending
+     const event={...make('av_change',{},id),...pending,proposal,late,updated:now,state:review?'pending':'applied'}
+     return review?[event]:[proposal,event]
+   }
+   if(x.disabled===true){
+     const old=find('availability',x.id);check(old?.employee===id&&!old.disabled,'permission')
+     return submit({...old,disabled:true})
+   }
    const date=x.date?day(x.date):null,weekdayValue=date?null:count(6).parse(x.weekday)
    const from=clock.parse(x.from),to=x.to==='24:00'?'24:00':clock.parse(x.to);check(to>from,'duration')
    const existing=rows.find(r=>r.kind==='availability'&&r.employee===id&&r.date===date&&r.weekday===weekdayValue&&!r.disabled)
-   check(!old||!existing||old.id===existing.id,'overlap')
+   check(!x.id||x.id===existing?.id,'permission')
    check([true,false,'true','false'].includes(x.available),'invalid')
-   return [{...make('availability',{},id),...existing,...old,employee:id,date,weekday:weekdayValue,from,to,available:x.available===true||x.available==='true',preferred:x.preferred===true||x.preferred==='true',disabled:false}]
+   const yes=x.available===true||x.available==='true'
+   return submit({...make('availability',{},id),...existing,employee:id,date,weekday:weekdayValue,from,to,available:yes,preferred:yes&&(x.preferred===true||x.preferred==='true'),disabled:false})
  }
  if(op==='staffing'){
    check(manager&&p.planning,'permission')
@@ -524,6 +563,8 @@ export function visible(rows:Row[],actor:Person){
    if(r.kind==='pin')return false
    if(r.kind==='policy')return true
    if(!p?.enabled)return false
+   if(r.kind==='av_deadline')return !r.disabled
+   if(r.kind==='av_change')return manager||r.employee===actor.id
    if(['entry','rate'].includes(r.kind))return owner||p.earnings&&p.pay&&actor.id===r.employee
    if(r.kind==='profile')return owner||actor.id===r.employee
    if(r.kind==='open_shift')return manager||r.state==='open'&&r.role===actor.role
@@ -543,6 +584,10 @@ export function notices(rows:Row[],people:Person[],now:number){
    if(r.kind==='post'&&now-r.created<86400000)people.filter(u=>u.is_active&&!rows.some(a=>a.ref===r.id&&a.employee===u.id)).forEach(u=>add(u.id,r,'post'))
    if(!r.employee)continue
    const id=r.employee
+   if(r.kind==='av_change'&&now-r.updated<86400000){
+     if(r.state==='pending'||r.state==='applied')tell(r,'avupdate')
+     else add(id,r,'avdecision')
+   }
    if(r.kind==='open_claim'&&r.state==='pending'&&rows.some(v=>v.id===r.ref&&v.state==='open'))tell(r,'open_claim')
    if(r.kind==='plan_notice'&&now-r.created<86400000&&!r.confirmed)add(id,r,'publish')
    if(r.kind==='request'&&r.state==='pending'){tell(r,'request');if(r.target&&!r.accepted)add(r.target,r,'swap')}
