@@ -1,5 +1,6 @@
 'use client';
 
+import {Receipt, Address, Payment, channel, money} from './order-ticket';
 import {menuName} from '@/lib/admin/menu-name';
 import { useLocale } from 'next-intl';
 
@@ -52,6 +53,10 @@ import {
 } from 'lucide-react';
 
 type Order = {
+  has_driver?:boolean;
+  driver_name?:string|null;
+  pos_cash?:number|null;
+  pos_card?:number|null;
   reference_code: string;
   id: string;
   customer_name: string;
@@ -119,6 +124,7 @@ type TimelineEvent = {
 };
 
 type Props = {
+  itemError?:boolean;
   order: Order;
   items: OrderItem[];
   timeline: TimelineEvent[];
@@ -152,6 +158,7 @@ type Props = {
 export default function OrderDetailsClient({
   order,
   items,
+  itemError,
   timeline,
   crmStats,
   pastOrders,
@@ -269,8 +276,7 @@ export default function OrderDetailsClient({
 
   const isTakeaway = order.order_type === 'takeaway';
   const mappedStatus = mapDbStatusToKey(order.status);
-  const isDeliveryUnresolved =
-    order.order_type === 'delivery' && Number(order.delivery_fee) === 0;
+
 
   const getLoyaltyTier = (orderCount: number) => {
     if (orderCount >= 50) {
@@ -413,7 +419,7 @@ export default function OrderDetailsClient({
   // Format dates
   const formatDateTime = (dateStr: string) => {
     const d = new Date(dateStr);
-    return d.toLocaleString('en-GB', {
+    return d.toLocaleString(locale==='pl'?'pl-PL':'en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -433,309 +439,34 @@ export default function OrderDetailsClient({
     });
   };
 
-  // SLA Calculations and Card Renderer
-  const renderSlaTrackerCard = () => {
-    const isDelivery = order.order_type === 'delivery';
-    const trackerTitle = isDelivery ? t('slaTrackerTitleDelivery' as any) : t('slaTrackerTitleTakeaway' as any);
-    
-    const isPending = order.status === 'pending';
-    const isCancelled = order.status === 'cancelled';
-    const isRejected = order.status === 'rejected';
-    const isCompleted = order.status === 'completed';
 
-    const createdTimeStr = formatDateTime(order.created_at);
-
-    const formatTimeWarsaw = (dateStr: string | null) => {
-      if (!dateStr) return '--:--';
-      return new Date(dateStr).toLocaleTimeString('en-GB', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-        timeZone: 'Europe/Warsaw',
-      });
-    };
-
-    if (isPending) {
-      return (
-        <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-4">
-          <div className="flex justify-between items-center border-b border-border pb-3">
-            <h3 className="text-lg font-serif font-bold text-primary tracking-wide">
-              {trackerTitle}
-            </h3>
-            <span className="bg-muted border border-border text-muted-foreground font-bold px-2.5 py-1 rounded text-[10px] uppercase tracking-wider">
-              {t('slaStatusAwaiting' as any)}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaOrderPlaced' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{createdTimeStr}</span>
-            </div>
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1 flex items-center justify-center text-muted-foreground/50 italic">
-              {t('slaNotAvailable' as any)}
-            </div>
-          </div>
-        </PremiumCard>
-      );
-    }
-
-    if (isRejected || (isCancelled && !order.approved_at)) {
-      return (
-        <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-4">
-          <div className="flex justify-between items-center border-b border-border pb-3">
-            <h3 className="text-lg font-serif font-bold text-primary tracking-wide">
-              {trackerTitle}
-            </h3>
-            <span className="bg-red-500/10 border border-red-500/30 text-red-500 font-bold px-2.5 py-1 rounded text-[10px] uppercase tracking-wider">
-              {isRejected ? t('slaStatusRejected' as any) : t('slaStatusCancelled' as any)}
-            </span>
-          </div>
-          <div className="p-3.5 bg-background border border-border rounded-lg text-xs space-y-1">
-            <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-              {t('slaOrderPlaced' as any)}
-            </span>
-            <span className="font-semibold text-foreground">{createdTimeStr}</span>
-          </div>
-        </PremiumCard>
-      );
-    }
-
-    const approvedTime = order.approved_at ? new Date(order.approved_at) : new Date(order.created_at);
-    const targetTime = order.estimated_time ? new Date(order.estimated_time) : null;
-
-    if (!targetTime) {
-      return null;
-    }
-
-    const approvedTimeStr = formatDateTime(approvedTime.toISOString());
-    const targetTimeStr = formatDateTime(targetTime.toISOString());
-    const targetTimeOnlyStr = formatTime(targetTime.toISOString());
-
-    const allocatedMins = Math.round((targetTime.getTime() - approvedTime.getTime()) / 60000);
-
-    let badgeClass = '';
-    let badgeText = '';
-    let progressPercent = 0;
-    let progressBarColor = 'bg-primary';
-    let slaPerformanceText = '';
-    let slaPerformanceColor = '';
-    let elapsedMinsLabel = '';
-
-    const now = new Date();
-
-    if (isCompleted && order.completed_at) {
-      const completedTime = new Date(order.completed_at);
-      const completedTimeStr = formatDateTime(completedTime.toISOString());
-
-      const actualDurationMins = Math.round((completedTime.getTime() - approvedTime.getTime()) / 60000);
-      const diffMins = Math.round((completedTime.getTime() - targetTime.getTime()) / 60000);
-
-      elapsedMinsLabel = `${actualDurationMins} min`;
-
-      if (diffMins > 0) {
-        badgeClass = 'bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400';
-        badgeText = t('slaStatusLate' as any, { mins: diffMins });
-        slaPerformanceText = t('slaRatingBreached' as any);
-        slaPerformanceColor = 'text-red-500 font-bold';
-        progressBarColor = 'bg-red-500';
-        progressPercent = 100;
-      } else if (diffMins < 0) {
-        badgeClass = 'bg-green-500/10 border border-green-500/30 text-green-600 dark:text-green-400';
-        badgeText = t('slaStatusEarly' as any, { mins: Math.abs(diffMins) });
-        slaPerformanceText = t('slaRatingExcellent' as any);
-        slaPerformanceColor = 'text-green-600 dark:text-green-400 font-bold';
-        progressBarColor = 'bg-green-600';
-        progressPercent = Math.min(100, Math.max(0, (actualDurationMins / allocatedMins) * 100));
-      } else {
-        badgeClass = 'bg-green-500/10 border border-green-500/30 text-green-600 dark:text-green-400';
-        badgeText = t('slaStatusOnTime' as any);
-        slaPerformanceText = t('slaRatingOnTime' as any);
-        slaPerformanceColor = 'text-green-600 dark:text-green-400 font-bold';
-        progressBarColor = 'bg-green-600';
-        progressPercent = 100;
-      }
-
-      return (
-        <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row justify-between sm:items-center border-b border-border pb-3 gap-2">
-            <div className="flex items-center gap-2">
-              <Timer className="w-5 h-5 text-primary flex-shrink-0" />
-              <h3 className="text-lg font-serif font-bold text-primary tracking-wide">
-                {trackerTitle}
-              </h3>
-            </div>
-            <span className={`font-bold px-2.5 py-1 rounded text-[10px] uppercase tracking-wider ${badgeClass}`}>
-              {badgeText}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaOrderPlaced' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{createdTimeStr}</span>
-            </div>
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaOrderConfirmed' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{approvedTimeStr}</span>
-            </div>
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaTargetTime' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{targetTimeStr}</span>
-            </div>
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaActualTime' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{completedTimeStr}</span>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex justify-between items-center text-[10px]">
-              <span className="text-muted-foreground/60">{t('slaAllocatedTime' as any)}: <strong className="text-foreground">{allocatedMins} min</strong></span>
-              <span className="text-muted-foreground/60">{t('slaElapsedTime' as any)}: <strong className="text-foreground">{elapsedMinsLabel}</strong></span>
-            </div>
-            <div className="w-full bg-border rounded-full h-2.5 overflow-hidden">
-              <div 
-                className={`h-full ${progressBarColor} transition-all duration-500`} 
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <div className="flex justify-between items-center text-[10px]">
-              <span className="text-muted-foreground/40 font-mono">{formatTimeWarsaw(order.approved_at)}</span>
-              <span className="text-muted-foreground/40 font-mono">{targetTimeOnlyStr}</span>
-            </div>
-          </div>
-
-          <div className="p-3.5 bg-background border border-border rounded-lg flex justify-between items-center text-xs">
-            <span className="text-muted-foreground/60 font-semibold uppercase text-[9px] tracking-wider">{t('slaRating' as any)}</span>
-            <span className={slaPerformanceColor}>{slaPerformanceText}</span>
-          </div>
-        </PremiumCard>
-      );
-    } else {
-      const elapsedDurationMins = Math.round((now.getTime() - approvedTime.getTime()) / 60000);
-      const diffMins = Math.round((now.getTime() - targetTime.getTime()) / 60000);
-
-      elapsedMinsLabel = `${elapsedDurationMins} min`;
-
-      if (diffMins > 0) {
-        badgeClass = 'bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 animate-pulse';
-        badgeText = t('slaActiveOverdue' as any, { mins: diffMins });
-        slaPerformanceText = t('slaRatingBreached' as any);
-        slaPerformanceColor = 'text-red-500 font-bold';
-        progressBarColor = 'bg-red-500';
-        progressPercent = 100;
-      } else {
-        const remainingMins = Math.abs(diffMins);
-        badgeClass = 'bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400';
-        badgeText = t('slaActiveRemaining' as any, { mins: remainingMins });
-        slaPerformanceText = t('slaPendingCompletion' as any);
-        slaPerformanceColor = 'text-blue-500 font-bold';
-        progressBarColor = 'bg-blue-500';
-        progressPercent = Math.min(100, Math.max(0, (elapsedDurationMins / allocatedMins) * 100));
-      }
-
-      return (
-        <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row justify-between sm:items-center border-b border-border pb-3 gap-2">
-            <div className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-primary flex-shrink-0" />
-              <h3 className="text-lg font-serif font-bold text-primary tracking-wide">
-                {trackerTitle}
-              </h3>
-            </div>
-            <span className={`font-bold px-2.5 py-1 rounded text-[10px] uppercase tracking-wider ${badgeClass}`}>
-              {badgeText}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaOrderPlaced' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{createdTimeStr}</span>
-            </div>
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaOrderConfirmed' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{approvedTimeStr}</span>
-            </div>
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaTargetTime' as any)}
-              </span>
-              <span className="font-semibold text-foreground">{targetTimeStr}</span>
-            </div>
-            <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-              <span className="text-[9px] uppercase tracking-widest text-muted-foreground/60 block font-semibold">
-                {t('slaActualTime' as any)}
-              </span>
-              <span className="font-medium text-muted-foreground/50 italic">{t('slaPendingCompletion' as any)}</span>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex justify-between items-center text-[10px]">
-              <span className="text-muted-foreground/60">{t('slaAllocatedTime' as any)}: <strong className="text-foreground">{allocatedMins} min</strong></span>
-              <span className="text-muted-foreground/60">{t('slaElapsedTime' as any)}: <strong className="text-foreground">{elapsedMinsLabel}</strong></span>
-            </div>
-            <div className="w-full bg-border rounded-full h-2.5 overflow-hidden">
-              <div 
-                className={`h-full ${progressBarColor} transition-all duration-500`} 
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <div className="flex justify-between items-center text-[10px]">
-              <span className="text-muted-foreground/40 font-mono">{formatTimeWarsaw(order.approved_at)}</span>
-              <span className="text-muted-foreground/40 font-mono">{targetTimeOnlyStr}</span>
-            </div>
-          </div>
-
-          <div className="p-3.5 bg-background border border-border rounded-lg flex justify-between items-center text-xs">
-            <span className="text-muted-foreground/60 font-semibold uppercase text-[9px] tracking-wider">{t('slaRating' as any)}</span>
-            <span className={slaPerformanceColor}>{slaPerformanceText}</span>
-          </div>
-        </PremiumCard>
-      );
-    }
-  };
-
+  const pl=locale==='pl'
+  const txt=(en:string,pol:string)=>pl?pol:en
+  const delivery=order.order_type==='delivery'
+  const terminal=['completed','rejected','cancelled'].includes(order.status)
+  const elapsed=(start:string|null,end:string|null)=>{
+    if(!start||!end)return '—'
+    const seconds=Math.round((Date.parse(end)-Date.parse(start))/1000)
+    if(seconds<0||!Number.isFinite(seconds))return '—'
+    return seconds<60?seconds+' s':Math.round(seconds/60)+' min'
+  }
+  const difference=order.estimated_time&&order.completed_at?
+    Math.round((Date.parse(order.completed_at)-Date.parse(order.estimated_time))/60000):null
+  const typeLabel=channel(order,pl)
+  const actionable=!terminal&&!(delivery&&order.status==='ready_for_pickup')
   return (
-    <div className="space-y-6 font-sans relative">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5 gap-4">
-        <div className="flex items-center gap-3">
-          <Link href="/admin/orders">
-            <Button className="border border-border bg-background text-muted-foreground hover:text-foreground text-xs p-2.5">
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-serif font-bold text-primary">
-              {t('details')}
-            </h1>
-            <p className="text-[10px] text-muted-foreground/60 font-mono mt-0.5 select-all">
-              Ref: {order.reference_code}
-            </p>
+    <div className="ot-details">
+      <Link className="ot-back" href="/admin/orders"><ArrowLeft size={17}/>{t('backToOrders')}</Link>
+      <header className="ot-row ot-heading">
+        <div>
+          <div className="ot-row">
+            <h1>{txt('Order','Zamówienie')} {order.reference_code}</h1>
+            <StatusPill status={getStatusPillType(order.status)} label={t(('status.'+mappedStatus) as any)}/>
           </div>
+          <p>{typeLabel} · {formatDateTime(order.created_at)}</p>
         </div>
-        <StatusPill
-          status={getStatusPillType(order.status)}
-          label={t(`status.${mappedStatus}` as any)}
-        />
-      </div>
-
+        <div className="ot-amount"><strong>{money(order.total_amount,pl)}</strong><Payment order={order}/></div>
+      </header>
       {/* Alerts */}
       {errorMessage && (
         <div className="p-3 text-xs bg-red-500/10 border border-red-500/30 rounded text-red-600 [.admin-theme_&]:text-red-800 dark:text-red-400 text-center leading-relaxed">
@@ -755,481 +486,8 @@ export default function OrderDetailsClient({
         </div>
       )}
 
-      {/* Main Grid Layout */}
-      <div className="edit-canvas receipt">
-        {/* Left Column — Customer + Items (7 cols) */}
-        <div className="space-y-6">
-          {/* Order Items */}
-          <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-5">
-            <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-border pb-2">
-              {t('items')} ({items.length})
-            </h3>
 
-            <div className="space-y-3">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex justify-between items-start gap-4 p-3.5 bg-background border border-border rounded text-xs"
-                >
-                <div className="space-y-1">
-                    <span className="font-semibold text-foreground text-sm">
-                      {menuName(locale, item.item_name_en, item.item_name_pl)}
-                    </span>
-                    <span className="text-muted-foreground/60 block text-[10px] font-mono">
-                      {item.quantity} × {Number(item.unit_price).toFixed(2)} PLN
-                    </span>
-                    {item.customer_notes && (
-                      <span className="text-[10px] text-primary/75 italic leading-tight block pt-0.5">
-                        * {item.customer_notes}
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-bold text-foreground font-mono whitespace-nowrap">
-                    {Number(item.line_total).toFixed(2)} PLN
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Pricing Summary */}
-            <div className="space-y-3 pt-4 border-t border-border text-xs">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-primary">
-                {t('pricingSummary')}
-              </h4>
-
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t('subtotal')}</span>
-                <span className="font-mono">{Number(order.items_subtotal).toFixed(2)} PLN</span>
-              </div>
-
-              {Number(order.packaging_total) > 0 && (
-                <div className="flex justify-between text-muted-foreground">
-                  <span>{t('packagingFee')}</span>
-                  <span className="font-mono">{Number(order.packaging_total).toFixed(2)} PLN</span>
-                </div>
-              )}
-
-              {order.order_type === 'delivery' && (
-                <div className="flex justify-between items-start gap-1">
-                  <span className="text-muted-foreground">{t('deliveryFee')}</span>
-                  {isDeliveryUnresolved ? (
-                    <span className="text-primary font-bold italic">
-                      {t('deliveryFeeTbd')}
-                    </span>
-                  ) : (
-                    <span className="font-mono text-foreground font-semibold">
-                      {Number(order.delivery_fee).toFixed(2)} PLN
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div className="flex justify-between text-foreground font-bold text-sm pt-3 border-t border-border">
-                <span>{isDeliveryUnresolved ? t('estimatedTotal') : t('finalTotal')}</span>
-                <span className="text-primary font-mono text-base font-bold">
-                  {Number(order.total_amount).toFixed(2)} PLN
-                </span>
-              </div>
-            </div>
-          </PremiumCard>
-          {/* SLA Tracker Card */}
-          {renderSlaTrackerCard()}
-
-          {/* Customer Review Card (If available) */}
-          {review && (
-            <PremiumCard hoverable={false} className="border-primary/20 bg-primary/5 p-6 space-y-4">
-              <h3 className="text-sm font-serif font-bold text-primary uppercase tracking-widest border-b border-primary/20 pb-2 flex items-center gap-2">
-                <Star className="w-4 h-4 text-primary fill-current" />
-                Customer Rating
-              </h3>
-              <div className="flex items-center space-x-1.5">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <Star
-                    key={star}
-                    className={`w-5 h-5 fill-current ${
-                      star <= review.rating ? 'text-primary' : 'text-zinc-700'
-                    }`}
-                  />
-                ))}
-                <span className="text-xs font-mono font-bold text-primary ml-2 uppercase tracking-widest">
-                  {review.rating} / 5 Stars
-                </span>
-              </div>
-              {review.comment && (
-                <div className="p-3 bg-black/40 border border-primary/10 rounded-lg text-xs text-muted-foreground italic leading-relaxed">
-                  &quot;{review.comment}&quot;
-                </div>
-              )}
-            </PremiumCard>
-          )}
-
-          {/* Customer Details */}
-          <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-5">
-            <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-border pb-2">
-              {t('customerDetails')}
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Name */}
-              <div className="p-3.5 bg-background border border-border rounded-lg flex gap-3 items-center">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-primary/20 flex items-center justify-center text-primary flex-shrink-0">
-                  <User className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('name')}
-                  </span>
-                  <span className="text-sm font-semibold text-foreground">
-                    {order.customer_name}
-                  </span>
-                </div>
-              </div>
-
-              {/* Phone */}
-              <div className="p-3.5 bg-background border border-border rounded-lg flex gap-3 items-center">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-primary/20 flex items-center justify-center text-primary flex-shrink-0">
-                  <Phone className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('phone')}
-                  </span>
-                  <span className="text-sm font-semibold text-foreground">
-                    {order.customer_phone}
-                  </span>
-                </div>
-              </div>
-
-              {/* Email */}
-              <div className="p-3.5 bg-background border border-border rounded-lg flex gap-3 items-center">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-border flex items-center justify-center text-primary flex-shrink-0">
-                  <Mail className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('email')}
-                  </span>
-                  <span className="text-sm font-semibold text-foreground break-all">
-                    {order.customer_email}
-                  </span>
-                </div>
-              </div>
-
-              {/* Order Type */}
-              <div className="p-3.5 bg-background border border-border rounded-lg flex gap-3 items-center">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-border flex items-center justify-center text-primary flex-shrink-0">
-                  <ShoppingBag className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('orderType')}
-                  </span>
-                  <span className="text-sm font-semibold text-foreground capitalize">
-                    {order.order_type === 'dine_in' 
-                      ? `Dine-In (Table #${order.table_number})` 
-                      : order.order_type}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Delivery Address (if delivery) */}
-            {order.order_type === 'delivery' && (
-              <div className="p-4 bg-background border border-border rounded-lg flex gap-3 items-start">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-border flex items-center justify-center text-primary flex-shrink-0 mt-0.5">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('deliveryAddress')}
-                  </span>
-                  <span className="text-sm font-medium text-foreground leading-relaxed">
-                    {order.delivery_address}
-                    {order.delivery_apartment && `, ${order.delivery_apartment}`}
-                    {order.delivery_postal_code && `, ${order.delivery_postal_code}`}
-                    {order.delivery_city && ` ${order.delivery_city}`}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Delivery Intelligence Card */}
-            {order.order_type === 'delivery' && (
-              <div className="p-4 bg-primary/5 border border-primary/20 rounded-lg space-y-4">
-                <div className="flex justify-between items-center border-b border-primary/10 pb-2">
-                  <span className="text-xs font-serif font-bold text-primary flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-primary" />
-                    Delivery Address Intelligence
-                  </span>
-                  {order.delivery_geocoding_status ? (
-                    <span className={`text-[9px] uppercase font-semibold tracking-widest px-2 py-0.5 rounded border ${
-                      order.delivery_geocoding_status === 'success'
-                        ? 'bg-green-500/10 border-green-500/30 text-green-400'
-                        : order.delivery_geocoding_status === 'partial'
-                        ? 'bg-blue-500/10 border-blue-500/30 text-blue-400'
-                        : 'bg-red-500/10 border-red-500/30 text-red-400'
-                    }`}>
-                      {order.delivery_geocoding_status.replace(/_/g, ' ')}
-                    </span>
-                  ) : (
-                    <span className="text-[9px] uppercase font-semibold tracking-widest px-2 py-0.5 rounded border bg-yellow-500/10 border-yellow-500/30 text-yellow-400">
-                      Not Attempted
-                    </span>
-                  )}
-                </div>
-
-                {/* Formatted address & coordinates */}
-                <div className="space-y-1.5 text-xs bg-background/40 p-3 rounded-md border border-border/40">
-                  {order.delivery_geocoded_address ? (
-                    <div>
-                      <strong className="text-muted-foreground/60 text-[9px] uppercase block tracking-wider mb-0.5">Geocoded Address</strong>
-                      <span className="text-foreground/90 font-medium leading-relaxed">{order.delivery_geocoded_address}</span>
-                    </div>
-                  ) : (
-                    <div className="text-yellow-600 [.admin-theme_&]:text-yellow-800 dark:text-yellow-400 font-medium italic">
-                      Geocoded address is not verified yet.
-                    </div>
-                  )}
-                  {order.delivery_latitude && order.delivery_longitude && (
-                    <div className="text-[9px] text-muted-foreground/50 font-mono mt-1 pt-1 border-t border-border/20">
-                      Coordinates: {Number(order.delivery_latitude).toFixed(7)}, {Number(order.delivery_longitude).toFixed(7)}
-                    </div>
-                  )}
-                </div>
-
-                {/* Route Metrics */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Car metrics */}
-                  <div className="p-3 bg-background border border-border rounded-lg space-y-1">
-                    <span className="text-[9px] uppercase tracking-widest text-muted-foreground/50 font-semibold block">Driving (Car)</span>
-                    {order.delivery_distance_car_meters !== null && order.delivery_distance_car_meters !== undefined ? (
-                      <div className="text-sm font-bold text-foreground font-mono">
-                        {(order.delivery_distance_car_meters / 1000).toFixed(2)} km
-                        <span className="text-muted-foreground/60 font-normal text-xs ml-1.5 font-sans">
-                          · {Math.ceil(order.delivery_duration_car_seconds! / 60)} min
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-red-500 italic block font-medium">Distance unavailable</span>
-                    )}
-                  </div>
-
-                  {/* Walking metrics */}
-                  <div className="p-3 bg-background border border-border rounded-lg space-y-1">
-                    <span className="text-[9px] uppercase tracking-widest text-muted-foreground/50 font-semibold block">Walking (Pedestrian)</span>
-                    {order.delivery_distance_walk_meters !== null && order.delivery_distance_walk_meters !== undefined ? (
-                      <div className="text-sm font-bold text-foreground font-mono">
-                        {(order.delivery_distance_walk_meters / 1000).toFixed(2)} km
-                        <span className="text-muted-foreground/60 font-normal text-xs ml-1.5 font-sans">
-                          · {Math.ceil(order.delivery_duration_walk_seconds! / 60)} min
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-red-500 italic block font-medium">Distance unavailable</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Suggested Delivery Fee */}
-                <div className="p-3.5 bg-background border border-border rounded-lg flex justify-between items-center text-xs">
-                  <div>
-                    <span className="text-[9px] uppercase tracking-widest text-muted-foreground/50 font-bold block">Suggested Fee</span>
-                    <span className="text-[9px] text-muted-foreground/40 leading-none">Guidance only, does not alter final billing</span>
-                  </div>
-                  <span className="text-sm font-mono font-bold text-primary">
-                    {order.suggested_delivery_fee_amount !== null && order.suggested_delivery_fee_amount !== undefined
-                      ? `${(order.suggested_delivery_fee_amount / 100).toFixed(2)} PLN`
-                      : (locale === 'en' ? 'TBD / No Rule Match' : 'Do ustalenia / Brak pasującej reguły')}
-                  </span>
-                </div>
-
-                {/* Warning / Error */}
-                {order.delivery_distance_error && (
-                  <div className="p-3 bg-red-500/5 border border-red-500/20 rounded-md text-[10px] text-red-400 leading-relaxed flex items-start gap-2 select-text">
-                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-red-500 mt-0.5" />
-                    <div>
-                      <strong className="block font-bold mb-0.5">Distance Calculation Warning</strong>
-                      {order.delivery_distance_error}
-                      <p className="mt-1 font-light text-muted-foreground/80">Please check the address manually. Do not display 0 km or 0 min.</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Recalculate Trigger */}
-                <div className="flex justify-between items-center pt-2 border-t border-primary/10 text-[10px]">
-                  <span className="text-muted-foreground/40 font-mono">
-                    {order.delivery_distance_calculated_at 
-                      ? `Updated: ${new Date(order.delivery_distance_calculated_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Warsaw' })}` 
-                      : 'Never calculated'}
-                  </span>
-                  <Button
-                    type="button"
-                    onClick={handleRecalculateDistance}
-                    disabled={isRecalculating}
-                    className="border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 h-auto"
-                  >
-                    {isRecalculating ? 'Calculating...' : 'Recalculate distance'}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {/* Payment */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-3.5 bg-background border border-border rounded-lg flex gap-3 items-center">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-border flex items-center justify-center text-primary flex-shrink-0">
-                  <CreditCard className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('paymentMethod')}
-                  </span>
-                  <span className="text-sm font-semibold text-foreground capitalize">
-                    {order.payment_method.replace(/_/g, ' ')}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 bg-background border border-border rounded-lg flex gap-3 items-center">
-                <div className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${
-                  order.payment_status === 'paid'
-                    ? 'bg-green-500/10 border border-border text-green-400'
-                    : 'bg-yellow-500/10 border border-border text-yellow-500'
-                }`}>
-                  {order.payment_status === 'paid' ? (
-                    <CheckCircle className="w-4 h-4" />
-                  ) : (
-                    <Clock className="w-4 h-4" />
-                  )}
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('paymentStatus')}
-                  </span>
-                   <span className={`text-sm font-bold uppercase tracking-wider ${
-                    order.payment_status === 'paid' ? 'text-green-600 [.admin-theme_&]:text-green-800 dark:text-green-400' : 'text-yellow-600 [.admin-theme_&]:text-yellow-800 dark:text-yellow-400'
-                  }`}>
-                    {order.payment_status}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Customer Notes */}
-            {order.customer_notes && (
-              <div className="p-4 bg-background border border-border rounded-lg flex gap-3 items-start sm:col-span-2">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-primary/20 flex items-center justify-center text-primary flex-shrink-0 mt-0.5">
-                  <MessageSquare className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('customerNotes')}
-                  </span>
-                  <p className="text-xs text-foreground/90 leading-relaxed italic mt-0.5">
-                    &quot;{order.customer_notes}&quot;
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Rejection / Cancellation Reason */}
-            {order.status === 'rejected' && order.rejection_reason && (
-              <div className="p-4 rounded border border-red-500/25 bg-red-500/5 text-xs text-red-300/90 space-y-1">
-                <span className="font-bold uppercase tracking-wider text-[9px] block text-red-400 flex items-center gap-1.5">
-                  <XCircle className="w-3.5 h-3.5" />
-                  Rejection Reason
-                </span>
-                <p className="italic font-light">&quot;{order.rejection_reason}&quot;</p>
-              </div>
-            )}
-            {order.status === 'cancelled' && order.cancellation_reason && (
-              <div className="p-4 rounded border border-orange-500/25 bg-orange-500/5 text-xs text-orange-300/90 space-y-1">
-                <span className="font-bold uppercase tracking-wider text-[9px] block text-orange-400 flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Cancellation Reason
-                </span>
-                <p className="italic font-light">&quot;{order.cancellation_reason}&quot;</p>
-              </div>
-            )}
-
-            {/* Order Created */}
-            <div className="pt-2 border-t border-primary/10">
-              <div className="p-3.5 bg-background border border-border rounded-lg flex gap-3 items-center">
-                <div className="w-9 h-9 rounded-full bg-primary/5 border border-border flex items-center justify-center text-primary flex-shrink-0">
-                  <Calendar className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">
-                    {t('orderCreated')}
-                  </span>
-                  <span className="text-xs font-medium text-foreground">
-                    {formatDateTime(order.created_at)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </PremiumCard>
-
-          {crmStats && (
-            <PremiumCard hoverable={false} className="border-primary/25 bg-card p-6 space-y-5">
-              <div className="flex justify-between items-center border-b border-border pb-2">
-                <h3 className="text-lg font-serif font-bold text-primary tracking-wide">
-                  Customer Lifetime Metrics (CRM)
-                </h3>
-                <span className={`text-[10px] uppercase font-bold tracking-widest px-2.5 py-1 rounded border ${getLoyaltyTier(crmStats.totalOrders).badgeClass}`}>
-                  {getLoyaltyTier(crmStats.totalOrders).label} Tier
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {/* Total Orders */}
-                <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Total Completed Orders</span>
-                  <span className="text-xl font-bold text-foreground font-mono">{crmStats.totalOrders}</span>
-                </div>
-
-                {/* Lifetime Value */}
-                <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Lifetime Value (LTV)</span>
-                  <span className="text-xl font-bold text-primary font-mono">{crmStats.ltv.toFixed(2)} PLN</span>
-                </div>
-
-                {/* Average Order Value */}
-                <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Average Order Value (AOV)</span>
-                  <span className="text-xl font-bold text-foreground font-mono">{crmStats.aov.toFixed(2)} PLN</span>
-                </div>
-              </div>
-
-              {/* Favorite Dishes */}
-              {favoriteDishes && favoriteDishes.length > 0 && (
-                <div className="space-y-2 pt-2">
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Favorite Dishes</span>
-                  <div className="grid grid-cols-1 gap-2">
-                    {favoriteDishes.map((dish, i) => (
-                      <div key={i} className="flex justify-between items-center px-3 py-2 bg-background border border-border rounded text-xs">
-                        <span className="font-semibold text-foreground/90">{menuName(locale, dish.nameEn, dish.namePl)}</span>
-                        <span className="font-mono text-primary font-bold text-[10px] px-2 py-0.5 rounded bg-primary/10 border border-primary/10">{dish.count} ordered</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </PremiumCard>
-          )}
-
-
-        </div>
-
-        {/* Right Column — Timeline + Actions (5 cols) */}
-        <div className="editor-preview space-y-6">
-          {/* Action Buttons */}
-          <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-4">
-            <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-border pb-2">
-              {t('actions')}
-            </h3>
-
-            <div className="flex flex-wrap gap-2">
+      {actionable&&<div className="ot-controls ot-actions">
               {/* Confirm */}
               {order.status === 'pending' && (
                 <>
@@ -1243,7 +501,7 @@ export default function OrderDetailsClient({
                   <Button
                     onClick={() => setModalType('reject')}
                     disabled={isPending}
-                    className="border border-red-500/25 bg-transparent hover:bg-red-500/10 text-red-400 font-bold text-[10px] uppercase tracking-wider px-4 py-2"
+                    variant="outline" className="border border-red-500/25 bg-transparent hover:bg-red-500/10 text-red-400 font-bold text-[10px] uppercase tracking-wider px-4 py-2"
                   >
                     {t('rejectButton')}
                   </Button>
@@ -1300,106 +558,125 @@ export default function OrderDetailsClient({
                 <Button
                   onClick={() => setModalType('cancel')}
                   disabled={isPending}
-                  className="border border-red-500/25 bg-transparent hover:bg-red-500/10 text-red-400 font-bold text-[10px] uppercase tracking-wider px-4 py-2"
+                  variant="outline" className="border border-red-500/25 bg-transparent hover:bg-red-500/10 text-red-400 font-bold text-[10px] uppercase tracking-wider px-4 py-2"
                 >
                   {t('cancelButton')}
                 </Button>
               )}
 
-              {/* No actions available for terminal states */}
-              {['completed', 'rejected', 'cancelled'].includes(order.status) && (
-                <p className="text-[10px] text-muted-foreground/50 italic w-full">
-                  No further actions available for this order.
-                </p>
-              )}
+      </div>}
+      <div className="ot-columns">
+        <section className="ot-sheet ot-guest">
+          <h2><User size={19}/>{order.customer_name}</h2>
+          {order.customer_phone&&<a className="ot-link" href={'tel:'+order.customer_phone}><Phone size={16}/>{order.customer_phone}</a>}
+          {order.customer_email&&<a className="ot-link" href={'mailto:'+order.customer_email}><Mail size={16}/>{order.customer_email}</a>}
+          <Address order={order}/>
+          {delivery&&<>
+            <div className="ot-row ot-route">
+              <strong>{txt('Driver','Kierowca')} · {order.driver_name||(order.has_driver?txt('Assigned','Przypisany'):txt('Unassigned','Nieprzypisany'))}</strong>
+              {order.delivery_distance_car_meters!=null&&<span>{(order.delivery_distance_car_meters/1000).toFixed(1)} km
+                {order.delivery_duration_car_seconds!=null&&' · '+Math.ceil(order.delivery_duration_car_seconds/60)+' min'}</span>}
             </div>
-          </PremiumCard>
-
-          {/* Timeline */}
-          <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-6">
-            <h3 className="text-lg font-serif font-bold text-primary tracking-wide border-b border-border pb-2">
-              {t('orderTimeline')}
-            </h3>
-
-            <div className="relative pl-6 space-y-6 border-l border-border py-1">
-              {timeline.map((event, idx) => {
-                const eventMappedStatus =
-                  event.new_status === 'approved' ? 'confirmed' : event.new_status;
-                const isLast = idx === timeline.length - 1;
-                const dotColor = isLast
-                  ? event.new_status === 'approved' ||
-                    event.new_status === 'confirmed' ||
-                    event.new_status === 'completed' ||
-                    event.new_status === 'ready_for_pickup'
-                    ? 'bg-green-500 ring-4 ring-green-500/20 border-green-400'
-                    : event.new_status === 'rejected'
-                    ? 'bg-red-500 ring-4 ring-red-500/20 border-red-400'
-                    : event.new_status === 'cancelled'
-                    ? 'bg-orange-500 ring-4 ring-orange-500/20 border-orange-400'
-                    : 'bg-amber-500 ring-4 ring-amber-500/20 border-amber-400'
-                  : 'bg-primary/45 border-primary/30';
-
-                return (
-                  <div key={event.id} className="relative space-y-1">
-                    <span
-                      className={`absolute -left-[31px] top-1.5 w-2.5 h-2.5 rounded-full border ${dotColor}`}
-                    />
-                    <div className="flex justify-between items-center gap-2">
-                      <span
-                        className={`text-[11px] font-sans font-semibold tracking-wide ${
-                          isLast
-                            ? 'text-foreground font-bold'
-                            : 'text-muted-foreground/75'
-                        }`}
-                      >
-                        {t(`status.${eventMappedStatus}` as any)}
-                      </span>
-                      <span className="text-[9px] font-mono text-muted-foreground/50">
-                        {formatDateTime(event.created_at)}
-                      </span>
-                    </div>
-
-                    {/* Actor info */}
-                    {event.profiles && (
-                      <p className="text-[9px] text-muted-foreground/40">
-                        by {event.profiles.full_name} ({event.profiles.role})
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </PremiumCard>
-
-          {/* Order Reference Info */}
-          <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-3">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-primary">
-              {t('orderRef')}
-            </h3>
-            <div className="text-[10px] text-muted-foreground/60 font-mono space-y-1">
-              <p>
-                <span className="text-muted-foreground/40">Ref:</span>{' '}
-                <span className="select-all">{order.reference_code}</span>
-              </p>
-              <p>
-                <span className="text-muted-foreground/40">ID:</span>{' '}
-                <span className="select-all">{order.id}</span>
-              </p>
-            </div>
-          </PremiumCard>
+            {order.status==='ready_for_pickup'&&<Link className="ot-button solid" href="/admin/delivery">{txt('Open dispatch','Przejdź do dostaw')}</Link>}
+            <details><summary>{txt('Route details','Szczegóły trasy')}</summary>
+              <p>{order.delivery_geocoded_address}</p>
+              {order.delivery_latitude!=null&&order.delivery_longitude!=null&&<p>{order.delivery_latitude}, {order.delivery_longitude}</p>}
+              {order.delivery_distance_walk_meters!=null&&<p>{txt('Walking','Pieszo')} · {(order.delivery_distance_walk_meters/1000).toFixed(1)} km
+                {order.delivery_duration_walk_seconds!=null&&' · '+Math.ceil(order.delivery_duration_walk_seconds/60)+' min'}</p>}
+              {order.suggested_delivery_fee_amount!=null&&<p>{txt('Suggested fee','Sugerowana opłata')} · {money(order.suggested_delivery_fee_amount,pl)}</p>}
+              {order.delivery_distance_error&&<p role="alert">{order.delivery_distance_error}</p>}
+              {order.delivery_distance_calculated_at&&<small>{formatDateTime(order.delivery_distance_calculated_at)}</small>}
+              <button className="ot-button" onClick={handleRecalculateDistance} disabled={isRecalculating}>
+                {isRecalculating?'…':txt('Recalculate distance','Przelicz odległość')}
+              </button>
+            </details>
+          </>}
+        </section>
+        <div className="ot-bill">
+          <Receipt items={itemError?null:items} order={order}/>
+          {order.admin_notes&&<p className="ot-note"><b>{t('adminNotes')}</b>{order.admin_notes}</p>}
+          {(order.rejection_reason||order.cancellation_reason)&&<p className="ot-note"><b>{txt('Reason','Powód')}</b>{order.rejection_reason||order.cancellation_reason}</p>}
+          {review&&<section className="ot-sheet"><h2><Star size={18}/>{txt('Customer review','Ocena klienta')} · {review.rating}/5</h2>{review.comment&&<p>{review.comment}</p>}</section>}
         </div>
+        <section className="ot-sheet ot-events">
+          <h2><Clock size={18}/>{t('orderTimeline')}</h2>
+          <ol>
+            <li><div>{t('orderCreated')}<time dateTime={order.created_at}>{formatTime(order.created_at)}</time></div></li>
+            {timeline.map(event=><li key={event.id}>
+              <div>{t(('status.'+mapDbStatusToKey(event.new_status)) as any)}
+                <time dateTime={event.created_at} title={formatDateTime(event.created_at)}>{formatTime(event.created_at)}</time>
+              </div>
+              {event.profiles&&<small>{event.profiles.full_name} · {event.profiles.role}</small>}
+            </li>)}
+          </ol>
+          <dl>
+            {order.estimated_time&&<div><dt>{txt('Target time','Planowany czas')}</dt><dd>{formatTime(order.estimated_time)}</dd></div>}
+            {order.ready_at&&<div><dt>{txt('Preparation','Przygotowanie')}</dt><dd>{elapsed(order.preparing_at||order.approved_at,order.ready_at)}</dd></div>}
+            {delivery&&order.dispatched_at&&order.completed_at&&<div><dt>{txt('On the road','W drodze')}</dt><dd>{elapsed(order.dispatched_at,order.completed_at)}</dd></div>}
+            {order.completed_at&&<div><dt>{txt('Total time','Całkowity czas')}</dt><dd>{elapsed(order.created_at,order.completed_at)}</dd></div>}
+            {difference!=null&&<div><dt>{txt('Timing','Terminowość')}</dt><dd>{difference===0?txt('On time','Na czas'):Math.abs(difference)+' min '+(difference>0?txt('late','później'):txt('early','wcześniej'))}</dd></div>}
+          </dl>
+          <details><summary>{txt('Technical ID','Identyfikator techniczny')}</summary><code>{order.id}</code></details>
+        </section>
       </div>
+      {order.customer_email&&<details className="ot-sheet ot-history"><summary>{txt('Customer history','Historia klienta')}</summary>
+          {crmStats && (
+            <PremiumCard hoverable={false} className="border-primary/25 bg-card p-6 space-y-5">
+              <div className="flex justify-between items-center border-b border-border pb-2">
+                <h3 className="text-lg font-serif font-bold text-primary tracking-wide">
+                  {txt('Customer summary','Podsumowanie klienta')}
+                </h3>
+                <span className={`text-[10px] uppercase font-bold tracking-widest px-2.5 py-1 rounded border ${getLoyaltyTier(crmStats.totalOrders).badgeClass}`}>
+                  {getLoyaltyTier(crmStats.totalOrders).label} Tier
+                </span>
+              </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {/* Total Orders */}
+                <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
+                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Total Completed Orders</span>
+                  <span className="text-xl font-bold text-foreground font-mono">{crmStats.totalOrders}</span>
+                </div>
+
+                {/* Lifetime Value */}
+                <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
+                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Lifetime Value (LTV)</span>
+                  <span className="text-xl font-bold text-primary font-mono">{crmStats.ltv.toFixed(2)} PLN</span>
+                </div>
+
+                {/* Average Order Value */}
+                <div className="p-3.5 bg-background border border-border rounded-lg space-y-1">
+                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Average Order Value (AOV)</span>
+                  <span className="text-xl font-bold text-foreground font-mono">{crmStats.aov.toFixed(2)} PLN</span>
+                </div>
+              </div>
+
+              {/* Favorite Dishes */}
+              {favoriteDishes && favoriteDishes.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block font-semibold">Favorite Dishes</span>
+                  <div className="grid grid-cols-1 gap-2">
+                    {favoriteDishes.map((dish, i) => (
+                      <div key={i} className="flex justify-between items-center px-3 py-2 bg-background border border-border rounded text-xs">
+                        <span className="font-semibold text-foreground/90">{menuName(locale, dish.nameEn, dish.namePl)}</span>
+                        <span className="font-mono text-primary font-bold text-[10px] px-2 py-0.5 rounded bg-primary/10 border border-primary/10">{dish.count} ordered</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </PremiumCard>
+          )}
       {/* Historical Order Table */}
       {pastOrders && pastOrders.length > 0 && (
         <PremiumCard hoverable={false} className="border-border bg-card p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3 gap-3">
             <div>
               <h3 className="text-lg font-serif font-bold text-primary tracking-wide">
-                Customer Order History
+                {txt('Order history','Historia zamówień')}
               </h3>
               <p className="text-xs text-muted-foreground/60 mt-0.5">
-                Past orders placed by this customer (excluding current order)
+                {txt('Previous orders','Poprzednie zamówienia')}
               </p>
             </div>
             <Button
@@ -1477,7 +754,7 @@ export default function OrderDetailsClient({
           </div>
         </PremiumCard>
       )}
-
+      </details>}
       {/* Past Order Side Drawer */}
       <LazyMotion features={domAnimation}>
         <AnimatePresence>

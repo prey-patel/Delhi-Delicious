@@ -18,13 +18,13 @@ export default async function AdminOrderDetailPage({ params }: Props) {
   // 3-5. Load order, items, and status timeline in parallel
   const [
     { data: order, error: orderError },
-    { data: items },
+    { data: items, error: itemError },
     { data: timeline },
   ] = await Promise.all([
     supabase
       .from('orders')
       .select(
-        'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_geocoded_address, delivery_geocoding_status, delivery_distance_car_meters, delivery_duration_car_seconds, delivery_distance_walk_meters, delivery_duration_walk_seconds, delivery_distance_calculated_at, delivery_distance_error, suggested_delivery_fee_amount, delivery_latitude, delivery_longitude, dining_tables(table_number)'
+        'id, reference_code, customer_name, customer_email, customer_phone, order_type, status, delivery_address, delivery_postal_code, delivery_city, delivery_fee, items_subtotal, packaging_total, total_amount, other_charges_total, discount_total, pos_cash, pos_card, assigned_driver_id, driver:profiles!orders_assigned_driver_id_fkey(full_name), payment_status, payment_method, estimated_time, rejection_reason, cancellation_reason, customer_notes, admin_notes, created_at, approved_at, preparing_at, ready_at, dispatched_at, completed_at, delivery_geocoded_address, delivery_geocoding_status, delivery_distance_car_meters, delivery_duration_car_seconds, delivery_distance_walk_meters, delivery_duration_walk_seconds, delivery_distance_calculated_at, delivery_distance_error, suggested_delivery_fee_amount, delivery_latitude, delivery_longitude, dining_tables(table_number)'
       )
       .eq('id', id)
       .single(),
@@ -125,6 +125,8 @@ export default async function AdminOrderDetailPage({ params }: Props) {
   const diningTable = (order as any).dining_tables;
   const formattedOrder = {
     ...order,
+    has_driver: Boolean(order.assigned_driver_id),
+    driver_name: (Array.isArray(order.driver) ? order.driver[0] : order.driver)?.full_name ?? null,
     table_number: diningTable ? diningTable.table_number : null
   };
 
@@ -144,6 +146,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
     <OrderDetailsClient
       order={formattedOrder}
       items={items || []}
+      itemError={!!itemError}
       timeline={normalizedTimeline}
       crmStats={crmStats}
       pastOrders={pastOrders}

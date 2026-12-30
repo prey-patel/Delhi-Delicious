@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
+import {QuickView,channel,money,Payment,tender,time,Address} from './order-ticket';
 import { Button } from '@/components/ui/button';
 import StatusPill from '@/components/ui/status-pill';
 import GoldSpinner from '@/components/ui/gold-spinner';
@@ -399,6 +400,17 @@ export default function OrdersDashboard({ canSell, initialOrders, metrics, filte
     }
   };
 
+
+  const [previewId,setPreviewId]=useState<string|null>(null)
+  const preview=orders.find(o=>o.id===previewId)
+  const viewButtons=(order:Order)=><>
+    <button className="ot-button" onClick={()=>setPreviewId(order.id)} aria-haspopup="dialog">
+      <Eye size={16}/>{pl?'Podgląd':'Quick view'}
+    </button>
+    <Link className="ot-button" prefetch={false} href={'/admin/orders/'+order.id}>
+      {pl?'Szczegóły':'View details'}<ArrowRight size={15}/>
+    </Link>
+  </>
   return (
     <div className="order-desk space-y-4 font-sans relative" data-list={showTable}>
       
@@ -622,10 +634,7 @@ export default function OrdersDashboard({ canSell, initialOrders, metrics, filte
                       <td className="p-4 space-y-0.5">
                         <div className="font-semibold text-foreground text-sm flex items-center gap-1.5">
                           {order.customer_name}
-                          <Link prefetch={false} href={`/admin/orders/${order.id}`} title="View order details">
-                            <Eye className="w-3.5 h-3.5 text-primary hover:opacity-80 cursor-pointer" />
-                          </Link>
-                        </div>
+</div>
                         <div className="text-muted-foreground/60 font-mono text-[10px]">
                           Ref: {order.reference_code}
                         </div>
@@ -672,22 +681,10 @@ export default function OrdersDashboard({ canSell, initialOrders, metrics, filte
                       </td>
 
                       {/* Order Type */}
-                      <td className="p-4">
-                        <span className="font-semibold text-foreground capitalize">
-                          {order.order_type === 'dine_in' 
-                            ? `Dine-In (T#${order.table_number})` 
-                            : order.order_type}
-                        </span>
-                      </td>
+                      <td className="p-4">{channel(order,pl)}</td>
 
                       {/* Payment */}
-                      <td className="p-4 space-y-0.5">
-                        <div className="text-foreground capitalize">{order.payment_method.replace(/_/g, ' ')}</div>
-                        <div className={`text-[9px] uppercase tracking-wider font-bold ${
-                          order.payment_status === 'paid' ? 'text-green-600 [.admin-theme_&]:text-green-800 dark:text-green-400' : 'text-yellow-600 [.admin-theme_&]:text-yellow-800 dark:text-yellow-400'
-                        }`}>
-                          {order.payment_status}
-                        </div>
+                      <td className="p-4 space-y-0.5">{tender(order,pl)} <Payment order={order}/>
                       </td>
 
                       {/* Total */}
@@ -725,17 +722,7 @@ export default function OrdersDashboard({ canSell, initialOrders, metrics, filte
                       {/* Action buttons */}
                       <td className="p-4 text-right">
                         <div className="flex justify-end gap-1.5 items-center flex-wrap">
-                          {/* View details */}
-                          <Link prefetch={false} href={`/admin/orders/${order.id}`}>
-                            <Button
-                              variant="outline"
-                              className="border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-wider px-2.5 py-1 flex items-center gap-1.5 h-auto"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              View
-                            </Button>
-                          </Link>
-                          
+                          {viewButtons(order)}
                           {/* Confirm Button */}
                           {order.status === 'pending' && (
                             <>
@@ -826,125 +813,30 @@ export default function OrdersDashboard({ canSell, initialOrders, metrics, filte
         </div>}
 
         {/* Touch-friendly order cards */}
-        {!showTable && <div className="dd-tickets">
-          {orders.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground/60 italic">
-              {t('noOrders')}
-            </div>
-          ) : (
-            orders.map((order) => {
-              const mappedStatus = mapDbStatusToKey(order.status);
-              const isTakeaway = order.order_type === 'takeaway';
-              
-              return (
-                <div 
-                  key={order.id} 
-                  data-stage={order.status} className={`p-4 space-y-3.5 text-left transition-colors ${
-                    order.status === 'pending'
-                      ? 'bg-yellow-500/5 border-l-4 border-l-yellow-500'
-                      : 'bg-card'
-                  }`}
-                >
-                  {/* Top info */}
-                  <div className="flex justify-between items-start gap-2">
-                    <div>
-                      <div className="font-semibold text-foreground text-sm flex items-center gap-1.5">
-                        {order.customer_name}
-                        <Link prefetch={false} aria-label={pl?"Szczegóły":"View details"} href={`/admin/orders/${order.id}`}>
-                          <Eye className="w-3.5 h-3.5 text-primary hover:opacity-80" />
-                        </Link>
-                      </div>
-                      <span className="text-[10px] font-mono text-muted-foreground/60">
-                        Ref: {order.reference_code}
-                      </span>
-                      {order.status === 'pending' && (
-                        <div className="mt-1 flex items-center">
-                          <OrderAgeTimer createdAt={order.created_at} />
-                        </div>
-                      )}
-                    </div>
-                    <StatusPill status={getStatusPillType(order.status)} label={t(`status.${mappedStatus}` as any)} />
-                  </div>
 
-                  {/* Pricing / Details */}
-                  <div className="grid grid-cols-2 gap-2 text-[11px] bg-background border border-border p-3 rounded">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">{t('type')}</span>
-                      <span className="font-semibold text-foreground capitalize">
-                        {order.order_type === 'dine_in' 
-                          ? `Dine-In (T#${order.table_number})` 
-                          : order.order_type}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">{t('total')}</span>
-                      <span className="font-bold text-primary font-mono">{order.total_amount.toFixed(2)} PLN</span>
-                    </div>
-                    {order.order_type === 'delivery' && (
-                      <div className="col-span-2 pt-1.5 border-t border-border/20 text-[10px] text-primary flex flex-col gap-1">
-                        {order.delivery_address && (
-                          <a
-                            href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                              [order.delivery_address, order.delivery_postal_code, order.delivery_city].filter(Boolean).join(', ')
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[10px] font-semibold text-primary hover:underline hover:text-primary/95 flex items-start gap-1 group"
-                            title="Click to open route on Google Maps"
-                          >
-                            <MapPin className="w-3.5 h-3.5 text-primary flex-shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
-                            <span className="leading-tight text-left">
-                              {[order.delivery_address, order.delivery_postal_code, order.delivery_city].filter(Boolean).join(', ')}
-                            </span>
-                          </a>
-                        )}
-                        <div className="flex items-center gap-1 text-[9px] text-muted-foreground pl-0.5 mt-0.5">
-                          {order.delivery_geocoding_status === 'success' && order.delivery_distance_car_meters ? (
-                            <span>🚗 {(order.delivery_distance_car_meters / 1000).toFixed(1)} km ({Math.ceil(order.delivery_duration_car_seconds! / 60)} mins)</span>
-                          ) : order.delivery_geocoding_status === 'failed' || order.delivery_distance_error ? (
-                            <span className="text-red-400 font-semibold">Distance unavailable</span>
-                          ) : (
-                            <span className="text-yellow-500">Pending distance...</span>
-                          )}
-                        </div>
-                        {order.delivery_geocoding_status === 'success' && order.delivery_distance_walk_meters && (
-                          <div className="pl-4 text-[9px] text-muted-foreground/60">
-                            <span>🚶 {(order.delivery_distance_walk_meters / 1000).toFixed(1)} km ({Math.ceil(order.delivery_duration_walk_seconds! / 60)} mins)</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <div className="col-span-2 pt-1.5 border-t border-border flex justify-between items-center">
-                      <div>
-                        <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">{t('payment')}</span>
-                        <span className="text-foreground capitalize text-[10px]">{order.payment_method.replace(/_/g, ' ')} ({order.payment_status})</span>
-                      </div>
-                      {order.estimated_time && (
-                        <div className="text-right">
-                          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 block">ETA</span>
-                          <span className="font-semibold font-mono text-foreground">
-                            {mounted 
-                              ? new Date(order.estimated_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) 
-                              : '--:--'
-                            }
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Actions footer */}
-                  <div className="flex flex-wrap gap-2 justify-end pt-1 border-t border-border">
-                    {/* View Details */}
-                    <Link prefetch={false} href={`/admin/orders/${order.id}`}>
-                      <Button
-                        variant="outline"
-                        className="border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-[10px] uppercase tracking-wider px-2.5 py-1.5 h-auto flex items-center gap-1.5"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        {pl?'Szczegóły':'View Details'}
-                      </Button>
-                    </Link>
+        {!showTable && <div className="ot-cards">
+          {orders.map(order=>{
+            const isTakeaway=order.order_type==='takeaway'
+            const terminal=['cancelled','rejected','completed'].includes(order.status)
+            return <article className="ot-card" key={order.id} data-stage={order.status}>
+              <header className="ot-row">
+                <Link prefetch={false} href={'/admin/orders/'+order.id}>{order.reference_code}</Link>
+                <StatusPill status={getStatusPillType(order.status)} label={t(('status.'+mapDbStatusToKey(order.status)) as any)}/>
+              </header>
+              <div className="ot-row">
+                <strong>{order.customer_name}</strong><b>{money(order.total_amount,pl)}</b>
+              </div>
+              <div className="ot-row ot-sub">
+                <span>{channel(order,pl)} · {time(order.created_at)}</span>
+                {order.status==='pending'?<OrderAgeTimer createdAt={order.created_at}/>:!terminal&&order.estimated_time?<span>ETA {time(order.estimated_time)}</span>:null}
+              </div>
+              <Address order={order}/>
+              {order.order_type==='delivery' && order.delivery_distance_car_meters!=null&&<small>
+                {(order.delivery_distance_car_meters/1000).toFixed(1)} km {order.delivery_duration_car_seconds!=null&&'· '+Math.ceil(order.delivery_duration_car_seconds/60)+' min'}
+              </small>}
+              <div className="ot-row ot-settlement"><span>{tender(order,pl)}</span><Payment order={order}/></div>
+              <div className="ot-controls">
+              {viewButtons(order)}
                     {/* Confirm Button */}
                     {order.status === 'pending' && (
                       <>
@@ -1022,11 +914,9 @@ export default function OrdersDashboard({ canSell, initialOrders, metrics, filte
                         {pl?'Anuluj':'Cancel'}
                       </Button>
                     )}
-                  </div>
-                </div>
-              );
-            })
-          )}
+              </div>
+            </article>
+          })}
         </div>}
         {(historyPage > 1 || hasOlder) && <nav className="flex flex-wrap justify-center gap-4 p-4 text-sm" aria-label={pl?'Historia zamówień':'Order history'}>
           {historyPage > 1 && <button onClick={()=>goToHistory(historyPage-1)}>← {pl?'Nowsze':'Newer'}</button>}
@@ -1038,6 +928,7 @@ export default function OrdersDashboard({ canSell, initialOrders, metrics, filte
           )}
         </section>
       </div>
+      {preview&&<QuickView key={preview.id} order={preview} status={t(('status.'+mapDbStatusToKey(preview.status)) as any)} close={()=>setPreviewId(null)}/>}
       {/* Action Modals */}
       {selectedOrder && modalType === 'confirm' && (
         <ConfirmOrderModal
