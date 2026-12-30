@@ -1,4 +1,5 @@
 'use client'
+import Image from 'next/image'
 import {useEffect,useState} from 'react'
 import {station,pairStation,punch} from '../admin/workforce/actions'
 import '../admin/workforce/work.css'
@@ -19,7 +20,7 @@ export default function Clock(){
  return <main className="wf">
  <h1>Delhi Delicious</h1>
  {!s?<p>{s===undefined?'…':'Połącz tablet w ustawieniach · Pair tablet in settings'}</p>:<>
- {s.qr&&<><img src={s.qr} alt="QR"/><code>{s.value}</code></>}
+ {s.qr&&<><Image unoptimized width={320} height={320} src={s.qr} alt="QR"/><code>{s.value}</code></>}
  <form onSubmit={async e=>{
    e.preventDefault()
    if(busy)return

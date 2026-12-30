@@ -18,7 +18,10 @@ export async function remind(){
  const table=()=>db.from('workforce_notices')
  const {data:jobs,error:err}=await table().upsert(due.map(({recipient,key})=>({recipient,key,site:site.id})),{ignoreDuplicates:true}).select('key,recipient')
  if(err)throw err
- const users=Array.from(new Set(jobs.map(j=>j.recipient)))
+ const {data:failed}=await table().select('key,recipient').eq('site',site.id).eq('delivered',false)
+   .lt('created_at',new Date(now-90000).toISOString()).gt('created_at',new Date(now-300000).toISOString()).limit(100)
+ const batch=[...jobs,...(failed??[]).filter(j=>due.some(n=>n.key===j.key&&n.recipient===j.recipient))]
+ const users=Array.from(new Set(batch.map(j=>j.recipient)))
  if(!users.length)return
  const {data:devices,error:subError}=await db.from('push_subscriptions').select('user_id,transport,endpoint,p256dh,auth,fcm_token').eq('is_active',true).in('user_id',users)
  if(subError)throw subError
@@ -30,6 +33,6 @@ export async function remind(){
       await sendWebPush({endpoint:d.endpoint,keys:{auth:d.auth,p256dh:d.p256dh}},title,body,data)
       return true
    }))
-   if(results.some(r=>r.status==='fulfilled'&&r.value))await table().update({delivered:true}).eq('site',site.id).eq('recipient',id).in('key',jobs.filter(j=>j.recipient===id).map(j=>j.key))
+   if(results.some(r=>r.status==='fulfilled'&&r.value))await table().update({delivered:true}).eq('site',site.id).eq('recipient',id).in('key',batch.filter(j=>j.recipient===id).map(j=>j.key))
  }))
 }

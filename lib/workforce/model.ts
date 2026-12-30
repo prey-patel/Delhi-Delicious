@@ -81,7 +81,7 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    const v=policy.parse(x)
    check(!v.enabled||((!v.qr||v.kiosk)&&(v.gps||v.qr)&&(!v.gps||(v.lat!==0&&v.lon!==0))))
    check(v.enabled||!rows.some(r=>r.kind==='time'&&!r.end),'open')
-   return [{...make('policy',{}),...p,...v,secret:p?.secret??randomBytes(32).toString('hex')}]
+   return [{...make('policy',{}),...p,...v,secret:p?.secret??randomBytes(32).toString('hex'),...(!v.kiosk||!v.enabled?{hash:null,paired:false}:{})}]
  }
  check(p&&p.enabled,'disabled')
  if(op==='pair'||op==='revoke'){
@@ -162,7 +162,7 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
  }
  if(op==='request'){
    const type=z.enum(['leave','swap','correction','remote','departure']).parse(x.type)
-   const id=manager&&x.employee?person(x.employee).id:me
+   const id=manager&&type==='correction'&&x.employee?person(x.employee).id:me
    const reason=text(x.reason)
    let fields:Record<string,any>={}
    if(type==='swap'){

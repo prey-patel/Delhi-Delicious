@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {useLocale} from 'next-intl'
 import {CalendarDays,Clock3,ArrowRight,RefreshCw,Users} from 'lucide-react'
@@ -32,6 +33,20 @@ export default function Desk({initial}:{initial:Data}){
    scan(location.hash.slice(1));if(location.hash)history.replaceState(null,'',location.pathname)
    remember(localStorage.getItem(offlineKey+me)||'')
  },[me])
+ useEffect(()=>{
+   if(!enabled||!['home','team'].includes(tab))return
+   let current=true
+   const refresh=async()=>{
+     if(guard.current||document.hidden||document.activeElement?.matches('input,select,textarea')||document.querySelector('.wf details[open]'))return
+     try{
+       const next=await loadDesk(month)
+       if(current&&!guard.current)set(prev=>prev.revision<=next.revision?next:prev)
+     }catch{if(current)say(pl?'Błąd odświeżania':'Refresh failed')}
+   }
+   const timer=setInterval(refresh,60000)
+   document.addEventListener('visibilitychange',refresh)
+   return ()=>{current=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
+ },[enabled,tab,month,pl])
  const today=local(d.now).slice(0,10)
  const name=(id:string)=>people.find(u=>u.id===id)?.full_name||'—'
  const all=(k:string)=>rows.filter(r=>r.kind===k)
@@ -125,7 +140,7 @@ export default function Desk({initial}:{initial:Data}){
  {all('ack').filter(a=>a.ref===r.id).map(a=><b key={a.id}>✓ {name(a.employee!)} </b>)}
  {(!r.employee||r.employee===me)&&!all('ack').some(a=>a.ref===r.id&&a.employee===me)&&<button onClick={()=>run('ack',{id:r.id})}>{t('Confirm|Potwierdź')}</button>}</article>)}</section>}
  {enabled&&manager&&tab==='team'&&<section><h2><Users/>{t('Team attendance|Obecność zespołu')}</h2>
- {owner&&<a href="/admin/users">{t('Accounts, permissions & suspension|Konta, uprawnienia i blokady')} →</a>}
+ {owner&&<Link href="/admin/users">{t('Accounts, permissions & suspension|Konta, uprawnienia i blokady')} →</Link>}
  {people.map(u=>{const a=active(u.id),profile=all('profile').find(r=>r.employee===u.id),events=d.stats?.find(r=>r.id===u.id)?.events??[]
  return <details key={u.id}><summary>{u.full_name} · {label(u.role)} · {!u.is_active?t('Inactive|Nieaktywny'):a?(a.breaks.at(-1)&&!a.breaks.at(-1).end?label('pause'):t('Working|W pracy'))+' '+stamp(a.start):t('Off shift|Poza zmianą')}</summary>
  {owner&&u.is_active&&form('profile',<>{input('position','Position|Stanowisko','text',profile?.position)}{input('joined','Start date|Od','date',profile?.joined)}{input('expiry','Document expiry|Ważność dokumentu','date',profile?.expiry,false)}</>,{employee:u.id})}
