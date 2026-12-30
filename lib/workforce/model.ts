@@ -2,12 +2,12 @@ import {z} from 'zod'
 import {randomUUID,randomBytes,scryptSync,timingSafeEqual,createHash,createHmac} from 'node:crypto'
 export type Person={id:string;role:string;full_name:string|null;is_active:boolean}
 export type Row={id:string;kind:string;employee?:string;[k:string]:any}
-export const defaults={enabled:false,radius:100,early:15,late:10,missed:30,breakLimit:30,paid:false,earnings:true,swap:true,notify:true,kiosk:true,
+export const defaults={enabled:false,radius:100,early:15,late:10,missed:30,breakLimit:30,paid:false,earnings:true,swap:true,scheduleEmail:true,notify:true,kiosk:true,
   gps:true,qr:true,unscheduled:false,driver:true,planning:true,pay:true,tasks:true,minKitchen:1,minWaiter:1,minDriver:0}
 const count=(n:number)=>z.coerce.number().int().min(0).max(n)
 const flag=z.boolean()
 const policy=z.object({enabled:flag,radius:count(500).min(20),early:count(120),late:count(120),missed:count(240).min(5),breakLimit:count(240).min(1),paid:flag,
- earnings:flag,swap:flag,notify:flag,kiosk:flag,gps:flag,qr:flag,unscheduled:flag,driver:flag,planning:flag,pay:flag,tasks:flag,
+ earnings:flag,swap:flag,scheduleEmail:flag.default(true),notify:flag,kiosk:flag,gps:flag,qr:flag,unscheduled:flag,driver:flag,planning:flag,pay:flag,tasks:flag,
  minKitchen:count(50),minWaiter:count(50),minDriver:count(50),lat:z.coerce.number().min(-90).max(90),lon:z.coerce.number().min(-180).max(180)})
 const minute=60000
 const format=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
@@ -261,7 +261,7 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
      const published=changes.map(c=>({...c.after,updated:now,publishId:version.id}))
      version.changes=changes.map((c,i)=>({before:c.before,after:published[i]}))
      const recipients=new Set(changes.flatMap(c=>[c.before?.employee,c.after.employee]).filter((id):id is string=>!!id&&people.some(u=>u.id===id&&u.is_active)))
-     return [...published,version,next([],[],[]),...Array.from(recipients,id=>make('plan_notice',{version:version.id,created:now,confirmed:false},id))]
+     return [...published,version,next([],[],[]),...Array.from(recipients,id=>make('plan_notice',{version:version.id,created:now,confirmed:false,emailQueued:p.scheduleEmail!==false},id))]
    }
    if(op==='planrestore'){
      check(!changes.length,'draftactive');const version=find('plan_version',x.id);check(version,'invalid')
@@ -331,7 +331,7 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    check(slot.start>now,'historical');const id=person(claim.employee!).id;check(person(id).role===slot.role,'permission');valid(id,slot.start,slot.end)
    const version=make('plan_version',{created:now,by:me,changes:[],count:1})
    const shift=make('shift',{start:slot.start,end:slot.end,updated:now,publishId:version.id},id);version.changes=[{before:null,after:shift}]
-   return [shift,version,{...slot,state:'filled',assigned:id},{...claim,state:'approved',reviewer:me},make('plan_notice',{version:version.id,created:now,confirmed:false},id)]
+   return [shift,version,{...slot,state:'filled',assigned:id},{...claim,state:'approved',reviewer:me},make('plan_notice',{version:version.id,created:now,confirmed:false,emailQueued:p.scheduleEmail!==false},id)]
  }
  if(op==='shift'||op==='copyweek'||op==='copymonth'){
    check(manager,'permission');check(p.planning,'planning')
