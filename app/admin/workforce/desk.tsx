@@ -4,13 +4,13 @@ import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {useLocale} from 'next-intl'
 import {CalendarDays,Clock3,ArrowRight,RefreshCw,Users} from 'lucide-react'
 import {change,loadDesk} from './actions'
+import Schedule from './schedule'
 import {registerPlugin,Capacitor} from '@capacitor/core'
 
 const Location=registerPlugin<{locate:()=>Promise<{lat:number,lon:number,accuracy:number,mock:boolean}>}>('Attendance')
 type Data=Awaited<ReturnType<typeof loadDesk>>
 type Input=Record<string,any>
 const local=(t:number)=>new Date(t).toLocaleString('sv-SE',{timeZone:'Europe/Warsaw',hourCycle:'h23'}).slice(0,16).replace(' ','T')
-const dayAt=(day:string,n:number)=>new Date(Date.parse(day+'T12:00Z')+n*86400000).toISOString().slice(0,10)
 const offlineKey='dd-punch-review-'
 const labels:Record<string,string>={
  in:'Rozpocznij pracę',out:'Zakończ pracę',pause:'Przerwa',resume:'Wróć do pracy',leave:'Urlop / nieobecność',swap:'Zamiana zmiany',remote:'Wyjście kierowcy',correction:'Korekta',departure:'Wcześniejsze wyjście',
@@ -21,12 +21,13 @@ const labels:Record<string,string>={
 }
 const alertText:Record<string,string>={soon:'Shift starts soon|Wkrótce początek zmiany',late:'Missing clock-in|Brak rozpoczęcia pracy',finish:'Time to clock out?|Koniec zmiany?',again:'Check your clock-out|Sprawdź zakończenie pracy',absent:'Check missing attendance|Sprawdź nieobecność',missing:'Open shift needs review|Sprawdź otwartą zmianę',break:'Check your break|Sprawdź przerwę',expiry:'Check document expiry|Sprawdź ważność dokumentów',decision:'Request updated|Zaktualizowano wniosek',change:'Schedule updated|Zmieniono grafik'}
 const errors:Record<string,string>={conflict:'Data changed. Refresh and retry.|Dane zmienione. Odśwież i spróbuj ponownie.',gps:'Location uncertain or outside the site. Use the kiosk.|Niepewna lokalizacja lub poza lokalem. Użyj kiosku.',qr:'Scan the latest QR again.|Zeskanuj aktualny kod QR.',locked:'This month is locked.|Ten miesiąc jest zamknięty.',schedule:'No scheduled shift. Send a correction request.|Brak zmiany. Wyślij korektę.',overlap:'Conflicting shift, leave or hours. Reschedule first.|Konflikt godzin lub urlopu. Najpierw zmień grafik.',open:'Resolve open shifts, missing punches and pending reviews first.|Najpierw wyjaśnij braki i otwarte zmiany.',resume:'Finish or review the open break.|Zakończ lub sprawdź przerwę.',self:'A different manager must review this.|Wymagana inna osoba zatwierdzająca.',dst:'Nonexistent or ambiguous Warsaw time.|Nieistniejąca lub niejednoznaczna godzina.',rate:'Missing pay rate.|Brak stawki.',storage:'Could not save. Refresh before retrying.|Błąd zapisu. Najpierw odśwież.'}
+Object.assign(errors,{permission:'Only owners and managers can schedule shifts.|Tylko właściciel i kierownik mogą planować zmiany.',planning:'Shift planning is disabled.|Planowanie zmian jest wyłączone.',historical:'Only the owner may change a shift that has started.|Tylko właściciel może zmienić rozpoczętą zmianę.',reason:'Enter a reason for changing historical shifts.|Podaj powód zmiany historycznej.',attendance:'This shift has linked attendance or a confirmed absence. Use attendance corrections instead.|Zmiana ma wpis obecności lub potwierdzoną nieobecność. Użyj korekty obecności.',duration:'End must follow start; maximum shift duration is 24 hours.|Koniec musi być po początku; zmiana do 24 godzin.',shiftmissing:'The shift no longer exists or was cancelled.|Zmiana nie istnieje lub została anulowana.',inactive:'An employee is inactive.|Pracownik jest nieaktywny.',repeatlimit:'Choose a valid repeat end within 366 days.|Wybierz koniec powtarzania w ciągu 366 dni.',emptyrepeat:'No matching dates in the recurrence.|Brak terminów w wybranym zakresie.',batchlimit:'Maximum 500 shifts per operation.|Maksymalnie 500 zmian na operację.',weekstart:'Choose two different Mondays.|Wybierz dwa różne poniedziałki.',emptyweek:'No shifts to copy in the source week.|Brak zmian do skopiowania.',invalid:'Check the entered values and required fields.|Sprawdź wprowadzone dane i wymagane pola.'})
 export default function Desk({initial}:{initial:Data}){
  const pl=useLocale()==='pl',t=(s:string)=>s.split('|')[pl?1:0]||s.split('|')[0]
  const label=(s:string)=>pl&&labels[s]?labels[s]:({in:'Clock in',out:'Clock out',resume:'End break',pause:'Start break',remote:'Driver clock-out'} as Record<string,string>)[s]||s.replaceAll('_',' ')
  const [d,set]=useState(initial),[tab,go]=useState('home'),[busy,wait]=useState(false),[msg,say]=useState(''),[pair,key]=useState('')
  const {me,owner,manager,enabled,people,rows,policy:p,month}=d
- const [qr,scan]=useState(''),[draft,remember]=useState(''),[date,dateSet]=useState(local(initial.now).slice(0,10))
+ const [qr,scan]=useState(''),[draft,remember]=useState(''),date=local(initial.now).slice(0,10)
  const [type,choose]=useState('correction'),[subject,select]=useState(me)
  const guard=useRef(false)
  useEffect(()=>{
@@ -53,7 +54,7 @@ export default function Desk({initial}:{initial:Data}){
  const times=all('time'),shifts=all('shift').filter(r=>!r.cancelled),requests=all('request')
  const active=(id:string)=>times.find(r=>r.employee===id&&!r.end)
  const mine=active(me),br=mine?.breaks.at(-1),paused=br&&!br.end
- const stamp=(n:number)=>local(n).replace('T',' ')
+ const stamp=(n:number)=>{const s=local(n);return s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4)+' '+s.slice(11)}
  const cash=(v:number)=>(v/100).toLocaleString(pl?'pl-PL':'en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł'
  async function run(op:string,x:Input={},form?:HTMLFormElement){
    if(guard.current)return
@@ -71,11 +72,11 @@ export default function Desk({initial}:{initial:Data}){
        x.code=qr.trim()
      }
      const res=await change(op,x,d.revision)
-     if(res.error){say(t(errors[res.error]||'Check the details and permissions.|Sprawdź dane i uprawnienia.'));return}
+     if(res.error){say(t(errors[res.error]||'Check the details and permissions.|Sprawdź dane i uprawnienia.'));return false}
      if(res.key)key(location.origin+'/clock#'+res.key)
      if(op==='revoke')key('')
      if(op==='request'&&draft&&type==='correction'){localStorage.removeItem(offlineKey+me);remember('')}
-     form?.reset();scan('');set(await loadDesk(month));say(t('Saved|Zapisano'))
+     form?.reset();scan('');set(await loadDesk(month));say(t('Saved|Zapisano'));return true
    }catch{say(t('Connection lost. Refresh to confirm the result.|Utracono połączenie. Odśwież, aby sprawdzić wynik.'))}
    finally{guard.current=false;wait(false)}
  }
@@ -89,7 +90,7 @@ export default function Desk({initial}:{initial:Data}){
  const flags={enabled:'Enable workforce|Włącz czas pracy',planning:'Shift planning|Grafiki',gps:'Check location|Sprawdzaj lokalizację',qr:'Rotating QR|Zmienny kod QR',kiosk:'Tablet clock|Kiosk',unscheduled:'Allow unscheduled starts|Zezwól na pracę poza grafikiem',paid:'Paid breaks|Płatne przerwy',swap:'Shift swaps|Zamiany',driver:'Driver remote requests|Wnioski kierowców',earnings:'Show own earnings|Pokaż własne zarobki',pay:'Pay estimates|Szacunki płac',notify:'Push reminders|Powiadomienia',tasks:'Checklists|Listy zadań'}
  const fields={lat:'Latitude|Szerokość',lon:'Longitude|Długość',radius:'Radius (m)|Promień (m)',early:'Early start (min)|Wcześniej (min)',late:'Late alert (min)|Spóźnienie (min)',missed:'Escalation (min)|Eskalacja (min)',breakLimit:'Break reminder (min)|Przerwa (min)',minKitchen:'Min. kitchen|Min. kuchnia',minWaiter:'Min. waiters|Min. kelnerzy',minDriver:'Min. drivers|Min. kierowcy'}
  const pending=[...requests.filter(r=>r.state==='pending'),...times.filter(r=>r.review)]
- const days=Array.from({length:7},(_,i)=>dayAt(date,i))
+
  return <main className="wf">
  <header><div><small>DELHI DELICIOUS · Europe/Warsaw</small><h1>{t('Workforce|Czas pracy')}</h1></div><button className="sub" disabled={busy} onClick={()=>run('reload')}><RefreshCw size={16}/> {stamp(d.now)}</button></header>
  <nav>{Object.entries(tabs).filter(([id])=>enabled?(id!=='team'||manager)&&(!['audit','settings'].includes(id)||owner)&&(id!=='money'||d.pay.length)&&(id!=='schedule'||p.planning):id==='home'||owner&&id==='settings').map(([id,title])=><button key={id} aria-pressed={tab===id} onClick={()=>{go(id);say('')}}>{t(title)} {id==='requests'&&pending.length||''}</button>)}</nav>
@@ -107,17 +108,7 @@ export default function Desk({initial}:{initial:Data}){
  {Array.from(new Set(d.alerts)).map(a=><aside key={a}>{t(alertText[a]||label(a))}</aside>)}
  {p.kiosk&&<details><summary>{t('Set kiosk PIN|Ustaw PIN kiosku')}</summary>{form('pin',<label>PIN<input type="password" inputMode="numeric" name="pin" pattern="[0-9]{4}" required autoComplete="new-password"/></label>)}</details>}</section></div>
  <section><h2>{t('My attendance|Moja obecność')}</h2>{times.filter(r=>r.employee===me).sort((a,b)=>b.start-a.start).slice(0,31).map(r=><p key={r.id}>{stamp(r.start)} — {r.end?stamp(r.end):'…'} · {r.breaks.length} {t('breaks|przerw')} {r.review&&label('pending')}</p>)}</section></>}
- {enabled&&tab==='schedule'&&<>
- <section><label>{t('Week starting|Tydzień od')}<input type="date" value={date} onChange={e=>e.target.value&&dateSet(e.target.value)}/></label>
- <div className="week">{days.map(day=>{
- const list=shifts.filter(r=>local(r.start).startsWith(day)).sort((a,b)=>a.start-b.start)
- return <article key={day} onDragOver={e=>manager&&e.preventDefault()} onDrop={e=>{e.preventDefault();const r=shifts.find(v=>v.id===e.dataTransfer.getData('text/plain'));if(r&&manager)run('shift',{id:r.id,employee:r.employee,start:day+local(r.start).slice(10),end:dayAt(day,local(r.start).slice(0,10)===local(r.end).slice(0,10)?0:1)+local(r.end).slice(10)})}}>
- <b>{new Date(day+'T12:00Z').toLocaleDateString(pl?'pl':'en-GB',{weekday:'short',day:'numeric'})}</b>
- {manager&&(['kitchen','waiter','driver'] as const).map((role,i)=>new Set(list.filter(r=>people.find(u=>u.id===r.employee)?.role===role).map(r=>r.employee)).size<[p.minKitchen,p.minWaiter,p.minDriver][i]&&<small key={role}>↓ {label(role)}</small>)}
- {list.map(r=><div draggable={manager&&r.start>d.now} onDragStart={e=>e.dataTransfer.setData('text/plain',r.id)} key={r.id}>{name(r.employee!)}<br/>{local(r.start).slice(-5)}–{local(r.end).slice(-5)}{local(r.start).slice(0,10)!==local(r.end).slice(0,10)&&' +1'}</div>)}</article>})}</div>
- {manager&&<><h2>{t('Plan a shift|Dodaj zmianę')}</h2><div key={date}>{form('shift',<>{who()}{when()}{input('weeks','Repeat weeks (1–12)|Liczba tygodni (1–12)','number',1)}</>)}</div>
- {shifts.filter(r=>r.end>d.now&&days.includes(local(r.start).slice(0,10))).map(r=><details key={r.id}><summary>{stamp(r.start)} · {name(r.employee!)}</summary>{r.start>d.now&&form('shift',<>{who('employee',r.employee)}{when(r)}</>,{id:r.id})}{form('cancel',reason,{id:r.id},'Cancel shift|Odwołaj zmianę')}</details>)}</>}
- </section></>}
+ {enabled&&tab==='schedule'&&<Schedule data={d} run={run} busy={busy} pl={pl}/>}
 
  {enabled&&tab==='requests'&&<>
  <section><h2>{t('New request|Nowy wniosek')}</h2>
@@ -179,6 +170,6 @@ export default function Desk({initial}:{initial:Data}){
  <button disabled={busy}>{t('Save settings|Zapisz ustawienia')}</button></form>
  {enabled&&p.kiosk&&<><h2>{t('Shared clock|Kiosk')}</h2><p>{t('Open the one-time link in a separate signed-out tablet browser within 5 minutes. Pairing replaces the old device.|Otwórz jednorazowy link w wylogowanej przeglądarce tabletu w ciągu 5 minut. Parowanie zastępuje stare urządzenie.')}</p>
  <div className="line"><button onClick={()=>run('pair')}>{t('Pair tablet|Połącz tablet')}</button><button className="sub" onClick={()=>run('revoke')}>{t('Disconnect|Odłącz')}</button></div>{pair&&<code>{pair}</code>}</>}</section>}
- {tab==='audit'&&owner&&<section><h2>{t('Last 100 changes|Ostatnie 100 zmian')}</h2>{d.audit.map(a=><p key={a.revision}>#{a.revision} · {stamp(Date.parse(a.created_at))} · {name(a.actor)} · {label(a.operation)}</p>)}</section>}
+ {tab==='audit'&&owner&&<section><h2>{t('Last 100 changes|Ostatnie 100 zmian')}</h2>{d.audit.map(a=><details key={a.revision}><summary>#{a.revision} · {stamp(Date.parse(a.created_at))} · {name(a.actor)} · {label(a.operation)}</summary>{a.shiftChanges.map((r,i)=><div key={i}><p>{name(r.employee)} · {stamp(r.start)} – {stamp(r.end)} {r.cancelled&&t('Cancelled|Anulowano')}</p>{r.previousStart&&<small>{t('Before|Poprzednio')}: {name(r.previousEmployee)} · {stamp(r.previousStart)} – {stamp(r.previousEnd)}</small>}{r.reason&&<p>{t('Reason|Powód')}: {r.reason}</p>}</div>)}</details>)}</section>}
  </main>
 }
