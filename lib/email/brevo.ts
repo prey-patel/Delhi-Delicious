@@ -3,6 +3,7 @@ import "server-only";
 
 export interface SendEmailPayload {
   toEmail: string;
+  timeoutMs?: number;
   toName?: string;
   subject: string;
   htmlContent: string;
@@ -15,6 +16,7 @@ export interface SendEmailPayload {
 
 export interface SendEmailResult {
   success: boolean;
+  retryable?: boolean;
   messageId?: string;
   errorMessage?: string;
 }
@@ -44,6 +46,7 @@ export async function sendEmailViaBrevo(payload: SendEmailPayload): Promise<Send
   try {
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
+      ...(payload.timeoutMs ? {signal: AbortSignal.timeout(payload.timeoutMs)} : {}),
       headers: {
         "api-key": apiKey,
         "content-type": "application/json",
@@ -78,6 +81,7 @@ export async function sendEmailViaBrevo(payload: SendEmailPayload): Promise<Send
       const errorMsg = errorData.message || `HTTP error ${response.status}: ${response.statusText}`;
       return {
         success: false,
+        retryable: response.status === 429 || response.status >= 500,
         errorMessage: errorMsg
       };
     }
