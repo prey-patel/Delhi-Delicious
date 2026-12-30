@@ -294,8 +294,8 @@ test('fetchKdsHistoryAction blocks unauthorized users before touching the databa
   let loaderCalled = false;
 
   const actionsUnauthorized = loadModule('app/admin/kds/history-actions.ts', {
-    '@/lib/supabase/server': {
-      createClient: async () => {
+    '@/lib/supabase/admin': {
+      createAdminClient: () => {
         dbCreated = true;
         return {};
       },
@@ -321,8 +321,8 @@ test('fetchKdsHistoryAction blocks unauthorized users before touching the databa
   assert.equal(loaderCalled, false);
 
   const actionsKitchen = loadModule('app/admin/kds/history-actions.ts', {
-    '@/lib/supabase/server': {
-      createClient: async () => {
+    '@/lib/supabase/admin': {
+      createAdminClient: () => {
         dbCreated = true;
         return { marker: 'kds-client' };
       },

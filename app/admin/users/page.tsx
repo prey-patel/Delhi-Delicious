@@ -1,7 +1,7 @@
+import AccessPanel from './access-panel';
 import React from 'react';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import { addDaysWarsaw, formatWarsawTime, getWarsawDateStr } from '@/lib/time/warsaw';
 import UsersDashboard from '@/components/admin/users/users-dashboard';
 
@@ -40,9 +40,13 @@ function formatLastLogin(dateStr: string | undefined | null): string | null {
 }
 
 export default async function AdminUsersPage() {
-  const profile = await requireAdminPageRoles(MANAGEMENT_ROLES);
+  const profile = await requireAdminPageRoles('team');
   const currentUser = { id: profile.userId, role: profile.role };
 
+  if(profile.role!=='owner'){
+    const {data}=await createAdminClient().from('profiles').select('id,full_name,role,is_active').order('full_name');
+    return <section><h1>Team / Zespół</h1>{data?.map(p=><p className="py-3 border-b" key={p.id}>{p.full_name} · {p.role} {p.is_active?'':'(inactive / nieaktywny)'}</p>)}</section>;
+  }
   // 3. Fetch data using secure server-only admin client
   let users: any[] = [];
   let maintenanceSettings: any = null;
@@ -76,7 +80,14 @@ export default async function AdminUsersPage() {
     console.error('Failed to load users for dashboard:', err);
   }
 
-  return (
+  const db=createAdminClient();
+  const [roles,grants,logs]=await Promise.all([
+    db.from('team_roles').select('*').order('title'),
+    db.from('team_grants').select('*'),
+    db.from('team_audit').select('*').order('id',{ascending:false}).limit(40)
+  ]);
+  if(roles.error||grants.error||logs.error)throw Error('Access directory unavailable');
+  return (<>
     <UsersDashboard
       initialUsers={users}
       maintenanceSettings={maintenanceSettings}
@@ -85,5 +96,7 @@ export default async function AdminUsersPage() {
         role: currentUser.role as 'owner' | 'manager',
       }}
     />
-  );
+    <AccessPanel users={users.map(({id,full_name,role,is_active})=>({id,full_name,role,is_active}))}
+      roles={roles.data} grants={grants.data} logs={logs.data}/>
+  </>);
 }

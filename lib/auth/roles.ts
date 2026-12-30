@@ -1,52 +1,43 @@
-export type UserRole = 'owner' | 'manager' | 'kitchen' | 'staff';
-
-export const ADMIN_ROLES: readonly UserRole[] = ['owner', 'manager', 'kitchen', 'staff'] as const;
-export const MANAGEMENT_ROLES: readonly UserRole[] = ['owner', 'manager'] as const;
-export const KITCHEN_ROLES: readonly UserRole[] = ['owner', 'manager', 'kitchen'] as const;
-export const DELIVERY_AND_SERVICE_ROLES: readonly UserRole[] = ['owner', 'manager', 'staff'] as const;
-
-export const ROLE_LANDING_PAGES: Record<UserRole, string> = {
-  owner: '/admin',
-  manager: '/admin',
-  kitchen: '/admin/kds',
-  staff: '/admin/delivery',
+export const ADMIN_ROLES = ['owner','manager','kitchen','waiter','driver','custom'] as const;
+export type UserRole = typeof ADMIN_ROLES[number];
+export const capabilities = {
+  orders:['Orders & customer details','Zamówienia i dane klientów'],
+  kitchen:['Kitchen display','Kuchnia'],
+  tables:['Table service & settlement','Obsługa i rozliczanie stolików'],
+  reservations:['Reservations','Rezerwacje'],
+  dispatch:['All deliveries & assignment','Wszystkie dostawy i przydział'],
+  drive:['Assigned deliveries','Przydzielone dostawy'],
+  reports:['Dashboard & financial reports','Pulpit i finanse'],
+  menu:['Menu & prices','Menu i ceny'],
+  messages:['Messages & reviews','Wiadomości i opinie'],
+  settings:['Restaurant settings','Ustawienia restauracji'],
+  team:['Team directory','Zespół'],
+  health:['System health','Stan systemu']
+} as const;
+export type Permission = keyof typeof capabilities | 'owner';
+export const MANAGEMENT_ROLES: readonly UserRole[]=['owner','manager'];
+export const KITCHEN_ROLES: readonly UserRole[]=['owner','manager','kitchen'];
+export const DELIVERY_AND_SERVICE_ROLES: readonly UserRole[]=['owner','manager','driver','waiter'];
+export function isValidAdminRole(value:unknown):value is UserRole {
+  return typeof value==='string' && (ADMIN_ROLES as readonly string[]).includes(value);
+}
+const routes:Record<string,Permission[]>={
+  '/admin':['reports'], '/admin/orders':['orders'], '/admin/kds':['kitchen'],
+  '/admin/tables':['tables'], '/admin/delivery':['drive','dispatch'], '/admin/reservations':['reservations'],
+  '/admin/menu':['menu'], '/admin/inquiries':['messages'], '/admin/reviews':['messages'],
+  '/admin/analytics':['reports'], '/admin/order-summary':['reports'], '/admin/performance':['reports'],
+  '/admin/settings':['settings'], '/admin/users':['team'], '/admin/health':['health']
 };
-
-export function isValidAdminRole(role: unknown): role is UserRole {
-  return typeof role === 'string' && (ADMIN_ROLES as readonly string[]).includes(role);
+export function canRoleAccessAdminPath(role:unknown, pathname:string, permissions?:readonly Permission[]) {
+  if(!isValidAdminRole(role)) return false;
+  const path=pathname.split(/[?#]/)[0].replace(/\/+$/,'');
+  const required=routes[path] ?? routes[path.split('/').slice(0,3).join('/')];
+  if (!required) return false;
+  if(role==='owner') return true;
+  const defaults:Partial<Record<UserRole, Permission[]>>={kitchen:['kitchen'],waiter:['tables','reservations'],driver:['drive'],manager:Object.keys(capabilities) as Permission[]};
+  return required.some(key=>(permissions ?? defaults[role] ?? []).includes(key));
 }
-
-export function getRoleLandingPage(role: unknown): string {
-  if (!isValidAdminRole(role)) {
-    return '/admin/login';
-  }
-  return ROLE_LANDING_PAGES[role];
-}
-
-export function canRoleAccessAdminPath(role: unknown, pathname: string): boolean {
-  if (!isValidAdminRole(role)) return false;
-
-  const cleanPath = pathname.split('?')[0].replace(/\/+$/, '') || '/admin';
-  if (role === 'owner' || role === 'manager') {
-    return cleanPath === '/admin' || cleanPath.startsWith('/admin/');
-  }
-
-  if (role === 'kitchen') {
-    return cleanPath === '/admin/kds' || cleanPath.startsWith('/admin/kds/');
-  }
-
-  if (role === 'staff') {
-    return (
-      cleanPath === '/admin/delivery' ||
-      cleanPath.startsWith('/admin/delivery/') ||
-      cleanPath === '/admin/tables' ||
-      cleanPath.startsWith('/admin/tables/')
-    );
-  }
-
-  return false;
-}
-
-export function canRoleSeeNavHref(role: unknown, href: string): boolean {
-  return canRoleAccessAdminPath(role, href);
+export const canRoleSeeNavHref=canRoleAccessAdminPath;
+export function getRoleLandingPage(role:unknown, permissions?:readonly Permission[]) {
+  return Object.keys(routes).find(path=>canRoleAccessAdminPath(role,path,permissions)) ?? '/admin/login';
 }

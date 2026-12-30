@@ -40,28 +40,7 @@ export async function getPerformanceDataAction(
   startDateStr: string,
   endDateStr: string
 ): Promise<PerformanceData> {
-  // 1. Role-based server guard
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("Brak autoryzacji. Zaloguj się ponownie. / Unauthorized. Please log in again.");
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role, is_active")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    throw new Error("Profil nieaktywny lub nie istnieje. / Profile is inactive or does not exist.");
-  }
-
-  if (profile.role !== "owner" && profile.role !== "manager") {
-    throw new Error("Brak uprawnień do wyświetlania tej strony. / Insufficient permissions to view this page.");
-  }
-
+  await (await import('@/lib/auth/guards')).validateAdminAccess('reports');
   // 2. Date validation
   const result = DateRangeSchema.safeParse({ startDateStr, endDateStr });
   if (!result.success) {

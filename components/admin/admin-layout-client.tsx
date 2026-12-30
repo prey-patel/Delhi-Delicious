@@ -1,5 +1,6 @@
 'use client';
 
+import { currentAccessSignature } from '@/app/admin/actions';
 import { ReactNode, useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import AdminSidebar from './admin-sidebar';
@@ -14,9 +15,11 @@ import type { UserRole } from '@/lib/auth/roles';
 
 export default function AdminLayoutClient({
   children,
-  role = null,
+  userId, role = null, permissions = [],
 }: {
   children: ReactNode;
+  userId?:string;
+  permissions?: import("@/lib/auth/roles").Permission[];
   role?: UserRole | null;
 }) {
   useScreenWakeLock();
@@ -27,6 +30,30 @@ export default function AdminLayoutClient({
   const isManagerOrOwner = role === 'owner' || role === 'manager';
   const [kdsTheme, setKdsTheme] = useState<'dark' | 'light'>('light');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  const signature = [userId,role,...permissions.slice().sort()].join('|');
+  useEffect(() => {
+    if (isLoginPage || !userId) return;
+    let disposed = false, checking = false;
+    async function check() {
+      if (document.hidden || checking) return;
+      checking = true;
+      try {
+        const latest = await currentAccessSignature();
+        if (!disposed && latest !== signature) {
+          window.location.replace(latest ? window.location.href : '/admin/login');
+        }
+      } catch { /* Retry on reconnect. Server operations always check permissions. */ }
+      finally { checking = false; }
+    }
+    const timer = window.setInterval(check, 60000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [signature,isLoginPage,userId]);
 
   useEffect(() => {
     if (!isKdsPage) return;
@@ -83,7 +110,7 @@ export default function AdminLayoutClient({
   }
 
   return (
-    <AdminAlertsProvider enabled={isManagerOrOwner || role==='staff'}>
+    <AdminAlertsProvider enabled={permissions.length > 0}>
 
       <div 
         className="dd-work flex flex-col w-full admin-theme bg-background text-foreground notranslate relative"
@@ -99,12 +126,12 @@ export default function AdminLayoutClient({
                   ...(['/admin/delivery', '/admin/orders', '/admin/kds'].includes(pathname) ? [] : ['orders']),
                   ...(['/admin/reservations', '/admin/kds'].includes(pathname) ? [] : ['reservations']),
                 ]
-              : role === 'staff' && pathname === '/admin/tables'
+              : permissions.includes('tables') && pathname === '/admin/tables'
               ? ['operational_status']
               : []
           }
         />
-        <AdminSidebar
+        <AdminSidebar permissions={permissions}
           role={role}
           onOpen={() => setIsSidebarOpen(true)}
           isOpen={isSidebarOpen}
@@ -122,4 +149,3 @@ export default function AdminLayoutClient({
     </AdminAlertsProvider>
   );
 }
-

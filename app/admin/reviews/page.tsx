@@ -1,13 +1,12 @@
 import React from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import ReviewsDashboard from '@/components/admin/reviews/reviews-dashboard';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminReviewsPage() {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('messages');
   const supabase = await createClient();
 
   // 3. Fetch reviews from db

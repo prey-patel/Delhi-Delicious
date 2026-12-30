@@ -1,5 +1,6 @@
 'use client';
 
+import {resolveLanding} from '../actions';
 import React, { useState } from 'react';
 import {useLocale} from 'next-intl';
 import {Eye, EyeOff, ArrowRight} from 'lucide-react';
@@ -75,16 +76,8 @@ export default function LoginForm() {
         return;
       }
 
-      const targetPath =
-        profile.role === 'owner' || profile.role === 'manager'
-          ? '/admin'
-          : profile.role === 'kitchen'
-          ? '/admin/kds'
-          : profile.role === 'staff'
-          ? '/admin/delivery'
-          : null;
-
-      if (!targetPath) {
+      const targetPath = await resolveLanding();
+      if (targetPath === '/admin/login') {
         await supabase.auth.signOut();
         setError('Unauthorized: Insufficient permissions.');
         setLoading(false);

@@ -56,11 +56,12 @@ export default function AdminSidebar({
   isOpen,
   onOpen,
   onClose,
-  role = null,
+  role = null, permissions = [],
 }: {
   isOpen: boolean;
   onOpen: () => void;
   onClose: () => void;
+  permissions?: import("@/lib/auth/roles").Permission[];
   role?: UserRole | null;
 }) {
   const pathname = usePathname();
@@ -90,7 +91,7 @@ export default function AdminSidebar({
   const allowedGroups = groups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => canRoleSeeNavHref(activeRole, item.href)),
+      items: group.items.filter(item => canRoleSeeNavHref(activeRole, item.href, permissions)),
     }))
     .filter(group => group.items.length > 0);
   const filtered = allowedGroups
@@ -100,11 +101,8 @@ export default function AdminSidebar({
     }))
     .filter(group => group.items.length > 0);
   const badge=(href:string)=>counts[href]>0 ? <b>{counts[href]}</b> : null;
-  const primary =
-    activeRole === 'owner' || activeRole === 'manager'
-      ? [...groups[0].items.slice(0, 4), groups[1].items[2]]
-      : allowedGroups.flatMap(g => g.items);
-  const landingHref = getRoleLandingPage(activeRole);
+  const primary = allowedGroups.flatMap(g=>g.items).slice(0,5);
+  const landingHref = getRoleLandingPage(activeRole, permissions);
   const more=i?'Wszystkie narzędzia':'All tools';
   useEffect(()=>{
     function shortcut(e:KeyboardEvent){
@@ -135,7 +133,7 @@ export default function AdminSidebar({
           </button>
         )}
       </nav>
-      <AdminTopbar/>
+      <AdminTopbar canOrder={permissions.includes("orders")}/>
     </header>
     <dialog ref={dialog} className="station-launcher" aria-label={more} onClose={()=>{setQuery('');onClose()}} onClick={e=>{if(e.target===dialog.current)onClose()}}>
       <div>

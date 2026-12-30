@@ -2,15 +2,15 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+
 import crypto from 'crypto';
 import { z } from 'zod';
-import { validateAdminAccess, validateDeliveryAccess } from '@/lib/auth/guards';
+import { validateAdminAccess, validateTableAccess } from '@/lib/auth/guards';
 
 export async function createTableAction(tableNumber: number, capacity: number, section: string, notes?: string | null) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('owner');
+    const supabase = createAdminClient();
 
     const qrToken = crypto.randomBytes(6).toString('hex'); // 12-char URL safe hex token
 
@@ -48,9 +48,9 @@ const UpdateTableSchema = z.object({
 
 export async function updateTableAction(id: string, rawUpdates: unknown) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('owner');
     const updates = UpdateTableSchema.parse(rawUpdates);
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     const { error } = await supabase
       .from('dining_tables')
@@ -72,8 +72,8 @@ export async function updateTableAction(id: string, rawUpdates: unknown) {
 
 export async function deleteTableAction(id: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('owner');
+    const supabase = createAdminClient();
 
     // Check if table has orders
     const { count, error: countError } = await supabase
@@ -115,8 +115,8 @@ export async function deleteTableAction(id: string) {
 
 export async function regenerateQrTokenAction(id: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('owner');
+    const supabase = createAdminClient();
 
     const newQrToken = crypto.randomBytes(6).toString('hex');
 
@@ -140,7 +140,7 @@ export async function regenerateQrTokenAction(id: string) {
 
 export async function closeTableSessionAction(sessionId: string, expectedOrderIds?: string[]) {
   try {
-    await validateDeliveryAccess();
+    await validateTableAccess();
     const adminClient = createAdminClient();
 
     const { data: activeOrders, error: checkErr } = await adminClient

@@ -2,7 +2,6 @@ import {normalizeReference} from '@/lib/tracking';
 import React from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import { getWarsawDateStr, getWarsawDayUtcBounds, addDaysWarsaw, getDayOfWeekWarsaw } from '@/lib/time/warsaw';
 import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import OrdersDashboard from '@/components/admin/orders/orders-dashboard';
@@ -21,7 +20,7 @@ type Props = {
 };
 
 export default async function AdminOrdersPage({ searchParams }: Props) {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('orders');
   const supabase = await createClient();
 
   // 3. Calculate timezone bounds for completed orders today (Warsaw)

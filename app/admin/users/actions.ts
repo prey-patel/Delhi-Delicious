@@ -15,43 +15,23 @@ const CreateUserSchema = z.object({
   full_name: z.string().min(2, 'Name must be at least 2 characters').max(100).transform(sanitizeString),
   email: z.string().email('Invalid email address').transform(sanitizeString),
   phone: z.string().nullable().optional().transform(val => val ? sanitizeString(val) : null),
-  role: z.enum(['owner', 'manager', 'kitchen', 'staff']),
+  role: z.enum(['owner', 'manager', 'kitchen', 'waiter', 'driver', 'custom']),
   is_active: z.boolean(),
 });
 
 const UpdateUserSchema = z.object({
   full_name: z.string().min(2, 'Name must be at least 2 characters').max(100).transform(sanitizeString),
   phone: z.string().nullable().optional().transform(val => val ? sanitizeString(val) : null),
-  role: z.enum(['owner', 'manager', 'kitchen', 'staff']),
+  role: z.enum(['owner', 'manager', 'kitchen', 'waiter', 'driver', 'custom']),
   is_active: z.boolean(),
   password: z.string().optional().transform(val => val ? val.trim() : ''),
 });
 
 // Helper to verify caller authentication and role (Owner or Manager only)
+import {requirePermission} from '@/lib/auth/guards';
 async function verifyAuth() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error('Unauthorized: Authentication required');
-  }
-
-  // Fetch caller's profile role and active status
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    throw new Error('Unauthorized: Active session required');
-  }
-
-  if (profile.role !== 'owner' && profile.role !== 'manager') {
-    throw new Error('Unauthorized: Insufficient permissions');
-  }
-
-  return { caller: { id: user.id, role: profile.role } };
+  const profile=await requirePermission('owner');
+  return {caller:{id:profile.userId,role:profile.role}};
 }
 
 // Helper to count active owners in the system
@@ -136,7 +116,8 @@ export async function createUserAction(rawData: any) {
       };
     }
 
-    revalidatePath('/admin/users');
+    await adminClient.from('team_audit').insert({actor:caller.id,event:'account.create',subject:newUserId,details:{role:validatedData.role,active:validatedData.is_active}});
+    revalidatePath('/admin/users', 'layout');
     return {
       success: true,
       tempPassword, // Return so UI can display it once to the creator
@@ -228,7 +209,8 @@ export async function updateUserAction(targetUserId: string, rawData: any) {
       return { success: false, error: `Profile update failed: ${profileError.message}` };
     }
 
-    revalidatePath('/admin/users');
+    await adminClient.from('team_audit').insert({actor:caller.id,event:'account.update',subject:targetUserId,details:{role:validatedData.role,active:validatedData.is_active}});
+    revalidatePath('/admin/users', 'layout');
     return { success: true };
   } catch (err: any) {
     return {
@@ -281,7 +263,8 @@ export async function toggleUserStatusAction(targetUserId: string, isActive: boo
       return { success: false, error: `Failed to update status: ${profileError.message}` };
     }
 
-    revalidatePath('/admin/users');
+    await adminClient.from('team_audit').insert({actor:caller.id,event:'account.status',subject:targetUserId,details:{active:isActive}});
+    revalidatePath('/admin/users', 'layout');
     return { success: true };
   } catch (err: any) {
     return {
@@ -379,4 +362,3 @@ export async function updateMaintenanceModeAction(params: MaintenanceModeInput) 
     };
   }
 }
-

@@ -1,6 +1,6 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
+import {createAdminClient} from '@/lib/supabase/admin';
 import { validateKdsAccess } from '@/lib/auth/guards';
 import { parseKdsHistoryFilters, type KdsHistoryOrder } from '@/lib/kds/history';
 import { loadKitchenOrderHistory } from '@/lib/kds/history-query';
@@ -22,7 +22,7 @@ export async function fetchKdsHistoryAction(rawFilters?: {
     await validateKdsAccess();
 
     const filters = parseKdsHistoryFilters(rawFilters);
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const result = await loadKitchenOrderHistory(supabase, filters);
 
     return {

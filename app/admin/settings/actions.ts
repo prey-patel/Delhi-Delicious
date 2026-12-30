@@ -7,29 +7,10 @@ import { z } from 'zod';
 import { geocodeRestaurantAddress } from '@/lib/delivery/distance';
 
 // Helper to check owner/manager authorization
-async function verifyAuth() {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error('Unauthorized');
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active) {
-    throw new Error('Unauthorized');
-  }
-
-  if (profile.role !== 'owner' && profile.role !== 'manager') {
-    throw new Error('Unauthorized');
-  }
-
-  return { supabase, userId: user.id };
+import {validateAdminAccess} from '@/lib/auth/guards';
+async function verifyAuth(financial = false) {
+  const userId=await validateAdminAccess(financial?'owner':'settings');
+  return {supabase:createAdminClient(),userId};
 }
 
 // Helper to trigger revalidation of affected paths
@@ -293,7 +274,7 @@ const DeliveryTakeawaySettingsSchema = z.object({
 
 export async function updateDeliveryTakeawaySettingsAction(rawData: unknown) {
   try {
-    const { supabase, userId } = await verifyAuth();
+    const { supabase, userId } = await verifyAuth(true);
     const data = DeliveryTakeawaySettingsSchema.parse(rawData);
     const bands = data.rules.filter(r=>r.is_active).sort((a,b)=>a.min_distance_km-b.min_distance_km);
     if (!bands.length || bands.some((r,i)=>r.min_distance_km !== (i ? bands[i-1].max_distance_km : 0) ||
@@ -443,7 +424,7 @@ const ChargesFeesSettingsSchema = z.object({
 
 export async function updateFeeSettingsAction(rawData: unknown) {
   try {
-    const { supabase, userId } = await verifyAuth();
+    const { supabase, userId } = await verifyAuth(true);
     const data = ChargesFeesSettingsSchema.parse(rawData);
 
     for (const fee of data.packaging_fees) {
@@ -542,7 +523,7 @@ export async function updateHolidayClosureAction(rawData: unknown) {
 
 export async function deleteHolidayClosureAction(id: string) {
   try {
-    const { supabase } = await verifyAuth();
+    const { supabase } = await verifyAuth(true);
     z.string().uuid().parse(id);
 
     const { error } = await supabase
@@ -718,7 +699,7 @@ export async function uploadGalleryImagesAction(formData: FormData) {
 
 export async function deleteGalleryImageAction(id: string, _filePath: string) {
   try {
-    const { supabase } = await verifyAuth();
+    const { supabase } = await verifyAuth(true);
     z.string().uuid().parse(id);
 
     // 1. Delete DB metadata first while retrieving canonical stored file_path
@@ -788,4 +769,3 @@ export async function updateNotificationSettingsAction(_rawData: unknown) {
     return { success: false, error: err.message || 'Server error' };
   }
 }
-

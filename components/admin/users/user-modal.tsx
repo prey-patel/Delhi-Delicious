@@ -10,7 +10,7 @@ import StatusPill from '@/components/ui/status-pill';
 interface User {
   id: string;
   email: string;
-  role: 'owner' | 'manager' | 'kitchen' | 'staff';
+  role: 'owner' | 'manager' | 'kitchen' | 'waiter' | 'driver' | 'custom';
   full_name: string;
   phone: string | null;
   is_active: boolean;
@@ -40,7 +40,7 @@ export default function UserModal({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState('');
-  const [role, setRole] = useState<'owner' | 'manager' | 'kitchen' | 'staff'>('staff');
+  const [role, setRole] = useState<'owner' | 'manager' | 'kitchen' | 'waiter' | 'driver' | 'custom'>('waiter');
   const [isActive, setIsActive] = useState(false);
   
   // Status states
@@ -60,14 +60,14 @@ export default function UserModal({
         setEmail(user.email || '');
         setPassword('');
         setPhone(user.phone || '');
-        setRole(user.role || 'staff');
+        setRole(user.role || 'waiter');
         setIsActive(user.is_active ?? false);
       } else {
         setFullName('');
         setEmail('');
         setPassword('');
         setPhone('');
-        setRole('staff');
+        setRole('waiter');
         setIsActive(true);
       }
     }
@@ -332,7 +332,9 @@ export default function UserModal({
                 {callerRole === 'owner' && <option value="owner">{locale==='en'?'Owner':'Właściciel'}</option>}
                 {callerRole === 'owner' && <option value="manager">{locale==='en'?'Manager':'Menedżer'}</option>}
                 <option value="kitchen">{locale === 'en' ? 'Kitchen (KDS)' : 'Kuchnia (Kucharz / KDS)'}</option>
-                <option value="staff">{locale==='en'?'Staff':'Obsługa kelnerska'}</option>
+                <option value="waiter">{locale==='en'?'Waiter':'Kelner'}</option>
+                <option value="driver">{locale==='en'?'Driver':'Kierowca'}</option>
+                <option value="custom">{locale==='en'?'Custom · assign access below':'Własna · nadaj dostęp poniżej'}</option>
               </select>
             </div>
 

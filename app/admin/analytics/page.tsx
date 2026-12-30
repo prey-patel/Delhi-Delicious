@@ -1,6 +1,5 @@
 import React from "react";
 import { requireAdminPageRoles } from "@/lib/auth/guards";
-import { MANAGEMENT_ROLES } from "@/lib/auth/roles";
 import { addDaysWarsaw, getWarsawDateStr } from "@/lib/time/warsaw";
 import { getAnalyticsDataAction } from "./actions";
 import AnalyticsDashboard from "@/components/admin/analytics/analytics-dashboard";
@@ -18,7 +17,7 @@ export async function generateMetadata() {
 }
 
 export default async function AdminAnalyticsPage() {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('reports');
 
   // Resolve current locale
   const cookieStore = await cookies();

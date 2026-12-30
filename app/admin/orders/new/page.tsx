@@ -1,13 +1,12 @@
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdminPageRoles } from "@/lib/auth/guards";
-import { MANAGEMENT_ROLES } from "@/lib/auth/roles";
 import ManualOrderForm from "./manual-order-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewManualOrderPage() {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('orders');
   const supabase = await createClient();
 
   // 3. Fetch menu items & categories in parallel

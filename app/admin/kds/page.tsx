@@ -1,7 +1,6 @@
 import { loadKitchenBoardOrders } from '@/lib/admin/live-orders';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { KITCHEN_ROLES } from '@/lib/auth/roles';
 import KdsBoard from '@/components/admin/kds/kds-board';
 
 export const dynamic = 'force-dynamic';
@@ -17,15 +16,15 @@ export const metadata = {
  * Loads initial kitchen-relevant orders and passes to KdsBoard client component.
  */
 export default async function KdsPage() {
-  const profile = await requireAdminPageRoles(KITCHEN_ROLES);
-  const supabase = await createClient();
+  const profile = await requireAdminPageRoles('kitchen');
+  const supabase = createAdminClient();
 
   const kdsOrders = await loadKitchenBoardOrders(supabase)
 
   return (
     <KdsBoard
       initialOrders={kdsOrders}
-      userRole={profile.role}
+      userRole={profile.role} canReadEvents={profile.permissions.includes('orders')}
     />
   );
 }

@@ -197,7 +197,7 @@ test('markDineInOrderServedAction enforces staff access, leaves payment_status u
     'next/cache': { revalidatePath: () => {} },
     zod: require('zod'),
     '@/lib/auth/guards': {
-      validateDeliveryAccess: async () => {
+      validateTableAccess: async () => {
         throw new Error('Unauthorized: Insufficient permissions');
       },
     },
@@ -218,11 +218,9 @@ test('markDineInOrderServedAction enforces staff access, leaves payment_status u
     'next/cache': { revalidatePath: () => {} },
     zod: require('zod'),
     '@/lib/auth/guards': {
-      validateDeliveryAccess: async () => 'staff-user-1',
+      validateTableAccess: async () => 'staff-user-1',
     },
-    '@/lib/supabase/admin': { createAdminClient: () => ({}) },
-    '@/lib/supabase/server': {
-      createClient: async () => ({
+    '@/lib/supabase/admin': {createAdminClient: () => ({
         from: () => ({
           update: (payload) => {
             capturedUpdate = payload;

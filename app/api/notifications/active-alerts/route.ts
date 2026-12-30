@@ -44,7 +44,7 @@ export async function GET(request:Request){
   return measure('alerts',()=>snapshot(request),response=>response.status>=500);
 }
 async function snapshot(request: Request) {
-  let user: { userId: string; role: string };
+  let user: Awaited<ReturnType<typeof validateUserAccess>>;
   try {
     user = await validateUserAccess();
   } catch {
@@ -70,15 +70,17 @@ async function snapshot(request: Request) {
   if(deviceRes?.error || runtimeRes.error || modeRes.error || !runtimeRes.data)
     return NextResponse.json({ok:false,complete:false},{status:503})
   const prefs=normalize(deviceRes?.data?.preferences ?? {});
-  const isManager = user.role === 'owner' || user.role === 'manager';
-  const wantsKds = user.role === 'kitchen' || (isManager && (scopeParam === 'kds' || !scopeParam));
-  const wantsAdmin = isManager && scopeParam !== 'kds';
-  const wantsService = (isManager || user.role === 'staff') && scopeParam !== 'kds';
-
+  const has=(p:typeof user.permissions[number])=>user.permissions.includes(p);
+  const wantsAdmin=has('orders') && scopeParam!=='kds';
+  const wantsKds=has('kitchen') && (user.role==='kitchen'||scopeParam==='kds'||!scopeParam);
+  const delivery=(has('drive')||has('dispatch')) && scopeParam!=='kds';
+  const tables=has('tables') && scopeParam!=='kds';
+  const wantsService=delivery||tables;
   const managedKinds: Kind[] = [
     ...(wantsAdmin ? (['pending-admin'] as Kind[]) : []),
     ...(wantsKds ? (['approved-kds'] as Kind[]) : []),
-    ...(wantsService ? (['delivery-ready', 'table-service'] as Kind[]) : []),
+    ...(delivery ? (['delivery-ready'] as Kind[]) : []),
+    ...(tables ? (['table-service'] as Kind[]) : []),
   ];
 
   const config = {
@@ -201,18 +203,18 @@ async function snapshot(request: Request) {
     queries.push(
       (async () => {
         const [deliveryRes, serviceRes] = await Promise.all([
-          fullQueue((from,to)=>db
+          delivery ? fullQueue((from,to)=>db
             .from('orders')
             .select('id, reference_code, order_type, status, ready_at, created_at',{count:'exact'})
             .eq('order_type', 'delivery')
-            .eq('status', 'ready_for_pickup')
-            .order('id').range(from,to)),
-          fullQueue((from,to)=>db
+            .eq('status', 'ready_for_pickup').match(has('dispatch')?{}:{assigned_driver_id:user.userId})
+            .order('id').range(from,to)) : [],
+          tables ? fullQueue((from,to)=>db
             .from('table_service')
             .select('id, kind, state, created_at, table_sessions!inner(dining_tables!inner(table_number))',{count:'exact'})
             .eq('state', 'waiting')
             .neq('kind', 'feedback')
-            .order('id').range(from,to)),
+            .order('id').range(from,to)) : [],
         ]);
 
         for (const row of deliveryRes || []) {

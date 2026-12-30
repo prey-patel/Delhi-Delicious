@@ -3,14 +3,14 @@
 import { after } from 'next/server';
 
 import { revalidatePath } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {
   sendOrderApprovedCustomerEmail,
   sendOrderRejectedCustomerEmail,
   sendOrderReadyForPickupCustomerEmail,
   sendOrderDeliveredCustomerEmail
 } from '@/lib/email/send-order-emails';
-import { validateAdminAccess, validateDeliveryAccess } from '@/lib/auth/guards';
+import { validateAdminAccess, requirePermission } from '@/lib/auth/guards';
 
 /**
  * Helper to fetch an order by ID.
@@ -18,7 +18,7 @@ import { validateAdminAccess, validateDeliveryAccess } from '@/lib/auth/guards';
 async function getOrder(supabase: any, id: string) {
   const { data, error } = await supabase
     .from('orders')
-    .select('id, status, order_type, payment_status, payment_method, estimated_time, approved_at')
+    .select('id, status, order_type, payment_status, payment_method, estimated_time, approved_at, assigned_driver_id')
     .eq('id', id)
     .single();
 
@@ -39,8 +39,8 @@ function sanitizeInput(text: string | null | undefined): string | null {
 
 export async function confirmOrderAction(id: string, etaMinutes: number) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('orders');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
 
@@ -103,8 +103,8 @@ export async function confirmOrderAction(id: string, etaMinutes: number) {
 
 export async function rejectOrderAction(id: string, reason?: string | null) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('orders');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
 
@@ -159,8 +159,8 @@ export async function rejectOrderAction(id: string, reason?: string | null) {
 
 export async function cancelOrderAction(id: string, reason?: string | null) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('orders');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
 
@@ -214,8 +214,8 @@ export async function cancelOrderAction(id: string, reason?: string | null) {
 
 export async function markOrderReadyAction(id: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('orders');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
 
@@ -284,10 +284,13 @@ export async function markOrderReadyAction(id: string) {
  */
 export async function acceptDeliveryAction(id: string) {
   try {
-    await validateDeliveryAccess();
-    const supabase = await createClient();
+    const actor = await requirePermission('drive','dispatch');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
+    if (order.order_type!=='delivery' && !actor.permissions.includes('orders')) throw Error('Unauthorized');
+    const scoped = order.order_type==='delivery' && !actor.permissions.includes('dispatch') && !actor.permissions.includes('orders');
+    if (scoped && (order.order_type !== 'delivery' || order.assigned_driver_id !== actor.userId)) throw Error('Unauthorized');
 
     if (order.status === 'out_for_delivery') {
       return { success: true };
@@ -311,6 +314,7 @@ export async function acceptDeliveryAction(id: string) {
         updated_at: now
       })
       .eq('id', id)
+      .match(scoped ? {assigned_driver_id:actor.userId,order_type:'delivery'} : {})
       .eq('status', 'ready_for_pickup')
       .select('id')
       .maybeSingle();
@@ -343,10 +347,13 @@ export async function acceptDeliveryAction(id: string) {
 
 export async function completeOrderAction(id: string, paymentReceived: boolean) {
   try {
-    await validateDeliveryAccess();
-    const supabase = await createClient();
+    const actor = await requirePermission('orders','drive','dispatch');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
+    if (order.order_type!=='delivery' && !actor.permissions.includes('orders')) throw Error('Unauthorized');
+    const scoped = order.order_type==='delivery' && !actor.permissions.includes('dispatch') && !actor.permissions.includes('orders');
+    if (scoped && (order.order_type !== 'delivery' || order.assigned_driver_id !== actor.userId)) throw Error('Unauthorized');
 
     if (order.status === 'completed') {
       return { success: true };
@@ -372,6 +379,7 @@ export async function completeOrderAction(id: string, paymentReceived: boolean) 
       .from('orders')
       .update(updatePayload)
       .eq('id', id)
+      .match(scoped ? {assigned_driver_id:actor.userId,order_type:'delivery'} : {})
       .eq('status', requiredStatus)
       .select('id')
       .maybeSingle();
@@ -403,8 +411,8 @@ export async function completeOrderAction(id: string, paymentReceived: boolean) 
 
 export async function updateOrderEtaAction(id: string, etaMinutes: number) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('orders');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
 
@@ -452,8 +460,8 @@ export async function updateOrderEtaAction(id: string, etaMinutes: number) {
 
 export async function startPreparingOrderAction(id: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('orders');
+    const supabase = createAdminClient();
 
     const order = await getOrder(supabase, id);
 
@@ -504,7 +512,7 @@ export async function startPreparingOrderAction(id: string) {
 
 export async function recalculateOrderDistanceAction(id: string) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('orders');
     const { refreshOrderDeliveryDistance } = await import('@/lib/delivery/distance');
     const success = await refreshOrderDeliveryDistance(id);
     if (!success) {

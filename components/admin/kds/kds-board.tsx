@@ -1,6 +1,6 @@
 'use client';
 
-import { loadKitchenBoardOrders } from '@/lib/admin/live-orders';
+import {kitchenQueue} from '@/app/admin/kds/actions';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -63,11 +63,12 @@ import KdsAlertBanner from '@/components/admin/alerts/kds-alert-banner';
 type Props = {
   initialOrders: KdsOrder[];
   userRole: string;
+  canReadEvents?: boolean;
 };
 
 const POLL_INTERVAL = 30000;
 
-export default function KdsBoard({ initialOrders, userRole }: Props) {
+export default function KdsBoard({ initialOrders, userRole, canReadEvents }: Props) {
   const router = useRouter();
   const t = useTranslations('kds');
   const pl = useLocale() === 'pl';
@@ -211,7 +212,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
     const request = ++latestLoad.current;
     try {
       const supabase = createClient();
-      const rawAssembled = await loadKitchenBoardOrders(supabase);
+      const rawAssembled = await kitchenQueue();
       if (request !== latestLoad.current) return;
 
       const nowMs = Date.now();
@@ -414,7 +415,7 @@ export default function KdsBoard({ initialOrders, userRole }: Props) {
       if (!connected) {
         supabase.realtime.connect();
         runSync();
-      } else if (Date.now() - lastSyncAt >= KDS_REALTIME_SAFETY_HEARTBEAT_MS) {
+      } else if (!canReadEvents || Date.now() - lastSyncAt >= KDS_REALTIME_SAFETY_HEARTBEAT_MS) {
         runSync();
       }
     }, Math.min(POLL_INTERVAL, KDS_REALTIME_POLL_DISCONNECTED_MS));

@@ -32,7 +32,15 @@ test('role landing pages and path permissions strictly isolate owner, manager, k
   assert.equal(roles.getRoleLandingPage('owner'), '/admin');
   assert.equal(roles.getRoleLandingPage('manager'), '/admin');
   assert.equal(roles.getRoleLandingPage('kitchen'), '/admin/kds');
-  assert.equal(roles.getRoleLandingPage('staff'), '/admin/delivery');
+  assert.equal(roles.getRoleLandingPage('driver'), '/admin/delivery');
+  assert.equal(roles.getRoleLandingPage('staff'), '/admin/login');
+  assert.equal(roles.getRoleLandingPage('waiter'), '/admin/tables');
+  assert.equal(roles.canRoleAccessAdminPath('driver','/admin/tables'),false);
+  assert.equal(roles.canRoleAccessAdminPath('waiter','/admin/delivery'),false);
+  assert.equal(roles.canRoleAccessAdminPath('manager','/admin/orders/abc',[]),false);
+  assert.equal(roles.canRoleAccessAdminPath('custom','/admin/orders/abc',['orders']),true);
+  assert.equal(roles.canRoleAccessAdminPath('custom','/admin/settings',['orders']),false);
+  assert.equal(roles.getRoleLandingPage('custom',[]),'/admin/login');
   assert.equal(roles.getRoleLandingPage('invalid'), '/admin/login');
 
   assert.equal(roles.canRoleAccessAdminPath('owner', '/admin/settings'), true);
@@ -43,8 +51,8 @@ test('role landing pages and path permissions strictly isolate owner, manager, k
   assert.equal(roles.canRoleAccessAdminPath('kitchen', '/admin'), false);
   assert.equal(roles.canRoleAccessAdminPath('kitchen', '/admin/settings'), false);
 
-  assert.equal(roles.canRoleAccessAdminPath('staff', '/admin/delivery'), true);
-  assert.equal(roles.canRoleAccessAdminPath('staff', '/admin/tables'), true);
+  assert.equal(roles.canRoleAccessAdminPath('driver', '/admin/delivery'), true);
+  assert.equal(roles.canRoleAccessAdminPath('waiter', '/admin/tables'), true);
   assert.equal(roles.canRoleAccessAdminPath('staff', '/admin'), false);
   assert.equal(roles.canRoleAccessAdminPath('staff', '/admin/orders'), false);
   assert.equal(roles.canRoleAccessAdminPath('staff', '/admin/settings'), false);
@@ -277,7 +285,7 @@ test('KDS allows marking dine_in and delivery orders ready while blocking termin
   const { kdsMarkReadyAction } = loadModule('app/admin/kds/actions.ts', {
     'next/server': { after: (fn) => fn() },
     'next/cache': { revalidatePath() {} },
-    '@/lib/supabase/server': { createClient: async () => db },
+    '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/auth/guards': { validateKdsAccess: async () => 'kitchen-1' },
     '@/lib/email/send-order-emails': {
       sendOrderReadyForPickupCustomerEmail: async (id) => emails.push(id),

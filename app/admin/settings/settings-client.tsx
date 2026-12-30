@@ -468,7 +468,7 @@ export default function SettingsClient({
     { type: 'gallery' as TabType, label: 'Photo Gallery', icon: ImageIcon },
     { type: 'notifications' as TabType, label:'Notifications', icon:Bell },
     { type: 'security' as TabType, label: 'Security & Access', icon: Lock }
-  ];
+  ].filter(tab=>profile.role==='owner'||!['delivery','fees'].includes(tab.type));
 
   return (
     <div className="space-y-8 font-sans max-w-7xl mx-auto pb-12">

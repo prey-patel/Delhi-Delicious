@@ -5,9 +5,8 @@ import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import { getWarsawDayUtcBounds } from '@/lib/time/warsaw';
 import { fromGrosz, summarizeFinancialOrders, toGrosz } from '@/lib/orders/financials';
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import OrderSummaryDashboard from '@/components/admin/order-summary/order-summary-dashboard';
 
 export const dynamic = 'force-dynamic';
@@ -49,8 +48,8 @@ function warsawRange(date: string): [string, string] {
 import {fullQueue} from '@/lib/push/snapshot';
 
 export default async function AdminOrderSummaryPage({ searchParams }: Props) {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
-  const supabase = await createClient();
+  await requireAdminPageRoles('reports');
+  const supabase = createAdminClient();
 
   // 3. Parse search params
   const sp = await searchParams;

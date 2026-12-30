@@ -34,11 +34,9 @@ export default async function AdminLayout({ children }: Props) {
 
   return (
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <AdminLayoutClient role={profile?.role ?? null}>
+      <AdminLayoutClient userId={profile?.userId} permissions={profile?.permissions ?? []} role={profile?.role ?? null}>
         {children}
       </AdminLayoutClient>
     </NextIntlClientProvider>
   );
 }
-
-

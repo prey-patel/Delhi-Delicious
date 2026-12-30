@@ -1,124 +1,50 @@
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import {
-  ADMIN_ROLES,
-  DELIVERY_AND_SERVICE_ROLES,
-  KITCHEN_ROLES,
-  MANAGEMENT_ROLES,
-  UserRole,
-  getRoleLandingPage,
-  isValidAdminRole,
-} from '@/lib/auth/roles';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getRoleLandingPage, isValidAdminRole, type Permission, type UserRole } from '@/lib/auth/roles';
 
 export interface AdminSessionProfile {
-  userId: string;
-  role: UserRole;
-  isActive: boolean;
-  fullName: string | null;
-  email: string | null;
+  userId:string; role:UserRole; permissions:Permission[]; isActive:boolean;
+  fullName:string|null; email:string|null;
 }
 
-/**
- * Deduplicated per-request lookup of the current authenticated user and active staff profile.
- */
-export const getCurrentAdminProfile = cache(async (): Promise<AdminSessionProfile | null> => {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return null;
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, is_active, full_name, email')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile || !profile.is_active || !isValidAdminRole(profile.role)) {
-    return null;
-  }
-
-  return {
-    userId: user.id,
-    role: profile.role,
-    isActive: true,
-    fullName: profile.full_name ?? null,
-    email: profile.email ?? user.email ?? null,
-  };
+// Only memoize inside a single request. Expiry and suspension are checked by Postgres.
+export const getCurrentAdminProfile=cache(async ():Promise<AdminSessionProfile|null>=>{
+  const db=await createClient();
+  const {data:{user},error}=await db.auth.getUser();
+  if(error||!user) return null;
+  const [profile,access]=await Promise.all([
+    db.from('profiles').select('full_name,email,is_active,role').eq('id',user.id).single(),
+    createAdminClient().rpc('team_access',{p_ids:[user.id]}).single()
+  ]);
+  const row=access.data as {base_role:string;permissions:Permission[]}|null;
+  if (!profile.data?.is_active || !row || !isValidAdminRole(row.base_role) || profile.data.role!==row.base_role) return null;
+  return {userId:user.id,role:row.base_role,permissions:row.permissions,isActive:true,
+    fullName:profile.data.full_name,email:profile.data.email ?? user.email ?? null};
 });
 
-/**
- * Server Component page guard enforcing authentication, active status, and allowed roles.
- * Redirects unauthenticated/inactive users to /admin/login, and unauthorized active roles
- * to their role-specific default landing page.
- */
-export async function requireAdminPageRoles(
-  allowedRoles: readonly UserRole[]
-): Promise<AdminSessionProfile> {
-  const profile = await getCurrentAdminProfile();
-
-  if (!profile) {
-    redirect('/admin/login');
-  }
-
-  if (!allowedRoles.includes(profile.role)) {
-    redirect(getRoleLandingPage(profile.role));
-  }
-
+export async function requireAdminPageRoles(...required:Permission[]) {
+  const profile=await getCurrentAdminProfile();
+  if(!profile) redirect('/admin/login');
+  if(!required.some(key=>profile.permissions.includes(key))) redirect(getRoleLandingPage(profile.role,profile.permissions));
   return profile;
 }
 
-/**
- * Shared core helper to authenticate user session, verify profile activity,
- * and assert that the user role belongs to the allowed list (for Server Actions / API routes).
- */
-async function requireUserWithRoles(allowedRoles: readonly UserRole[]) {
-  const profile = await getCurrentAdminProfile();
-
-  if (!profile) {
-    throw new Error('Unauthorized: Authentication required or account inactive');
-  }
-
-  if (!allowedRoles.includes(profile.role)) {
-    throw new Error('Unauthorized: Insufficient permissions');
-  }
-
-  return { userId: profile.userId, role: profile.role };
+export async function validateUserAccess() {
+  const profile=await getCurrentAdminProfile();
+  if(!profile) throw Error('Unauthorized');
+  return profile;
 }
 
-/**
- * Asserts the caller has administrative role (owner or manager).
- * Returns the authenticated user's ID.
- */
-export async function validateAdminAccess(): Promise<string> {
-  const { userId } = await requireUserWithRoles(MANAGEMENT_ROLES);
-  return userId;
+export async function requirePermission(...required:Permission[]) {
+  const user=await validateUserAccess();
+  if(!required.some(key=>user.permissions.includes(key))) throw Error('Unauthorized');
+  return user;
 }
-
-/**
- * Asserts the caller has delivery/fulfillment role (owner, manager, or staff).
- * Returns the authenticated user's ID.
- */
-export async function validateDeliveryAccess(): Promise<string> {
-  const { userId } = await requireUserWithRoles(DELIVERY_AND_SERVICE_ROLES);
-  return userId;
+export async function validateAdminAccess(key:Permission='owner') {
+  return (await requirePermission(key)).userId;
 }
-
-/**
- * Asserts the caller has kitchen role (owner, manager, or kitchen).
- * Returns the authenticated user's ID.
- */
-export async function validateKdsAccess(): Promise<string> {
-  const { userId } = await requireUserWithRoles(KITCHEN_ROLES);
-  return userId;
-}
-
-/**
- * Asserts the caller has active team roles (owner, manager, kitchen, or staff).
- * Returns both the user's ID and role name.
- */
-export async function validateUserAccess(): Promise<{ userId: string; role: UserRole }> {
-  return await requireUserWithRoles(ADMIN_ROLES);
-}
+export async function validateDeliveryAccess() {return (await requirePermission('dispatch','drive')).userId}
+export async function validateTableAccess() {return validateAdminAccess('tables')}
+export async function validateKdsAccess() {return validateAdminAccess('kitchen')}

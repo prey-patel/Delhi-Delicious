@@ -1,16 +1,15 @@
 import ServiceBoard from '@/components/admin/tables/service-board';
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { DELIVERY_AND_SERVICE_ROLES } from '@/lib/auth/roles';
 import { getCanonicalAppUrl } from '@/lib/seo/site-url';
 import TablesWorkspaceShell from '@/components/admin/tables/tables-workspace-shell';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminTablesPage() {
-  const profile = await requireAdminPageRoles(DELIVERY_AND_SERVICE_ROLES);
-  if (profile.role === 'staff') {
+  const profile = await requireAdminPageRoles('tables');
+  if (profile.role !== 'owner' && !profile.permissions.includes('orders')) {
     return (
       <div className="space-y-6 text-left">
         <ServiceBoard />
@@ -18,7 +17,7 @@ export default async function AdminTablesPage() {
     );
   }
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const siteUrl = getCanonicalAppUrl();
 
   // 2. Fetch dining tables

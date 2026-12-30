@@ -159,6 +159,7 @@ test('health dashboard rejects non-managers before any privileged query',async()
     react:{...require('react'),cache:fn=>fn},
     'next/navigation':{redirect(){throw Error('denied')}},
     '@/lib/supabase/server':{createClient:async()=>db},
+    '@/lib/supabase/admin':{createAdminClient:()=>({rpc:()=>({single:()=>({data:{base_role:'waiter',permissions:['tables']}})})})},
     '@/lib/auth/roles':roles
   })
   const page=load('app/admin/health/page.tsx',{
@@ -167,7 +168,7 @@ test('health dashboard rejects non-managers before any privileged query',async()
     '@/lib/auth/roles':roles,'@/lib/auth/guards':guards,
     '@/lib/supabase/admin':{createAdminClient(){throw Error('unexpected privileged query')}},'./panel':{}
   }).default
-  for(profile of [null,{role:'staff',is_active:true},{role:'manager',is_active:false}]){
+  for(profile of [null,{role:'waiter',is_active:true},{role:'manager',is_active:false}]){
     await assert.rejects(page(),/denied/)
   }
 })

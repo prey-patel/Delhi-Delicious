@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateOrderTotalServerSide } from "@/lib/orders/pricing";
 import { sendOrderApprovedCustomerEmail } from "@/lib/email/send-order-emails";
@@ -94,7 +94,7 @@ import { validateAdminAccess } from "@/lib/auth/guards";
  */
 export async function lookupPostalCodeAction(postalCode: string) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('orders');
     const adminClient = createAdminClient();
 
     const { data, error } = await adminClient
@@ -127,7 +127,7 @@ export async function calculateManualOrderTotalsAction(
   deliveryFee: number
 ) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('orders');
 
     if (items.length === 0) {
       return { success: true, subtotal: 0, packagingTotal: 0, totalAmount: 0 };
@@ -155,7 +155,7 @@ export async function calculateManualOrderTotalsAction(
  */
 export async function createManualOrderAction(rawData: any) {
   try {
-    const adminUserId = await validateAdminAccess();
+    const adminUserId = await validateAdminAccess('orders');
     const adminClient = createAdminClient();
 
     // 1. Zod parsing

@@ -2,7 +2,6 @@ import React from 'react';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import OrderDetailsClient from '@/components/admin/orders/order-details-client';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +12,7 @@ type Props = {
 
 export default async function AdminOrderDetailPage({ params }: Props) {
   const { id } = await params;
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('orders');
   const supabase = await createClient();
 
   // 3-5. Load order, items, and status timeline in parallel

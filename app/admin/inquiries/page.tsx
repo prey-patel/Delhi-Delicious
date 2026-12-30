@@ -1,7 +1,6 @@
 import React from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import InquiriesDashboard from '@/components/admin/inquiries/inquiries-dashboard';
 
@@ -15,7 +14,7 @@ type Props = {
 };
 
 export default async function AdminInquiriesPage({ searchParams }: Props) {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('messages');
   const supabase = await createClient();
 
   // 3. Gather statistics

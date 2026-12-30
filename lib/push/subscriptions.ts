@@ -9,6 +9,7 @@ import {
 } from './policy';
 
 export type PushSubscriptionDb = {
+  permissions?: string[];
   preferences: Preferences;
   id: string;
   user_id: string;
@@ -302,7 +303,7 @@ export async function removePushSubscription(
  * Joins against the profiles table to prevent authorization bypass.
  */
 export async function getActiveSubscriptionsForRoles(
-  allowedRoles: string[]
+  allowedRoles: string[], permission?:string
 ): Promise<PushSubscriptionDb[]> {
   const adminClient = createAdminClient();
 
@@ -317,21 +318,29 @@ export async function getActiveSubscriptionsForRoles(
       )
       .eq('is_active', true)
       .eq('profiles.is_active', true)
-      .in('profiles.role', allowedRoles);
+      .in('profiles.role',permission?['owner','manager','kitchen','waiter','driver','custom']:allowedRoles);
 
     if (error) {
       console.error('Failed to fetch subscriptions for roles:', error);
       throw error;
     }
 
+    const rights=new Map<string,string[]>();
+    if(permission && data?.length){
+      const current=await adminClient.rpc('team_access',{p_ids:[...new Set(data.map(s=>s.user_id))]});
+      if(current.error)throw current.error;
+      for(const row of current.data) rights.set(row.user_id,row.permissions);
+    }
     const mapped = (data || []).map((row: any) => ({
       ...row,
       transport: row.transport || (row.fcm_token ? 'fcm' : 'webpush'),
       platform: row.platform || 'web',
       role: row.profiles?.role || row.role,
+      permissions:rights.get(row.user_id)??[],
     }));
 
-    return mapped as PushSubscriptionDb[];
+    return mapped.filter(s=>!permission || s.permissions.includes(permission) ||
+      (permission==='dispatch' && s.permissions.includes('drive'))) as PushSubscriptionDb[];
   } catch (err) {
     console.error('getActiveSubscriptionsForRoles error:', err);
     throw err;

@@ -1,8 +1,7 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import ItemForm from '@/components/admin/menu/item-form';
 import { cookies } from 'next/headers';
 
@@ -15,8 +14,8 @@ type Props = {
 export default async function AdminEditMenuItemPage({ params }: Props) {
   const { id } = await params;
 
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
-  const supabase = await createClient();
+  await requireAdminPageRoles('menu');
+  const supabase = createAdminClient();
 
   // Load the menu item by ID
   const { data: item, error: itemError } = await supabase

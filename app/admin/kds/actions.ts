@@ -4,7 +4,7 @@ import { after } from 'next/server';
 
 import { sendOrderReadyForPickupCustomerEmail } from '@/lib/email/send-order-emails';
 import { revalidatePath } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { validateKdsAccess } from '@/lib/auth/guards';
 
 /**
@@ -15,7 +15,7 @@ import { validateKdsAccess } from '@/lib/auth/guards';
 export async function kdsStartPreparingAction(orderId: string) {
   try {
     await validateKdsAccess();
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     // Fetch order to validate current status
     const { data: order, error: fetchError } = await supabase
@@ -95,7 +95,7 @@ export async function kdsStartPreparingAction(orderId: string) {
 export async function kdsMarkReadyAction(orderId: string) {
   try {
     await validateKdsAccess();
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     // Fetch order to validate current status and type
     const { data: order, error: fetchError } = await supabase
@@ -169,4 +169,9 @@ export async function kdsMarkReadyAction(orderId: string) {
     console.error('kdsMarkReadyAction error:', err);
     return { success: false, error: err.message || 'Server error occurred.' };
   }
+}
+export async function kitchenQueue(){
+  await validateKdsAccess();
+  const {loadKitchenBoardOrders}=await import('@/lib/admin/live-orders');
+  return loadKitchenBoardOrders(createAdminClient());
 }

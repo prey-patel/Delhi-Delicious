@@ -4,7 +4,7 @@ import { restaurant } from '@/config/restaurant';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { escapeHtml, escapeHtmlMultiline, sanitizeEmailHeaderText } from '@/lib/security/html';
 import { revalidatePath } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendEmailViaBrevo } from '@/lib/email/brevo';
 import { validateAdminAccess } from '@/lib/auth/guards';
@@ -15,8 +15,8 @@ import { z } from 'zod';
  */
 export async function updateInquiryStatusAction(id: string, status: 'read' | 'archived') {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('messages');
+    const supabase = createAdminClient();
 
     const { error } = await supabase
       .from('contact_inquiries')
@@ -41,9 +41,9 @@ export async function updateInquiryStatusAction(id: string, status: 'read' | 'ar
  */
 export async function replyToInquiryAction(id: string, replyText: string) {
   try {
-    const adminId = await validateAdminAccess();
+    const adminId = await validateAdminAccess('messages');
     const validatedReplyText = z.string().min(1, 'Reply content cannot be empty').max(5000, 'Reply exceeds maximum length').parse(replyText);
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     // 1. Fetch original inquiry
     const { data: inquiry, error: fetchError } = await supabase

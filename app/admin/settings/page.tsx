@@ -1,16 +1,15 @@
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import { getCanonicalAppUrl } from '@/lib/seo/site-url';
 import SettingsClient from './settings-client';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminSettingsPage() {
-  const profile = await requireAdminPageRoles(MANAGEMENT_ROLES);
-  const supabase = await createClient();
+  const profile = await requireAdminPageRoles('settings');
+  const supabase = createAdminClient();
 
   // 3. Fetch settings data in parallel (including gallery assets)
   const [

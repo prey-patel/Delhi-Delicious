@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {
   sendReservationConfirmedCustomerEmail,
   sendReservationRejectedCustomerEmail,
@@ -53,8 +53,8 @@ async function validateDiningTable(supabase: any, tableId: string, guestsCount: 
 
 export async function confirmReservationAction(id: string, tableId?: string | null) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('reservations');
+    const supabase = createAdminClient();
 
     const reservation = await getReservation(supabase, id);
 
@@ -105,8 +105,8 @@ export async function confirmReservationAction(id: string, tableId?: string | nu
 
 export async function rejectReservationAction(id: string, reason?: string | null) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('reservations');
+    const supabase = createAdminClient();
 
     const reservation = await getReservation(supabase, id);
 
@@ -153,8 +153,8 @@ export async function rejectReservationAction(id: string, reason?: string | null
 
 export async function cancelReservationAction(id: string, reason?: string | null) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('reservations');
+    const supabase = createAdminClient();
 
     const reservation = await getReservation(supabase, id);
 
@@ -201,8 +201,8 @@ export async function cancelReservationAction(id: string, reason?: string | null
 
 export async function completeReservationAction(id: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('reservations');
+    const supabase = createAdminClient();
 
     const reservation = await getReservation(supabase, id);
 
@@ -239,8 +239,8 @@ export async function completeReservationAction(id: string) {
 
 export async function markNoShowAction(id: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('reservations');
+    const supabase = createAdminClient();
 
     const reservation = await getReservation(supabase, id);
 
@@ -277,8 +277,8 @@ export async function markNoShowAction(id: string) {
 
 export async function assignReservationTableAction(id: string, tableId: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('reservations');
+    const supabase = createAdminClient();
 
     const reservation = await getReservation(supabase, id);
 
@@ -316,8 +316,8 @@ export async function assignReservationTableAction(id: string, tableId: string) 
 
 export async function removeReservationTableAction(id: string) {
   try {
-    await validateAdminAccess();
-    const supabase = await createClient();
+    await validateAdminAccess('reservations');
+    const supabase = createAdminClient();
 
     const reservation = await getReservation(supabase, id);
 

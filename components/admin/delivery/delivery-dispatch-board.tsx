@@ -1,6 +1,6 @@
 'use client';
 
-import { loadDeliveryOrders } from '@/lib/admin/live-orders';
+import {deliveryQueue,assignDriver} from '@/app/admin/delivery/access';
 import {menuName} from '@/lib/admin/menu-name';
 import React, { useState, useEffect, useRef, useCallback, useTransition, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -54,6 +54,8 @@ type DeliveryOrder = {
 };
 
 type Props = {
+  canReadEvents?: boolean;
+  drivers?:{id:string;full_name:string}[]|null;
   initialOrders: DeliveryOrder[];
   userRole: string;
   userName: string;
@@ -473,13 +475,13 @@ function DeliveryCard({
 const POLL_INTERVAL = 15000;
 
 export default function DeliveryDispatchBoard({
-  initialOrders, userRole, userName, restaurantAddress, restaurantCoordinates
+  initialOrders, drivers, canReadEvents, userRole, userName, restaurantAddress, restaurantCoordinates
 }: Props) {
   const router = useRouter();
   const t = useTranslations('deliveryDashboard');
   const [isPending, startTransition] = useTransition();
 
-  const [orders, setOrders] = useState<DeliveryOrder[]>(initialOrders);
+  const [orders, setOrders] = useState<(DeliveryOrder & {assigned_driver_id?:string|null})[]>(initialOrders);
   const [isConnected, setIsConnected] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -531,7 +533,7 @@ export default function DeliveryDispatchBoard({
     const request = ++latestLoad.current;
     try {
       const supabase = createClient();
-      const assembled = await loadDeliveryOrders(supabase);
+      const assembled = await deliveryQueue();
       if (request !== latestLoad.current) return;
 
       // Detect newly arrived ready_for_pickup orders
@@ -592,7 +594,7 @@ export default function DeliveryDispatchBoard({
 
     // Polling fallback — runs only when tab is visible and Realtime is disconnected
     const interval = setInterval(() => {
-      if (!document.hidden && !connected) {
+      if (!document.hidden && (!connected || !canReadEvents)) {
         void fetchOrders();
       }
     }, POLL_INTERVAL);
@@ -610,7 +612,7 @@ export default function DeliveryDispatchBoard({
       clearTimeout(pending);
       supabase.removeChannel(channel);
     };
-  }, [fetchOrders]);
+  }, [fetchOrders,canReadEvents]);
 
   // ─── Action Handlers ───────────────────────────────────────────────
   const handleAcceptDelivery = useCallback((orderId: string) => {
@@ -715,6 +717,22 @@ export default function DeliveryDispatchBoard({
   const pl=useLocale()==='pl';
   const visible=queue==='active'?[...readyOrders,...transitOrders]:queue==='ready'?readyOrders:queue==='transit'?transitOrders:deliveredOrders;
   return <div className="dispatch" data-night={!isLight}>
+    {drivers && drivers.length>0 && <details className="mb-4 p-4 border rounded-xl">
+      <summary className="cursor-pointer font-semibold">{pl?'Przydziel kierowcę':'Assign a driver'}</summary>
+      {orders.filter(o=>o.status!=='completed').map(o=><label key={o.id} className="flex flex-wrap gap-3 justify-between py-2">
+        {o.reference_code || o.id.slice(0,8)} · {o.delivery_address}
+        <select className="border rounded-lg p-2" value={o.assigned_driver_id??''} disabled={isPending}
+          onChange={e=>{
+            const target=e.target.value||null;
+            void assignDriver(o.id,target,o.assigned_driver_id??null).then(ok=>{
+              if(!ok)alert(pl?'Odśwież i spróbuj ponownie':'Refresh and retry');
+            }).catch(()=>setErrorMessage(t('errors.loadFailed'))).finally(fetchOrders);
+          }}>
+          <option value="">{pl?'Bez kierowcy':'Unassigned'}</option>
+          {drivers.map(d=><option key={d.id} value={d.id}>{d.full_name}</option>)}
+        </select>
+      </label>)}
+    </details>}
     <header className="folio-title">
       <h1>{pl?'Dostawy':'Delivery'}</h1>
       <div>

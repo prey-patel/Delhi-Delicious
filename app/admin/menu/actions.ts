@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath, revalidateTag } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+
 import { createAdminClient } from '@/lib/supabase/admin';
 import { categoryFormSchema, menuItemFormSchema } from '@/lib/validation/admin-menu';
 import { z } from 'zod';
@@ -55,10 +55,10 @@ function detectValidatedMenuImageExt(mimeType: string, buf: Buffer): 'png' | 'jp
 
 export async function createCategoryAction(rawData: z.infer<typeof categoryFormSchema>) {
   try {
-    const adminId = await validateAdminAccess();
+    const adminId = await validateAdminAccess('menu');
     const data = categoryFormSchema.parse(rawData);
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { error } = await supabase
       .from('categories')
       .insert({
@@ -85,12 +85,12 @@ export async function createCategoryAction(rawData: z.infer<typeof categoryFormS
 
 export async function updateCategoryAction(id: string, rawData: Partial<z.infer<typeof categoryFormSchema>>) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('menu');
     
     // Partial parse
     const data = categoryFormSchema.partial().parse(rawData);
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { error } = await supabase
       .from('categories')
       .update(data)
@@ -111,9 +111,9 @@ export async function updateCategoryAction(id: string, rawData: Partial<z.infer<
 
 export async function deleteCategoryAction(id: string) {
   try {
-    const adminId = await validateAdminAccess();
+    const adminId = await validateAdminAccess('owner');
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     
     // Perform soft delete
     const { error } = await supabase
@@ -144,7 +144,7 @@ export async function deleteCategoryAction(id: string) {
 
 export async function createMenuItemAction(rawData: z.infer<typeof menuItemFormSchema>, packagingRules?: { ruleId: string; quantity: number }[]) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('menu');
     const data = menuItemFormSchema.parse(rawData);
 
     const itemPayload = {
@@ -177,7 +177,7 @@ export async function createMenuItemAction(rawData: z.infer<typeof menuItemFormS
 
     if (rpcErr) {
       if (rpcErr.code === 'PGRST202' || rpcErr.message?.includes('save_menu_item_with_packaging')) {
-        const supabase = await createClient();
+        const supabase = createAdminClient();
         const { data: newItem, error } = await supabase
           .from('menu_items')
           .insert({ ...itemPayload, is_deleted: false })
@@ -227,10 +227,10 @@ export async function updateMenuItemAction(
   packagingRules?: { ruleId: string; quantity: number }[]
 ) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('menu');
 
     const updatePayload = menuItemFormSchema.partial().parse(rawData);
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     // If full item payload is provided along with packaging rules, prefer transactional RPC
     const canUseRpc =
@@ -324,9 +324,9 @@ export async function updateMenuItemAction(
 
 export async function deleteMenuItemAction(id: string) {
   try {
-    const adminId = await validateAdminAccess();
+    const adminId = await validateAdminAccess('owner');
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     
     // Perform soft delete
     const { error } = await supabase
@@ -357,7 +357,7 @@ export async function deleteMenuItemAction(id: string) {
 
 export async function uploadMenuImageAction(formData: FormData) {
   try {
-    const adminId = await validateAdminAccess();
+    const adminId = await validateAdminAccess('menu');
     
     const file = formData.get('file') as File;
     if (!file) {
@@ -388,7 +388,7 @@ export async function uploadMenuImageAction(formData: FormData) {
     const safePath = `items/${safeUuid}/${Date.now()}.${fileExt}`;
     const canonicalContentType = fileExt === 'jpg' ? 'image/jpeg' : `image/${fileExt}`;
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     // 3. Upload to private 'menu-images' bucket using the authenticated user's client
     const { error: uploadError } = await supabase.storage
@@ -436,9 +436,9 @@ export async function uploadMenuImageAction(formData: FormData) {
 
 export async function getAvailableMenuImages() {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('menu');
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('media_assets')
       .select('id, file_path, alt_text_pl, alt_text_en')
@@ -461,7 +461,7 @@ export async function getAvailableMenuImages() {
 
 export async function getSingleSignedUrlAction(filePath: string) {
   try {
-    await validateAdminAccess();
+    await validateAdminAccess('menu');
     return await getImageSignedUrl(filePath);
   } catch (err) {
     console.error('Failed to sign URL:', err);

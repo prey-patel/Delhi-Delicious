@@ -70,6 +70,7 @@ test('history paging keeps active tickets and reads one extra record to find the
     react: { ...require('react'), cache: fn => fn },
     'next/navigation': { redirect() { throw Error('unexpected redirect') } },
     '@/lib/supabase/server': { createClient: async () => db },
+    '@/lib/supabase/admin':{createAdminClient:()=>({rpc:()=>({single:()=>({data:{base_role:'manager',permissions:['orders']}})})})},
     '@/lib/auth/roles': roles,
   })
   const warsaw = load('lib/time/warsaw.ts', {})

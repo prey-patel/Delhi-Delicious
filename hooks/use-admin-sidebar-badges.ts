@@ -189,7 +189,7 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
 
   // 4. Set up Realtime listener & Polling fallback
   useEffect(() => {
-    if (loading || !isActive || !role || role==='staff') return;
+    if (loading || !isActive || !role || ['driver','waiter','custom'].includes(role)) return;
 
     // Run initial fetches concurrently
     void refreshAllVisibleBadges();
@@ -272,7 +272,7 @@ export function useAdminSidebarBadges(initialRole: UserRole | null = null) {
     ordersApprovalCount: (role === 'owner' || role === 'manager') ? ordersApprovalCount : 0,
     kdsCount: ['owner', 'manager', 'kitchen'].includes(role || '') ? kdsCount : 0,
     reservationsCount: (role === 'owner' || role === 'manager') ? reservationsCount : 0,
-    deliveryCount: ['owner', 'manager', 'staff'].includes(role || '') ? deliveryCount : 0,
+    deliveryCount: ['owner', 'manager', 'driver'].includes(role || '') ? deliveryCount : 0,
     inquiriesCount: (role === 'owner' || role === 'manager') ? inquiriesCount : 0,
     role,
     loading

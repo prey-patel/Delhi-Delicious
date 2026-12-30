@@ -2,7 +2,6 @@ import {normalizeReference} from '@/lib/tracking';
 import React from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import { getWarsawDateStr, getWarsawDayUtcBounds } from '@/lib/time/warsaw';
 import { sanitizePostgrestSearchTerm } from '@/lib/security/postgrest';
 import ReservationsDashboard from '@/components/admin/reservations/reservations-dashboard';
@@ -18,7 +17,7 @@ type Props = {
 };
 
 export default async function AdminReservationsPage({ searchParams }: Props) {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('reservations');
   const supabase = await createClient();
 
   // 3. Load active dining tables for manual allocation

@@ -1,14 +1,13 @@
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import CategoriesCmsClient from '@/components/admin/menu/categories-cms-client';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminCategoriesPage() {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
-  const supabase = await createClient();
+  await requireAdminPageRoles('menu');
+  const supabase = createAdminClient();
 
   // Load non-deleted categories sorted by display order
   const { data: categories, error: catError } = await supabase

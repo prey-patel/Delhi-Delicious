@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { validateDeliveryAccess } from '@/lib/auth/guards';
+import { validateTableAccess } from '@/lib/auth/guards';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
+
 import { tableState, type ServiceKind } from '@/lib/table-service';
 import {
   buildWaiterTableRow,
@@ -16,7 +16,7 @@ import {
 const uuidSchema = z.string().uuid();
 
 export async function serviceBoard() {
-  await validateDeliveryAccess();
+  await validateTableAccess();
   const db = createAdminClient();
   const now = new Date().toISOString();
 
@@ -156,7 +156,7 @@ export async function serviceBoard() {
 }
 
 export async function handleService(id: string, done: boolean) {
-  const user = await validateDeliveryAccess();
+  const user = await validateTableAccess();
   const validId = uuidSchema.parse(id);
   const { data, error } = await createAdminClient()
     .from('table_service')
@@ -189,9 +189,9 @@ export async function markDineInOrderServedAction(
   orderId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await validateDeliveryAccess();
+    await validateTableAccess();
     const validId = uuidSchema.parse(orderId);
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const now = new Date().toISOString();
 
     const { data, error } = await supabase

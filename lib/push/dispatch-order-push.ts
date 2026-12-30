@@ -296,7 +296,7 @@ export async function dispatchEvent(
   const ownerSec = ownerSecOverride ?? cfg.ownerSec;
 
   if (kind === 'test') {
-    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'kitchen', 'staff']);
+    const subs = await getActiveSubscriptionsForRoles(['owner','manager','kitchen','waiter','driver','custom']);
     const sub = subs.find((s) => s.id === id);
     const sent =
       sub &&
@@ -316,7 +316,7 @@ export async function dispatchEvent(
   }
 
   if (kind === 'order-acknowledged') {
-    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'kitchen', 'staff']);
+    const subs = await getActiveSubscriptionsForRoles(['owner','manager','kitchen','waiter','driver','custom']);
     const fcmSubs = subs.filter((s) => (s.transport === 'fcm' || Boolean(s.fcm_token)));
     if (fcmSubs.length === 0) {
       return { done: true, count: 0, failed: false };
@@ -361,7 +361,7 @@ export async function dispatchEvent(
   }
 
   if (kind === 'table-service') {
-    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'staff']);
+    const subs = await getActiveSubscriptionsForRoles([], 'tables');
     const { data: row, error } = await db
       .from('table_service')
       .select('id, kind, state, table_sessions!inner(dining_tables!inner(table_number))')
@@ -414,13 +414,8 @@ export async function dispatchEvent(
   const reservation = kind.startsWith('reservation');
   const cancelled = kind.endsWith('-cancelled');
 
-  const roles = kitchen
-    ? ['owner', 'manager', 'kitchen']
-    : deliveryReady
-      ? ['owner', 'manager', 'staff']
-      : ['owner', 'manager'];
-
-  const subs = await getActiveSubscriptionsForRoles(roles);
+  const capability=kitchen?'kitchen':deliveryReady?'dispatch':reservation?'reservations':'orders';
+  const subs = await getActiveSubscriptionsForRoles([],capability);
 
   const { data: row, error } = reservation
     ? await db.from('reservations').select('id, reference_code, status, guests_count').eq('id', id).maybeSingle()
@@ -428,14 +423,14 @@ export async function dispatchEvent(
       ? await db
           .from('orders')
           .select(
-            'id, reference_code, status, order_type, total_amount, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
+            'id, assigned_driver_id, reference_code, status, order_type, total_amount, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
           )
           .eq('id', id)
           .maybeSingle()
       : await db
           .from('orders')
           .select(
-            'id, reference_code, status, order_type, total_amount, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
+            'id, assigned_driver_id, reference_code, status, order_type, total_amount, dining_tables(table_number), order_items(quantity, item_name_en, item_name_pl)'
           )
           .eq('id', id)
           .maybeSingle();
@@ -512,6 +507,8 @@ export async function dispatchEvent(
 
   const results = await Promise.allSettled(
     subs
+      .filter(s=>!deliveryReady || s.permissions?.includes('dispatch') ||
+        ('assigned_driver_id' in row && row.assigned_driver_id===s.user_id))
       .filter((s) => eligible(normalize(s.preferences || {}), kind, slot, ownerSec))
       .map((s) => {
         const isEscalated = slot >= ownerSec;
@@ -600,7 +597,7 @@ export async function dispatchOrderAcknowledged(
       .in('metadata->>kind',stopKinds?.length ? stopKinds : ['pending-admin','approved-kds','delivery-ready','table-service'])
       .in('status', ['queued', 'sent', 'received', 'displayed']);
 
-    const subs = await getActiveSubscriptionsForRoles(['owner', 'manager', 'kitchen', 'staff']);
+    const subs = await getActiveSubscriptionsForRoles(['owner','manager','kitchen','waiter','driver','custom']);
     const fcmSubs = subs.filter((s) => s.transport === 'fcm' || Boolean(s.fcm_token));
     if (fcmSubs.length === 0) {
       return { success: true, dispatchedCount: 0 };

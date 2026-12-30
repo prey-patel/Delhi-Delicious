@@ -71,9 +71,11 @@ for (const path of pages) {
       react: { ...require('react'), cache: fn => fn },
       'next/navigation': { redirect() { throw Error('rejected') } },
       '@/lib/supabase/server': { createClient: async () => db },
+      '@/lib/supabase/admin':{createAdminClient:()=>({rpc:()=>({single:()=>({data:null})})})},
       '@/lib/auth/roles': roles,
     })
     const page = load('app' + path + '/page.tsx', {
+      './access':{},
       'next/navigation': { redirect() { throw Error('rejected') } },
       '@/lib/supabase/server': { createClient: async () => db },
       '@/lib/auth/roles': roles,
@@ -85,3 +87,21 @@ for (const path of pages) {
     assert.equal(verified,3)
   })
 }
+
+test('only dispatch can see the full queue and assign drivers', async () => {
+  const user = {userId:'example-driver', permissions:['drive']}
+  const api = loadModule('app/admin/delivery/access.ts', {
+    '@/lib/auth/guards':{requirePermission: async (...keys)=>{
+      if (!keys.some(k=>user.permissions.includes(k))) throw Error('Unauthorized')
+      return user
+    }},
+    '@/lib/supabase/admin':{createAdminClient:()=>({})},
+    '@/lib/admin/live-orders':{loadDeliveryOrders:(_,driver)=>driver || 'all'}
+  })
+  assert.equal(await api.deliveryQueue(),user.userId)
+  await assert.rejects(api.assignDriver('order',null,null),/Unauthorized/)
+  user.permissions=['dispatch']
+  assert.equal(await api.deliveryQueue(),'all')
+  user.permissions=['tables','reservations']
+  await assert.rejects(api.deliveryQueue(),/Unauthorized/)
+})

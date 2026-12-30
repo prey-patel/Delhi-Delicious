@@ -54,7 +54,7 @@ export async function subscribeToPushAction(
   repair: boolean,
   telemetry?: DeviceTelemetry
 ) {
-  const { db, userId, role } = await access();
+  const { db, userId, role, permissions } = await access();
   if (
     !configured() ||
     !allowedEndpoint(subscription.endpoint) ||
@@ -94,7 +94,7 @@ export async function registerFcmDeviceAction(options: {
   deviceLabel?: string | null;
   telemetry?: DeviceTelemetry;
 }) {
-  const { userId, role } = await access();
+  const { userId, role } = await validateUserAccess();
   if (!isValidFcmToken(options.fcmToken)) {
     throw Error('Invalid FCM token');
   }
@@ -140,7 +140,7 @@ export async function acknowledgeAlertAction(entityId: string, kind?: Kind) {
 }
 
 export async function getAlertPanel() {
-  const { db, userId, role } = await access();
+  const { db, userId, role, permissions } = await access();
   let devices = db
     .from('push_subscriptions')
     .select(
@@ -156,13 +156,13 @@ export async function getAlertPanel() {
     .order('created_at', { ascending: false })
     .limit(25);
 
-  if (role !== 'owner' && role !== 'manager') {
+  if (!permissions.includes('settings')) {
     devices = devices.eq('user_id', userId);
     logs = logs.eq('recipient_user_id', userId);
   }
 
   const jobsQuery =
-    role === 'owner' || role === 'manager'
+    permissions.includes('settings')
       ? db
           .from('alert_jobs')
           .select('id,entity_id,kind,started_at,due_at,attempt')
@@ -197,7 +197,7 @@ export async function getAlertPanel() {
       hasKioskPin: Boolean(kiosk_pin_hash),
     },
     owner: role === 'owner',
-    manager: role === 'owner' || role === 'manager',
+    manager: permissions.includes('settings'),
     userId,
     fcmConfigured: isFcmConfigured(),
     webPushConfigured: configured(),
@@ -205,7 +205,7 @@ export async function getAlertPanel() {
 }
 
 export async function updateDevice(id: string, p: Preferences | null, label = '') {
-  const { db, userId, role } = await access();
+  const { db, userId, role, permissions } = await access();
   let q = db
     .from('push_subscriptions')
     .update(
@@ -217,7 +217,7 @@ export async function updateDevice(id: string, p: Preferences | null, label = ''
         : { is_active: false, is_online: false, disabled_reason: 'revoked' }
     )
     .eq('id', id);
-  if ((role !== 'owner' && role !== 'manager') || p) q = q.eq('user_id', userId);
+  if ((!permissions.includes('settings')) || p) q = q.eq('user_id', userId);
   const { error } = await q.select('id').single();
   if (error) throw error;
 }
@@ -232,8 +232,8 @@ export async function setSchedule(
     androidAlarmMode?: 'continuous' | 'interval';
   }
 ) {
-  const { db, userId, role } = await access();
-  if (role !== 'owner' && role !== 'manager') throw Error('Unauthorized');
+  const { db, userId, role, permissions } = await access();
+  if (!permissions.includes('settings')) throw Error('Unauthorized');
 
   const payload: Record<string, unknown> = {
     interval_sec: interval,
@@ -264,9 +264,9 @@ export async function setSchedule(
 }
 
 export async function testDevice(id: string, immediate = false) {
-  const { db, userId, role } = await access();
+  const { db, userId, role, permissions } = await access();
   let q = db.from('push_subscriptions').select('id').eq('id', id).eq('is_active', true);
-  if (role !== 'owner' && role !== 'manager') {
+  if (!permissions.includes('settings')) {
     q = q.eq('user_id', userId);
   }
   const { data } = await q.single();

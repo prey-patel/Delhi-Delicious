@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { LogOut, Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 
-export default function AdminTopbar() {
+export default function AdminTopbar({canOrder=false}:{canOrder?:boolean}) {
   const pl = useLocale() === 'pl';
   const router = useRouter();
   const t = useTranslations('adminTopbar');
@@ -34,10 +34,10 @@ export default function AdminTopbar() {
 
   return (
     <div className="station-tools">
-      <Link href="/admin/orders/new" aria-label={pl ? 'Nowe zamówienie' : 'New order'}>
+      {canOrder && <Link href="/admin/orders/new" aria-label={pl ? 'Nowe zamówienie' : 'New order'}>
         <Plus size={19} />
         <span>{pl ? 'Nowe zamówienie' : 'New order'}</span>
-      </Link>
+      </Link>}
       <button
         aria-label={pl ? 'Switch to English' : 'Przełącz na polski'}
         onClick={() => {

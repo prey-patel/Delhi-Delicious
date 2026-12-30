@@ -15,7 +15,7 @@ export async function getAnalyticsDataAction(
   endDateStr: string
 ): Promise<AnalyticsData> {
   // 1. Role-based server-side check (owner or manager only)
-  await validateAdminAccess();
+  await validateAdminAccess('reports');
 
   // 2. Validate input using Zod
   const result = DateRangeSchema.safeParse({ startDateStr, endDateStr });

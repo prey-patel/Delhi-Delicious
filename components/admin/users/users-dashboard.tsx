@@ -20,7 +20,7 @@ import { MaintenanceModeSetting } from '@/lib/supabase/settings';
 interface User {
   id: string;
   email: string;
-  role: 'owner' | 'manager' | 'kitchen' | 'staff';
+  role: 'owner' | 'manager' | 'kitchen' | 'waiter' | 'driver' | 'custom';
   full_name: string;
   phone: string | null;
   is_active: boolean;
@@ -57,7 +57,7 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
   const activeUsers = users.filter(u => u.is_active).length;
   const managersCount = users.filter(u => u.role === 'manager').length;
   const kitchenCount = users.filter(u => u.role === 'kitchen').length;
-  const staffCount = users.filter(u => u.role === 'staff').length;
+  const staffCount = users.filter(u => ['waiter','driver','custom'].includes(u.role)).length;
   
   // Count active owners
   const activeOwners = users.filter(u => u.role === 'owner' && u.is_active);
@@ -137,7 +137,9 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
       case 'owner': return locale==='en'?'Owner':'Właściciel';
       case 'manager': return locale==='en'?'Manager':'Menedżer';
       case 'kitchen': return 'Kitchen (KDS)';
-      case 'staff': return locale==='en'?'Staff':'Obsługa';
+      case 'waiter': return locale==='en'?'Waiter':'Kelner';
+      case 'driver': return locale==='en'?'Driver':'Kierowca';
+      case 'custom': return locale==='en'?'Custom':'Własna';
       default: return role;
     }
   };
@@ -374,55 +376,6 @@ export default function UsersDashboard({ initialUsers, maintenanceSettings, call
           
         </PremiumCard>
 
-      </div>
-
-      {/* Permissions Explanation Panel */}
-      <div className="border border-primary/10 rounded-2xl bg-card/25 p-6 md:p-8 space-y-6">
-        <div className="flex items-center space-x-2 text-primary">
-          <KeyRound className="w-5 h-5" />
-          <h2 className="text-lg font-serif font-bold">Permissions & System Roles Mapping</h2>
-        </div>
-        <div className="station-metrics grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 text-xs leading-relaxed">
-          <div className="space-y-2 border border-primary/5 bg-[#FAF9F5]/40 rounded-xl p-4">
-            <h3 className="font-bold text-purple-700 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-purple-700" />
-              {locale==='en'?'OWNER':'Właściciel'}
-            </h3>
-            <p className="text-muted-foreground">
-              Full administrative access. Only Owners can create or demote other Owners and Managers, access secure log audit traces, modify core database components, and delete system logs.
-            </p>
-          </div>
-
-          <div className="space-y-2 border border-primary/5 bg-[#FAF9F5]/40 rounded-xl p-4">
-            <h3 className="font-bold text-blue-700 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-blue-700" />
-              {locale==='en'?'MANAGER':'Menedżer'}
-            </h3>
-            <p className="text-muted-foreground">
-              Operational access. Can approve/cancel orders, manage reservations, tweak site menus, and update settings. Can view all team accounts, but cannot modify, demote, or create Owner/Manager accounts.
-            </p>
-          </div>
-
-          <div className="space-y-2 border border-primary/5 bg-[#FAF9F5]/40 rounded-xl p-4">
-            <h3 className="font-bold text-amber-700 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-700" />
-              KITCHEN (KDS)
-            </h3>
-            <p className="text-muted-foreground">
-              Kitchen staff access. Locked strictly to the Kitchen Display System (`/admin/kds`). Cannot see order financial totals, cannot access reservation details, and cannot edit menus or settings.
-            </p>
-          </div>
-
-          <div className="space-y-2 border border-primary/5 bg-[#FAF9F5]/40 rounded-xl p-4">
-            <h3 className="font-bold text-slate-700 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-slate-700" />
-              {locale==='en'?'STAFF':'Obsługa kelnerska'}
-            </h3>
-            <p className="text-muted-foreground">
-              Front-of-house access. Can view active reservation calendars and orders, but is completely blocked from system configurations, role management, menu CMS changes, or security actions.
-            </p>
-          </div>
-        </div>
       </div>
 
       </>},

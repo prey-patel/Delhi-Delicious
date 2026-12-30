@@ -1,13 +1,12 @@
 import { cookies } from 'next/headers';
 import { requireAdminPageRoles } from '@/lib/auth/guards';
-import { MANAGEMENT_ROLES } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
 import HealthPanel from './panel';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HealthPage() {
-  await requireAdminPageRoles(MANAGEMENT_ROLES);
+  await requireAdminPageRoles('health');
   const pl = (await cookies()).get('NEXT_LOCALE')?.value !== 'en';
   const admin = createAdminClient();
   const since = new Date(Date.now() - 86400000).toISOString();
