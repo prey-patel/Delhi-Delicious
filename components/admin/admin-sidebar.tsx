@@ -47,6 +47,7 @@ const groups = [
     {href:a.analytics,icon:ChartNoAxesCombined,label:['Analytics','Analizy']},
     {href:'/admin/health',icon:Activity,label:['System health','Stan systemu']},
     {href:a.performance,icon:Activity,label:['Performance','Wydajność']},
+    {href:'/admin/workforce',icon:CalendarDays,label:['Workforce','Czas pracy']},
     {href:a.users,icon:Users,label:['Team & roles','Zespół i role']},
     {href:a.settings.root,icon:Settings,label:['Settings','Ustawienia']},
   ]}

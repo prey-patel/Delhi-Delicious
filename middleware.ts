@@ -18,6 +18,7 @@ const verifiedInPage = new Set([
 export default async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (pathname === '/clock') return NextResponse.next();
   // Handle /admin route authentication protection
   if (pathname.startsWith('/admin')) {
     // Public admin routes that don't require pre-auth session check in middleware
@@ -80,4 +81,3 @@ export const config = {
   // Match both internationalized pathnames and admin routes, excluding api, _next, _vercel, and static files
   matcher: ['/((?!api|_next|_vercel|.*\\..*).*)'],
 };
-

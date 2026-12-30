@@ -1,3 +1,4 @@
+import {after} from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { dispatchEvent } from '@/lib/push/dispatch-order-push';
 import { isRepeatingAlertKind, timing, type Kind } from '@/lib/push/policy';
@@ -18,6 +19,11 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (!cfg) return new Response(null, { status: 403 });
+
+  after(async () => {
+    try { await (await import('@/lib/workforce/reminders')).remind() }
+    catch { console.warn('Workforce reminder dispatch unavailable') }
+  });
 
   const jobs = () => db.from('alert_jobs');
   const { data, error } = await jobs()

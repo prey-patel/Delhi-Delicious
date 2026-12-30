@@ -33,6 +33,7 @@ const routes:Record<string,Permission[]>={
 export function canRoleAccessAdminPath(role:unknown, pathname:string, permissions?:readonly Permission[]) {
   if(!isValidAdminRole(role)) return false;
   const path=pathname.split(/[?#]/)[0].replace(/\/+$/,'');
+  if(path==='/admin/workforce')return permissions?permissions.length>0:role!=='custom'
   const required=routes[path] ?? routes[path.split('/').slice(0,3).join('/')];
   if (!required) return false;
   if(role==='owner') return true;

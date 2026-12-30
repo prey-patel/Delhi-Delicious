@@ -697,6 +697,7 @@ export default function KdsBoard({ initialOrders, userRole, canReadEvents }: Pro
           <small className="hidden sm:inline">
             {pl ? 'Aktualizacja' : 'Updated'} {lastUpdated ? formatTime(lastUpdated) : ''}
           </small>
+          {userRole === 'kitchen' && !kioskActive && <button type="button" className="p-2 rounded-lg border" onClick={()=>router.push('/admin/workforce')}>{pl?'Czas pracy':'My shift'}</button>}
           {userRole === 'kitchen' && <AdminLanguageSwitcher />}
           {userRole === 'kitchen' &&
             (kioskActive ? (
