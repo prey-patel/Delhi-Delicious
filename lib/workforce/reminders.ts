@@ -29,7 +29,7 @@ export async function remind(){
  const {data:devices,error:subError}=await db.from('push_subscriptions').select('user_id,transport,endpoint,p256dh,auth,fcm_token').eq('is_active',true).in('user_id',users)
  if(subError)throw subError
  await Promise.all(users.map(async id=>{
-   const title='Delhi Delicious · Zespół / Team',body='Sprawdź grafik i czas pracy · Check your shift and attendance'
+   const title='Delhi Delicious · Zespół / Team',body=batch.some(j=>j.recipient===id&&/-av(update|decision)$/.test(j.key))?'Zmiana dostępności · Review availability in Schedule':'Sprawdź grafik i czas pracy · Check your shift and attendance'
    const data={title,body,kind:'workforce',action:'NOTICE',clickPath:'/admin/workforce',url:'/admin/workforce',alertKey:'workforce-'+now,sentAt:new Date(now).toISOString()}
    const results=await Promise.allSettled(devices.filter(d=>d.user_id===id).map(async d=>{
       if(d.transport==='fcm')return (await sendFcmDataMessage({token:d.fcm_token,data,ttlSeconds:300})).ok
