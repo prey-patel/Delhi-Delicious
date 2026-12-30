@@ -134,6 +134,25 @@ test('calendar renders role-appropriate controls in English and Polish',()=>{
  assert.doesNotMatch(render(true,false,false),/Reason for historical change/)
  assert.doesNotMatch(render(false,false,false),/Plan shifts|Copy weekly schedule/)
  assert.match(render(false,false,false),/10:00.*18:00/)
+ const {ActionDialog}=compile('planner-common')
+ const renderDialog=(request,busy=false)=>renderToStaticMarkup(React.createElement(ActionDialog,{request,busy,run:async()=>true,close:()=>{},t:s=>s.split('|')[0]}))
+ const publish=renderDialog({op:'planpublish',title:'Publish schedule?',description:'The draft becomes active.',accept:'Publish schedule',details:[{label:'Shift changes',value:14},{label:'Affected employees',value:3}]})
+ assert.match(publish,/<dialog[^>]+aria-labelledby=/)
+ assert.match(publish,/aria-describedby=/)
+ assert.match(publish,/Shift changes/)
+ assert.match(publish,/Affected employees/)
+ assert.match(publish,/data-dialog-initial="true"/)
+ assert.match(publish,/type="submit"[^>]*>\s*Publish schedule/)
+ const cancel=renderDialog({op:'opencancel',title:'Cancel shift?',description:'The shift will be closed.',accept:'Cancel open shift',tone:'danger',reason:true})
+ assert.match(cancel,/wf-action-danger/)
+ assert.match(cancel,/<textarea[^>]+required/)
+ assert.match(cancel,/type="submit"[^>]+disabled/)
+ assert.match(renderDialog({op:'plandiscard',title:'Discard draft?',description:'Remove draft changes.',accept:'Discard draft',tone:'danger'},true),/Processing/)
+ for(const path of fs.readdirSync('app/admin/workforce').filter(p=>p.endsWith('.tsx'))){
+   const source=ts.createSourceFile(path,fs.readFileSync('app/admin/workforce/'+path,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)
+   function checkCalls(node){if(ts.isCallExpression(node)){const callee=node.expression;const name=ts.isIdentifier(callee)?callee.text:ts.isPropertyAccessExpression(callee)&&callee.expression.getText(source)==='window'?callee.name.text:'';assert.ok(!['confirm','prompt','alert'].includes(name),path+' must not use native browser alert dialogs')}ts.forEachChild(node,checkCalls)}
+   checkCalls(source)
+ }
 })
 const apply=(rows,changes)=>[...rows.filter(r=>!changes.some(c=>c.id===r.id)),...changes]
 test('draft shifts do not change attendance, staff visibility or notifications until atomic publication',()=>{
