@@ -1,7 +1,7 @@
 'use server'
 import {validateUserAccess} from '@/lib/auth/guards'
 import {snapshot,commit} from '@/lib/workforce/store'
-import {act,check,bounds,code,defaults,digest,earnings,local,notices,visible} from '@/lib/workforce/model'
+import {act,check,bounds,code,defaults,digest,earnings,local,notices,visible,restWarnings} from '@/lib/workforce/model'
 import {randomBytes} from 'node:crypto'
 import {cookies} from 'next/headers'
 import QRCode from 'qrcode'
@@ -30,14 +30,14 @@ export async function loadDesk(month?:string){
  const pay=enabled&&p.pay&&(owner||p.earnings)?team.filter(u=>owner||u.id===actor.id).map(u=>({id:u.id,...earnings(rows,u.id,m)})):[]
  const range=[new Date(start).toISOString(),new Date(end).toISOString()]
  const [log,sales,stats]=await Promise.all([
- owner?db.from('workforce_audit').select('actor,revision,created_at,operation').eq('site',site.id).order('revision',{ascending:false}).limit(100):null,
+ owner?db.from('workforce_audit').select('actor,revision,created_at,operation,changes').eq('site',site.id).order('revision',{ascending:false}).limit(100):null,
  owner&&enabled&&p.pay?db.rpc('dd_sales_summary_v1',{p_start:range[0],p_end:range[1]}):null,
  manager&&enabled?db.from('order_status_events').select('changed_by,new_status',{count:'exact'}).gte('created_at',range[0]).lt('created_at',range[1]).not('changed_by','is',null).limit(1000):null
  ])
  return {me:actor.id,owner,manager,enabled,people:team,revision:site.revision as number,now,month:m,
- rows:allowed,policy:{...defaults,lat:coord("restaurant_latitude"),lon:coord("restaurant_longitude"),...allowed.find(r=>r.kind==='policy')},pay,
+ rows:allowed,restWarnings:restWarnings(allowed),policy:{...defaults,lat:coord("restaurant_latitude"),lon:coord("restaurant_longitude"),...allowed.find(r=>r.kind==='policy')},pay,
  alerts:notices(rows,people,now).filter(a=>a.recipient===actor.id).map(a=>a.label),
- audit:log?.data??[],sales:sales?.data?.paidRevenue??null,
+ audit:(log?.data??[]).map(({changes,...entry})=>({...entry,shiftChanges:Array.isArray(changes)?changes.filter(v=>v?.after?.kind==='shift').map(v=>({employee:v.after.employee,start:v.after.start,end:v.after.end,previousStart:v.before?.start,previousEnd:v.before?.end,previousEmployee:v.before?.employee,reason:v.after.reason,cancelled:!!v.after.cancelled})):[]})),sales:sales?.data?.paidRevenue??null,
  stats:stats?.data&&stats.data.length===stats.count?team.map(u=>({id:u.id,events:stats.data.filter(r=>r.changed_by===u.id).map(r=>String(r.new_status))})):null}
 }
 function failure(e:unknown){
