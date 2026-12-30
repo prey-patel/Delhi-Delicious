@@ -12,6 +12,20 @@ const policy=z.object({enabled:flag,radius:count(500).min(20),early:count(120),l
 const minute=60000
 const format=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 export const local=(ts:number)=>format.format(ts).replace(' ','T')
+const calendarDay=(s:string,n:number)=>new Date(Date.parse(s+'T12:00Z')+n*86400000).toISOString().slice(0,10)
+const weekday=(s:string)=>(new Date(s+'T12:00Z').getUTCDay()+6)%7
+const moveLocal=(s:string,n:number)=>calendarDay(s.slice(0,10),n)+s.slice(10)
+export function restWarnings(rows:Row[]){
+ const byPerson=new Map<string,Row[]>(),warnings=new Set<string>()
+ for(const r of rows)if(r.kind==='shift'&&!r.cancelled&&r.employee){
+   const list=byPerson.get(r.employee)??[];list.push(r);byPerson.set(r.employee,list)
+ }
+ for(const list of byPerson.values()){
+   list.sort((a,b)=>a.start-b.start)
+   for(let i=1;i<list.length;i++)if(list[i].start-list[i-1].end<11*60*minute){warnings.add(list[i-1].id);warnings.add(list[i].id)}
+ }
+ return [...warnings]
+}
 export function check(value:unknown,code='invalid'):asserts value{if(!value)throw Error(code)}
 export function instant(s:string){
  check(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s))
@@ -133,20 +147,53 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    return result
  }
  check(!kiosk)
- if(op==='shift'){
-   check(manager&&p.planning)
-   const id=person(x.employee).id
-   const old=x.id?find('shift',x.id):null
-   check(!x.id||old&&!old.cancelled&&old.start>now)
-   if(old)unlocked(old.start,old.end)
-   const plus=(s:string,i:number)=>new Date(Date.parse(s+'Z')+7*i*86400000).toISOString().slice(0,16)
-   instant(x.start);instant(x.end)
-   return Array.from({length:old?1:count(12).min(1).parse(x.weeks)},(_,i)=>{
-     const start=instant(plus(x.start,i)),end=instant(plus(x.end,i))
-     check(end>now)
-     valid(id,start,end,old?.id)
-     return {...make('shift',{start,end,updated:now},id),id:old?.id??randomUUID()}
-   })
+ if(op==='shift'||op==='copyweek'){
+   check(manager,'permission');check(p.planning,'planning')
+   const old=x.id?find('shift',x.id):undefined
+   check(!x.id||op==='shift'&&old&&!old.cancelled,'shiftmissing')
+   const result:Row[]=[]
+   const add=(id:string,start:number,end:number,previous?:Row)=>{
+     check(result.length<500,'batchlimit');person(id)
+     const historical=start<now||!!previous&&previous.start<now
+     if(historical){check(owner,'historical');check(typeof x.reason==='string'&&x.reason.trim().length>0,'reason')}
+     if(previous){
+       unlocked(previous.start,previous.end)
+       check(!previous.absent&&!rows.some(r=>r.kind==='time'&&r.shift===previous.id),'attendance')
+     }
+     valid(id,start,end,previous?.id)
+     check(!result.some(r=>r.employee===id&&overlaps(r,start,end)),'overlap')
+     result.push({...make('shift',{},id),...previous,employee:id,start,end,updated:now,...(historical?{reason:text(x.reason)}:{})})
+   }
+   if(op==='copyweek'){
+     const source=day(x.source),target=day(x.target)
+     check(source!==target&&weekday(source)===0&&weekday(target)===0,'weekstart')
+     const delta=Math.round((Date.parse(target+'T12:00Z')-Date.parse(source+'T12:00Z'))/86400000)
+     const sourceEnd=calendarDay(source,7)
+     const list=rows.filter(r=>r.kind==='shift'&&!r.cancelled&&local(r.start).slice(0,10)>=source&&local(r.start).slice(0,10)<sourceEnd)
+     check(list.length>0,'emptyweek')
+     for(const r of list)add(r.employee!,instant(moveLocal(local(r.start),delta)),instant(moveLocal(local(r.end),delta)))
+     return result
+   }
+   const ids=z.array(z.string().min(1)).min(1).max(50).parse(x.employees??[x.employee])
+   check(new Set(ids).size===ids.length&&(!old||ids.length===1))
+   const start=instant(x.start),end=instant(x.end)
+   check(end>start&&end-start<=24*60*minute,'duration')
+   const mode=old?'once':z.enum(['once','daily','weekly','weekdays']).parse(x.repeat??'weekly')
+   const startDay=local(start).slice(0,10),offsets:number[]=[]
+   if(mode==='once')offsets.push(0)
+   else if(x.until){
+     const until=day(x.until)
+     const span=Math.round((Date.parse(until+'T12:00Z')-Date.parse(startDay+'T12:00Z'))/86400000)
+     check(span>=0&&span<=366,'repeatlimit')
+     const selected=mode==='weekdays'?z.array(z.number().int().min(0).max(6)).min(1).max(7).parse(x.weekdays):[]
+     for(let i=0;i<=span;i++)if(mode==='daily'||mode==='weekly'&&i%7===0||mode==='weekdays'&&selected.includes(weekday(calendarDay(startDay,i))))offsets.push(i)
+   }else{
+     check(mode==='weekly','repeatlimit')
+     for(let i=0;i<count(12).min(1).parse(x.weeks??1);i++)offsets.push(i*7)
+   }
+   check(offsets.length>0,'emptyrepeat')
+   for(const i of offsets)for(const id of ids)add(id,instant(moveLocal(x.start,i)),instant(moveLocal(x.end,i)),old)
+   return result
  }
  if(op==='absence'){
    const r=find('shift',x.id)
@@ -156,7 +203,9 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    return [{...r,absent:true,reason:text(x.reason),updated:now}]
  }
  if(op==='cancel'){
-   const r=find('shift',x.id);check(manager&&r&&r.end>now&&!r.cancelled)
+   const r=find('shift',x.id);check(manager,'permission');check(r&&!r.cancelled,'shiftmissing')
+   check(r.start>=now||owner,'historical')
+   check(!r.absent&&!rows.some(v=>v.kind==='time'&&v.shift===r.id),'attendance')
    unlocked(r.start,r.end)
    return [{...r,cancelled:true,reason:text(x.reason),updated:now}]
  }
