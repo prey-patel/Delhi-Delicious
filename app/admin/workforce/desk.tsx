@@ -4,6 +4,8 @@ import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {useLocale} from 'next-intl'
 import {CalendarDays,Clock3,ArrowRight,RefreshCw,Users} from 'lucide-react'
 import {change,loadDesk} from './actions'
+import Overview from './overview'
+import type {ModalData} from './planner-common'
 import Schedule from './schedule'
 import {registerPlugin,Capacitor} from '@capacitor/core'
 
@@ -27,7 +29,7 @@ Object.assign(errors,{availability:'Employee availability does not cover this sh
 export default function Desk({initial}:{initial:Data}){
  const pl=useLocale()==='pl',t=(s:string)=>s.split('|')[pl?1:0]||s.split('|')[0]
  const label=(s:string)=>pl&&labels[s]?labels[s]:({in:'Clock in',out:'Clock out',resume:'End break',pause:'Start break',remote:'Driver clock-out'} as Record<string,string>)[s]||s.replaceAll('_',' ')
- const [d,set]=useState(initial),[tab,go]=useState('home'),[busy,wait]=useState(false),[msg,say]=useState(''),[pair,key]=useState('')
+ const [d,set]=useState(initial),[tab,go]=useState(initial.enabled&&initial.manager?'overview':'home'),[launch,launchWith]=useState<{panel?:string;modal?:ModalData;date?:string;publish?:boolean}>({}),[busy,wait]=useState(false),[msg,say]=useState(''),[pair,key]=useState('')
  const {me,owner,manager,enabled,people,rows,policy:p,month}=d
  const [qr,scan]=useState(''),[draft,remember]=useState(''),date=local(initial.now).slice(0,10)
  const [type,choose]=useState('correction'),[subject,select]=useState(me)
@@ -40,7 +42,7 @@ export default function Desk({initial}:{initial:Data}){
    remember(localStorage.getItem(offlineKey+me)||'')
  },[me])
  useEffect(()=>{
-   if(!enabled||!['home','team'].includes(tab))return
+   if(!enabled||!['home','team','overview'].includes(tab))return
    let current=true
    const refresh=async()=>{
      if(guard.current||document.hidden||document.activeElement?.matches('input,select,textarea')||document.querySelector('.wf details[open]'))return
@@ -91,16 +93,17 @@ export default function Desk({initial}:{initial:Data}){
  const form=(op:string,children:ReactNode,extra:Input={},title='Save|Zapisz')=><form onSubmit={e=>{e.preventDefault();const el=e.currentTarget;void run(op,{...Object.fromEntries(new FormData(el)),...extra},el)}}>{children}<button disabled={busy}>{t(title)} <ArrowRight size={15}/></button></form>
  const reason=input('reason','Reason • no medical details|Powód • bez danych medycznych')
  const when=(r?:Input)=><>{input('start','From|Od','datetime-local',r?local(r.start):date+'T10:00')}{input('end','Until|Do','datetime-local',r?local(r.end):date+'T18:00')}</>
- const tabs={home:'My shift|Moja zmiana',schedule:'Schedule|Grafik',requests:'Requests|Wnioski',board:'Team board|Tablica',team:'Employees|Pracownicy',money:'Earnings|Wynagrodzenia',settings:'Settings|Ustawienia',audit:'History|Historia'}
+ const tabs={overview:'Overview|Przegląd',home:'My shift|Moja zmiana',schedule:'Schedule|Grafik',requests:'Requests|Wnioski',board:'Team board|Tablica',team:'Employees|Pracownicy',money:'Earnings|Wynagrodzenia',settings:'Settings|Ustawienia',audit:'History|Historia'}
  const flags={enabled:'Enable workforce|Włącz czas pracy',planning:'Shift planning|Grafiki',gps:'Check location|Sprawdzaj lokalizację',qr:'Rotating QR|Zmienny kod QR',kiosk:'Tablet clock|Kiosk',unscheduled:'Allow unscheduled starts|Zezwól na pracę poza grafikiem',paid:'Paid breaks|Płatne przerwy',swap:'Shift swaps|Zamiany',driver:'Driver remote requests|Wnioski kierowców',earnings:'Show own earnings|Pokaż własne zarobki',pay:'Pay estimates|Szacunki płac',scheduleEmail:'Email employees when schedules are published|Wysyłaj grafik e-mailem po publikacji',notify:'Push reminders|Powiadomienia',tasks:'Checklists|Listy zadań'}
  const fields={lat:'Latitude|Szerokość',lon:'Longitude|Długość',radius:'Radius (m)|Promień (m)',early:'Early start (min)|Wcześniej (min)',late:'Late alert (min)|Spóźnienie (min)',missed:'Escalation (min)|Eskalacja (min)',breakLimit:'Break reminder (min)|Przerwa (min)',minKitchen:'Min. kitchen|Min. kuchnia',minWaiter:'Min. waiters|Min. kelnerzy',minDriver:'Min. drivers|Min. kierowcy'}
  const pending=[...requests.filter(r=>r.state==='pending'),...times.filter(r=>r.review)]
 
  return <main className="wf">
- <header><div><small>DELHI DELICIOUS · Europe/Warsaw</small><h1>{t('Workforce|Czas pracy')}</h1></div><button className="sub" disabled={busy} onClick={()=>run('reload')}><RefreshCw size={16}/> {stamp(d.now)}</button></header>
- <nav>{Object.entries(tabs).filter(([id])=>enabled?(id!=='team'||manager)&&(!['audit','settings'].includes(id)||owner)&&(id!=='money'||d.pay.length)&&(id!=='schedule'||p.planning):id==='home'||owner&&id==='settings').map(([id,title])=><button key={id} aria-pressed={tab===id} onClick={()=>{go(id);say('')}}>{t(title)} {id==='requests'&&pending.length||''}</button>)}</nav>
+ <header><div><small>{p.restaurantName||d.siteLabel} · Europe/Warsaw</small><h1>{t('Workforce|Czas pracy')}</h1></div><button className="sub" disabled={busy} onClick={()=>run('reload')}><RefreshCw size={16}/> {stamp(d.now)}</button></header>
+ <nav>{Object.entries(tabs).filter(([id])=>enabled?(!['team','overview'].includes(id)||manager)&&(!['audit','settings'].includes(id)||owner)&&(id!=='money'||d.pay.length)&&(id!=='schedule'||p.planning):id==='home'||owner&&id==='settings').map(([id,title])=><button key={id} aria-pressed={tab===id} onClick={()=>{launchWith({});go(id);say('')}}>{t(title)} {id==='requests'&&pending.length||''}</button>)}</nav>
  {tab!=='schedule'&&(busy||msg)&&<aside role="status" className="wf-notice"><span>{busy?t('Please wait.|Prosze czekac.'):msg}</span>{!busy&&<button type="button" className="sub" onClick={()=>say('')} aria-label={t('Dismiss|Zamknij')}>×</button>}</aside>}
  {!enabled&&<section><h2>{t('Workforce is off|Moduł wyłączony')}</h2>{t('The owner must confirm the site location and attendance rules in Settings.|Właściciel musi potwierdzić lokalizację i zasady w ustawieniach.')}</section>}
+ {enabled&&manager&&tab==='overview'&&<Overview data={d} t={t} pl={pl} run={run} busy={busy} navigate={(id,options={})=>{launchWith(options);go(id);say('');window.scrollTo(0,0)}}/>}
  {enabled&&tab==='home'&&<>
  <div className="duo"><section><small>{name(me)}</small><h2><Clock3/> {mine?paused?t('On break|Przerwa'):t('Working|W pracy'):t('Off shift|Poza zmianą')}</h2>
  {mine&&<p>{stamp(mine.start)}</p>}
@@ -113,7 +116,7 @@ export default function Desk({initial}:{initial:Data}){
  {Array.from(new Set(d.alerts)).map(a=><aside key={a}>{t(alertText[a]||label(a))}</aside>)}
  {p.kiosk&&<details><summary>{t('Set kiosk PIN|Ustaw PIN kiosku')}</summary>{form('pin',<label>PIN<input type="password" inputMode="numeric" name="pin" pattern="[0-9]{4}" required autoComplete="new-password"/></label>)}</details>}</section></div>
  <section><h2>{t('My attendance|Moja obecność')}</h2>{times.filter(r=>r.employee===me).sort((a,b)=>b.start-a.start).slice(0,31).map(r=><p key={r.id}>{stamp(r.start)} — {r.end?stamp(r.end):'…'} · {r.breaks.length} {t('breaks|przerw')} {r.review&&label('pending')}</p>)}</section></>}
- {enabled&&tab==='schedule'&&<Schedule data={d} run={run} busy={busy} pl={pl} message={msg} dismiss={()=>say('')}/>}
+ {enabled&&tab==='schedule'&&<Schedule launch={launch} data={d} run={run} busy={busy} pl={pl} message={msg} dismiss={()=>say('')}/>}
 
  {enabled&&tab==='requests'&&<>
  <section><h2>{t('New request|Nowy wniosek')}</h2>

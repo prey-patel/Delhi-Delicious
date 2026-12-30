@@ -1,4 +1,5 @@
 'use server'
+import {report,windowFor,type Sale,type Event} from '@/lib/workforce/overview'
 import {validateUserAccess} from '@/lib/auth/guards'
 import {snapshot,commit} from '@/lib/workforce/store'
 import {act,check,bounds,code,defaults,digest,earnings,local,notices,visible,restWarnings,plannedRows,coverage,forecast,instant,net,available} from '@/lib/workforce/model'
@@ -37,7 +38,7 @@ export async function loadDesk(month?:string){
  owner&&enabled&&p.pay?db.rpc('dd_sales_summary_v1',{p_start:range[0],p_end:range[1]}):null,
  manager&&enabled?db.from('order_status_events').select('changed_by,new_status',{count:'exact'}).gte('created_at',range[0]).lt('created_at',range[1]).not('changed_by','is',null).limit(1000):null
  ])
- return {me:actor.id,owner,manager,enabled,people:team,revision:site.revision as number,now,month:m,
+ return {siteLabel:site.label as string,me:actor.id,owner,manager,enabled,people:team,revision:site.revision as number,now,month:m,
  rows:allowed,restWarnings:restWarnings(allowed),draftRestWarnings:manager?restWarnings(plannedRows(rows)):[],policy:{...defaults,lat:coord("restaurant_latitude"),lon:coord("restaurant_longitude"),...allowed.find(r=>r.kind==='policy')},pay,
  alerts:notices(rows,people,now).filter(a=>a.recipient===actor.id).map(a=>a.label),
  audit:(log?.data??[]).map(({changes,...entry})=>({...entry,shiftChanges:Array.isArray(changes)?changes.filter(v=>v?.after?.kind==='shift').map(v=>({employee:v.after.employee,start:v.after.start,end:v.after.end,previousStart:v.before?.start,previousEnd:v.before?.end,previousEmployee:v.before?.employee,reason:v.after.reason,cancelled:!!v.after.cancelled})):[]})),sales:sales?.data?.paidRevenue??null,
@@ -137,4 +138,28 @@ export async function punch(employee:string,pin:string,op:string){
    await commit(s,a,ok?'kiosk_'+op:'pin_failed',changes)
    return ok?'':'pin'
  }catch(e){return failure(e).error}
+}
+
+export async function workforceOverview(from:string,to:string){
+ const {actor,db,rows,people}=await context()
+ const owner=actor.role==='owner'
+ check((owner||actor.role==='manager')&&rows.some(r=>r.kind==='policy'&&r.enabled),'permission')
+ const now=Date.now(),{recent,begin,until}=windowFor(from,to,now)
+ const iso=(n:number)=>new Date(n).toISOString()
+ async function collect<T>(read:(offset:number)=>PromiseLike<{data:unknown[]|null;error:unknown}>){
+   const list:T[]=[]
+   for(let offset=0;offset<=50000;offset+=500){
+     const {data,error}=await read(offset)
+     if(error||!data)return null
+     list.push(...data as T[])
+     if(data.length<500)return list
+   }
+   return null
+ }
+ const fetchSales=(a:number,b:number)=>collect<Sale>(i=>db.from('orders').select(owner?'id,created_at,status,order_type,assigned_driver_id,payment_status,total_amount':'id,created_at,status,order_type,assigned_driver_id').gte('created_at',iso(a)).lt('created_at',iso(b)).order('id').range(i,i+499))
+ const [orders,events]=await Promise.all([
+   owner&&until<recent?Promise.all([fetchSales(begin,until),fetchSales(recent,now)]).then(([a,b])=>a&&b?[...a,...b]:null):fetchSales(owner?Math.min(begin,recent):begin,owner?now:Math.min(now,until)),
+   collect<Event>(i=>db.from('order_status_events').select('order_id,changed_by').gte('created_at',iso(begin)).lt('created_at',iso(Math.min(now,until))).order('id').range(i,i+499))
+ ])
+ return {...report(rows,people,now,from,to,orders,events,owner),ordersReady:!!orders,eventsReady:!!events,now,from,to}
 }

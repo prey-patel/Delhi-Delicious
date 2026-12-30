@@ -3,7 +3,7 @@ import {createAdminClient} from '@/lib/supabase/admin'
 import {check, type Row,type Person} from './model'
 export async function snapshot(){
  const db=createAdminClient()
- const {data:site,error}=await db.from('workforce_sites').select('id,revision,enabled').single()
+ const {data:site,error}=await db.from('workforce_sites').select('id,revision,enabled,label').single()
  check(!error&&site,'storage')
  const {data,error:err}=await db.from('profiles').select('id,role,full_name,is_active').order('id')
  check(!err&&data,'storage')

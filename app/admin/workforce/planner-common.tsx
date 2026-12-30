@@ -6,7 +6,7 @@ export type Data=Awaited<ReturnType<typeof loadDesk>>
 export type Row=Data['rows'][number]
 export type Run=(op:string,input:Record<string,unknown>,form?:HTMLFormElement)=>Promise<boolean|void>
 export type Pair={employee:string;date:string}
-export type ModalData={date:string;employee?:string;shift?:Row;pairs?:Pair[]}
+export type ModalData={date:string;from?:string;to?:string;employee?:string;shift?:Row;pairs?:Pair[]}
 export type Translate=(s:string)=>string
 export const local=(t:number)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t).replace(' ','T')
 export const add=(date:string,n:number)=>new Date(Date.parse(date+'T12:00Z')+n*86400000).toISOString().slice(0,10)

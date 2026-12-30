@@ -2,7 +2,7 @@ import {z} from 'zod'
 import {randomUUID,randomBytes,scryptSync,timingSafeEqual,createHash,createHmac} from 'node:crypto'
 export type Person={id:string;role:string;full_name:string|null;is_active:boolean}
 export type Row={id:string;kind:string;employee?:string;[k:string]:any}
-export const defaults={reviewAvailability:false,enabled:false,radius:100,early:15,late:10,missed:30,breakLimit:30,paid:false,earnings:true,swap:true,scheduleEmail:true,notify:true,kiosk:true,
+export const defaults={restaurantName:'',labourTarget:25,reviewAvailability:false,enabled:false,radius:100,early:15,late:10,missed:30,breakLimit:30,paid:false,earnings:true,swap:true,scheduleEmail:true,notify:true,kiosk:true,
   gps:true,qr:true,unscheduled:false,driver:true,planning:true,pay:true,tasks:true,minKitchen:1,minWaiter:1,minDriver:0}
 const count=(n:number)=>z.coerce.number().int().min(0).max(n)
 const flag=z.boolean()
@@ -204,6 +204,10 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    const length=(clockMinutes(to)-clockMinutes(from)+1440)%1440
    const breakMinutes=count(length-1).parse(x.breakMinutes??0)
    return [{...make('template',{}),...old,name:text(x.name),from,to,breakMinutes,color:z.enum(['saffron','blue','violet','rose','slate','teal']).parse(x.color),disabled:false}]
+ }
+ if(op==='overview'){
+   check(owner,'permission')
+   return [{...p,restaurantName:z.string().trim().min(1).max(80).parse(x.restaurantName),labourTarget:z.coerce.number().positive().max(100).parse(x.labourTarget)}]
  }
  if(op==='avpolicy'){
    check(owner,'permission')
