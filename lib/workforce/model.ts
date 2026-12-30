@@ -15,6 +15,54 @@ export const local=(ts:number)=>format.format(ts).replace(' ','T')
 const calendarDay=(s:string,n:number)=>new Date(Date.parse(s+'T12:00Z')+n*86400000).toISOString().slice(0,10)
 const weekday=(s:string)=>(new Date(s+'T12:00Z').getUTCDay()+6)%7
 const moveLocal=(s:string,n:number)=>calendarDay(s.slice(0,10),n)+s.slice(10)
+const clock=z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+const clockMinutes=(s:string)=>Number(s.slice(0,2))*60+Number(s.slice(3))
+const timeRange=(date:string,start:string,end:string)=>[instant(date+'T'+start),instant(calendarDay(date,end<=start?1:0)+'T'+end)]
+const isShift=(r:Row)=>r.kind==='shift'&&!r.cancelled
+type PlanChange={before:Row|null;after:Row}
+const planSignature=(r:Row|null|undefined)=>r?JSON.stringify([r.id,r.employee,r.start,r.end,!!r.cancelled,!!r.absent,r.updated,r.reason,r.breakMinutes,r.template,r.publishId]):'null'
+export function plannedRows(rows:Row[]){
+ const draft=rows.find(r=>r.kind==='plan_draft')
+ const changes:PlanChange[]=draft?.changes??[]
+ return [...rows.filter(r=>!changes.some(c=>c.after.id===r.id)),...changes.map(c=>c.after)]
+}
+export function available(rows:Row[],id:string,start:number,end:number){
+ const rules=rows.filter(r=>r.kind==='availability'&&r.employee===id&&!r.disabled)
+ if(!rules.length)return true
+ for(let date=local(start).slice(0,10);date<=local(end-1).slice(0,10);date=calendarDay(date,1)){
+   const dayStart=instant(date+'T00:00'),dayEnd=instant(calendarDay(date,1)+'T00:00')
+   const from=Math.max(start,dayStart),to=Math.min(end,dayEnd)
+   const specific=rules.filter(r=>r.date===date),regular=rules.filter(r=>!r.date&&r.weekday===weekday(date))
+   const selected=specific.length?specific:regular
+   if(!selected.length)continue
+   if(!selected.some(r=>r.available&&from>=instant(date+'T'+r.from)&&to<=(r.to==='24:00'?dayEnd:instant(date+'T'+r.to))))return false
+ }
+ return true
+}
+export function coverage(rows:Row[],people:Person[],date:string){
+ const roles=new Map(people.filter(p=>p.is_active).map(p=>[p.id,p.role]))
+ return rows.filter(r=>r.kind==='staffing'&&!r.disabled&&(r.weekday===-1||r.weekday===weekday(date))).map(r=>{
+   const [start,end]=timeRange(date,r.from,r.to)
+   const shifts=rows.filter(s=>isShift(s)&&roles.get(s.employee!)===r.role&&s.start<end&&s.end>start)
+   const edges=[start,...shifts.flatMap(s=>[Math.max(start,s.start),Math.min(end,s.end)]),end].sort((a,b)=>a-b)
+   const actual=Math.min(...edges.slice(0,-1).filter((t,i)=>t<edges[i+1]).map(t=>new Set(shifts.filter(s=>s.start<=t&&s.end>t).map(s=>s.employee)).size))
+   return {id:r.id,role:r.role,start,end,required:r.minimum,actual,missing:Math.max(0,r.minimum-actual)}
+ })
+}
+export function forecast(rows:Row[],start:number,end:number,activeIds?:string[]){
+ let hours=0,hourly=0,monthly=0,unpriced=0
+ for(const r of rows.filter(s=>isShift(s)&&s.start<end&&s.end>start)){
+   const from=Math.max(start,r.start),to=Math.min(end,r.end),ratio=Math.max(0,1-(r.breakMinutes??0)*minute/(r.end-r.start)),rates=rows.filter(v=>v.kind==='rate'&&v.employee===r.employee).sort((a,b)=>a.start-b.start)
+   const edges=[from,...rates.filter(v=>v.start>from&&v.start<to).map(v=>v.start),to]
+   for(let i=0;i<edges.length-1;i++){const net=(edges[i+1]-edges[i])/3600000*ratio;hours+=net;const rate=rates.filter(v=>v.start<=edges[i]).at(-1);if(rate?.unit==='hourly')hourly+=net*rate.amount;else if(!rate)unpriced+=net}
+ }
+ const ids=activeIds??Array.from(new Set(rows.filter(r=>r.kind==='rate').map(r=>r.employee!)))
+ for(let date=local(start).slice(0,10);date<local(end).slice(0,10);date=calendarDay(date,1)){
+   const dayStart=instant(date+'T00:00'),monthLength=new Date(Date.UTC(+date.slice(0,4),+date.slice(5,7),0)).getUTCDate()
+   for(const id of ids){const rate=rows.filter(r=>r.kind==='rate'&&r.employee===id&&r.start<=dayStart).sort((a,b)=>b.start-a.start)[0];if(rate?.unit==='monthly')monthly+=rate.amount/monthLength}
+ }
+ return {hours,cost:Math.round(hourly+monthly),hourly:Math.round(hourly),monthly:Math.round(monthly),unpriced}
+}
 export function restWarnings(rows:Row[]){
  const byPerson=new Map<string,Row[]>(),warnings=new Set<string>()
  for(const r of rows)if(r.kind==='shift'&&!r.cancelled&&r.employee){
@@ -87,6 +135,7 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
   check(e>s&&e-s<=24*60*minute,'duration')
   unlocked(s,e)
   check(!rows.some(r=>r.employee===id&&r.id!==skip&&!r.cancelled&&overlaps(r,s,e)&&(attendance?r.kind==='time':r.kind==='shift'||(r.kind==='request'&&r.type==='leave'&&r.state==='approved'))),'overlap')
+  if(!attendance)check(available(rows,id,s,e),'availability')
  }
  const own=(kind:string)=>rows.find(r=>r.kind===kind&&r.employee===me)
  check(actor.is_active,'inactive')
@@ -147,12 +196,149 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    return result
  }
  check(!kiosk)
- if(op==='shift'||op==='copyweek'){
+ if(op==='template'){
+   check(manager&&p.planning,'permission')
+   const old=x.id?find('template',x.id):undefined;check(!x.id||old,'invalid')
+   if(x.disabled===true){check(old);return [{...old,disabled:true}]}
+   const from=clock.parse(x.from),to=clock.parse(x.to);check(from!==to,'duration')
+   const length=(clockMinutes(to)-clockMinutes(from)+1440)%1440
+   const breakMinutes=count(length-1).parse(x.breakMinutes??0)
+   return [{...make('template',{}),...old,name:text(x.name),from,to,breakMinutes,color:z.enum(['saffron','blue','violet','rose','slate','teal']).parse(x.color),disabled:false}]
+ }
+ if(op==='availability'){
+   const id=person(x.employee??me).id;check(manager||id===me,'permission')
+   const old=x.id?find('availability',x.id):undefined;check(!x.id||old?.employee===id,'permission')
+   if(x.disabled===true){check(old);return [{...old,disabled:true}]}
+   const date=x.date?day(x.date):null,weekdayValue=date?null:count(6).parse(x.weekday)
+   const from=clock.parse(x.from),to=x.to==='24:00'?'24:00':clock.parse(x.to);check(to>from,'duration')
+   const existing=rows.find(r=>r.kind==='availability'&&r.employee===id&&r.date===date&&r.weekday===weekdayValue&&!r.disabled)
+   check(!old||!existing||old.id===existing.id,'overlap')
+   check([true,false,'true','false'].includes(x.available),'invalid')
+   return [{...make('availability',{},id),...existing,...old,employee:id,date,weekday:weekdayValue,from,to,available:x.available===true||x.available==='true',preferred:x.preferred===true||x.preferred==='true',disabled:false}]
+ }
+ if(op==='staffing'){
+   check(manager&&p.planning,'permission')
+   const old=x.id?find('staffing',x.id):undefined;check(!x.id||old,'invalid')
+   if(x.disabled===true){check(old);return [{...old,disabled:true}]}
+   const from=clock.parse(x.from),to=clock.parse(x.to);check(from!==to,'duration')
+   return [{...make('staffing',{}),...old,role:z.enum(['driver','waiter','kitchen']).parse(x.role),weekday:z.coerce.number().int().min(-1).max(6).parse(x.weekday),from,to,minimum:count(50).min(1).parse(x.minimum),disabled:false}]
+ }
+ if(op==='contracttarget'){
+   check(owner,'permission');const id=person(x.employee).id,old=rows.find(r=>r.kind==='contract_target'&&r.employee===id)
+   const weekly=z.coerce.number().min(0).max(168).parse(x.weekly),maximum=z.coerce.number().min(weekly).max(168).parse(x.maximum)
+   return [{...make('contract_target',{},id),...old,weekly,maximum}]
+ }
+ if(['planedit','planundo','planredo','plandiscard','planpublish','planrestore','planauto'].includes(op)){
+   check(manager&&p.planning,'permission')
+   const stored=rows.find(r=>r.kind==='plan_draft')
+   const draft:Row=stored??make('plan_draft',{changes:[],undo:[],redo:[]})
+   const changes:PlanChange[]=draft.changes??[]
+   const effective=plannedRows(rows)
+   const next=(v:PlanChange[],undo:PlanChange[][],redo:PlanChange[][])=>({...draft,changes:v,undo:undo.slice(-8),redo:redo.slice(-8),updated:now,by:me})
+   const baseFor=(id:string)=>rows.find(r=>r.kind==='shift'&&r.id===id)??null
+   const validate=(v:PlanChange[])=>{
+     check(v.length<=500,'batchlimit')
+     const final=rows.filter(r=>!v.some(c=>c.after.id===r.id)).concat(v.map(c=>c.after))
+     for(const {before,after} of v){
+       check(planSignature(baseFor(after.id))===planSignature(before),'planconflict')
+       if(before){unlocked(before.start,before.end);check(!before.absent&&!rows.some(r=>r.kind==='time'&&r.shift===before.id),'attendance')}
+       if(after.start<now||before&&before.start<now){check(owner,'historical');check(typeof after.reason==='string'&&after.reason.trim(),'reason')}
+       person(after.employee!);if(after.cancelled)continue
+       check(after.end>after.start&&after.end-after.start<=24*60*minute,'duration');unlocked(after.start,after.end)
+       check(available(rows,after.employee!,after.start,after.end),'availability')
+       check(!final.some(r=>r.id!==after.id&&r.employee===after.employee&&overlaps(r,after.start,after.end)&&(isShift(r)||r.kind==='request'&&r.type==='leave'&&r.state==='approved')),'overlap')
+     }
+   }
+   if(op==='plandiscard')return [next([],[],[])]
+   if(op==='planundo'||op==='planredo'){
+     const from:PlanChange[][]=op==='planundo'?draft.undo??[]:draft.redo??[],to:PlanChange[][]=op==='planundo'?draft.redo??[]:draft.undo??[]
+     check(from.length,'emptyplan');const v=from.at(-1)!;validate(v)
+     return [op==='planundo'?next(v,from.slice(0,-1),[...to,changes]):next(v,[...to,changes],from.slice(0,-1))]
+   }
+   if(op==='planpublish'){
+     check(changes.length,'emptyplan');validate(changes)
+     const version=make('plan_version',{created:now,by:me,changes:[],count:changes.length})
+     const published=changes.map(c=>({...c.after,updated:now,publishId:version.id}))
+     version.changes=changes.map((c,i)=>({before:c.before,after:published[i]}))
+     const recipients=new Set(changes.flatMap(c=>[c.before?.employee,c.after.employee]).filter((id):id is string=>!!id&&people.some(u=>u.id===id&&u.is_active)))
+     return [...published,version,next([],[],[]),...Array.from(recipients,id=>make('plan_notice',{version:version.id,created:now,confirmed:false},id))]
+   }
+   if(op==='planrestore'){
+     check(!changes.length,'draftactive');const version=find('plan_version',x.id);check(version,'invalid')
+     const v:PlanChange[]=version.changes.map((c:PlanChange)=>{
+       const current=baseFor(c.after.id);check(planSignature(current)===planSignature(c.after),'planconflict')
+       return {before:current,after:c.before?{...c.before,reason:text(x.reason)}:{...current!,cancelled:true,reason:text(x.reason)}}
+     });validate(v);return [next(v,[changes],[])]
+   }
+   let updates:Row[]=[]
+   if(op==='planedit'){
+     check(['shift','cancel','copyweek','copymonth','batchshift'].includes(x.action),'invalid')
+     if(x.action==='batchshift'){
+       const pairs=z.array(z.object({employee:z.string(),date:z.string()})).min(1).max(500).parse(x.input.pairs)
+       const working=effective.slice(),first=day(x.input.start.slice(0,10));instant(x.input.start);instant(x.input.end)
+       for(const pair of pairs){
+         const date=day(pair.date),delta=Math.round((Date.parse(date+'T12:00Z')-Date.parse(first+'T12:00Z'))/86400000)
+         check(Math.abs(delta)<=366,'repeatlimit')
+         const [r]=act(working,people,actor,'shift',{employee:pair.employee,start:moveLocal(x.input.start,delta),end:moveLocal(x.input.end,delta),repeat:'once',reason:x.input.reason,breakMinutes:x.input.breakMinutes,template:x.input.template},now)
+         updates.push(r);working.push(r)
+       }
+     }else updates=act(effective,people,actor,x.action,x.input,now)
+   }else{
+     const start=day(x.start),end=day(x.end);check(end>=start&&end<=calendarDay(start,30),'repeatlimit');const optimize=x.optimize==='true'||x.optimize===true;check(!optimize||owner,'permission')
+     const working=effective.slice(),ruleCount=effective.filter(r=>r.kind==='staffing'&&!r.disabled).length;check(ruleCount,'staffing')
+     for(let date=start;date<=end;date=calendarDay(date,1))for(const initial of coverage(working,people,date)){
+       const slot=coverage(working,people,date).find(s=>s.id===initial.id)!;if(!slot.missing)continue
+       if(slot.start<now)continue
+       const week=calendarDay(date,-weekday(date)),weekStart=instant(week+'T00:00'),weekEnd=instant(calendarDay(week,7)+'T00:00')
+       const weekly=(id:string)=>working.filter(r=>isShift(r)&&r.employee===id&&r.start<weekEnd&&r.end>weekStart).reduce((n,r)=>n+(Math.min(r.end,weekEnd)-Math.max(r.start,weekStart))/3600000,0)
+       const candidates=people.filter(u=>u.is_active&&u.role===slot.role&&available(working,u.id,slot.start,slot.end)&&!working.some(r=>r.employee===u.id&&(isShift(r)||r.kind==='request'&&r.type==='leave'&&r.state==='approved')&&r.start<slot.end+((isShift(r)?11:0)*60*minute)&&(r.end??Infinity)>slot.start-((isShift(r)?11:0)*60*minute))&&weekly(u.id)+(slot.end-slot.start)/3600000<=(working.find(r=>r.kind==='contract_target'&&r.employee===u.id)?.maximum??168))
+       const workload=(id:string)=>working.filter(r=>isShift(r)&&r.employee===id&&local(r.start).slice(0,7)===date.slice(0,7)).reduce((n,r)=>n+r.end-r.start,0)
+       const weekends=(id:string)=>working.filter(r=>isShift(r)&&r.employee===id&&local(r.start).slice(0,7)===date.slice(0,7)&&weekday(local(r.start).slice(0,10))>=5).length
+       const preferred=(id:string)=>Number(working.some(r=>r.kind==='availability'&&!r.disabled&&r.employee===id&&r.preferred&&r.available&&(r.date===date||!r.date&&r.weekday===weekday(date))))
+       const incremental=(id:string)=>{const rate=working.filter(r=>r.kind==='rate'&&r.employee===id&&r.start<=slot.start).sort((a,b)=>b.start-a.start)[0];return rate?.unit==='monthly'?0:rate?.unit==='hourly'?rate.amount:1000000000}
+       candidates.sort((a,b)=>(weekday(date)>=5?weekends(a.id)-weekends(b.id):0)||preferred(b.id)-preferred(a.id)||(optimize?incremental(a.id)-incremental(b.id):0)||workload(a.id)-workload(b.id)||a.id.localeCompare(b.id))
+       for(const u of candidates.slice(0,slot.missing)){
+         const [r]=act(working,people,actor,'shift',{employee:u.id,start:local(slot.start),end:local(slot.end),repeat:'once'},now)
+         updates.push(r);working.push(r);check(updates.length<=500,'batchlimit')
+       }
+     }
+     check(updates.length,'emptyplan')
+   }
+   const merged=new Map(changes.map(c=>[c.after.id,c]))
+   for(const after of updates){const before=merged.get(after.id)?.before??baseFor(after.id);if(!before&&after.cancelled)merged.delete(after.id);else merged.set(after.id,{before,after})}
+   const v=[...merged.values()];validate(v);return [next(v,[...draft.undo??[],changes],[])]
+ }
+ if(op==='planconfirm'){
+   const r=find('plan_notice',x.id);check(r?.employee===me&&!r.confirmed,'permission');return [{...r,confirmed:true,confirmedAt:now}]
+ }
+ if(op==='openshift'){
+   check(manager&&p.planning,'permission')
+   const start=instant(x.start),end=instant(x.end);check(start>now&&end>start&&end-start<=24*60*minute,'duration');unlocked(start,end)
+   return [make('open_shift',{role:z.enum(['driver','waiter','kitchen']).parse(x.role),start,end,state:'open',created:now,by:me})]
+ }
+ if(op==='opencancel'){
+   check(manager,'permission');const r=find('open_shift',x.id);check(r?.state==='open','invalid');return [{...r,state:'cancelled',reason:text(x.reason),updated:now}]
+ }
+ if(op==='openclaim'){
+   const r=find('open_shift',x.id);check(r?.state==='open'&&r.start>now&&r.role===actor.role,'permission')
+   valid(me,r.start,r.end);check(!rows.some(v=>v.kind==='open_claim'&&v.ref===r.id&&v.employee===me&&v.state==='pending'),'open')
+   return [make('open_claim',{ref:r.id,state:'pending',created:now},me)]
+ }
+ if(op==='openreview'){
+   check(manager,'permission');const claim=find('open_claim',x.id),slot=find('open_shift',claim?.ref)
+   check(claim?.state==='pending'&&slot?.state==='open'&&claim.employee!==me,'permission')
+   if(x.approve!==true)return [{...claim,state:'rejected',reviewer:me}]
+   check(slot.start>now,'historical');const id=person(claim.employee!).id;check(person(id).role===slot.role,'permission');valid(id,slot.start,slot.end)
+   const version=make('plan_version',{created:now,by:me,changes:[],count:1})
+   const shift=make('shift',{start:slot.start,end:slot.end,updated:now,publishId:version.id},id);version.changes=[{before:null,after:shift}]
+   return [shift,version,{...slot,state:'filled',assigned:id},{...claim,state:'approved',reviewer:me},make('plan_notice',{version:version.id,created:now,confirmed:false},id)]
+ }
+ if(op==='shift'||op==='copyweek'||op==='copymonth'){
    check(manager,'permission');check(p.planning,'planning')
    const old=x.id?find('shift',x.id):undefined
    check(!x.id||op==='shift'&&old&&!old.cancelled,'shiftmissing')
    const result:Row[]=[]
-   const add=(id:string,start:number,end:number,previous?:Row)=>{
+   const add=(id:string,start:number,end:number,previous?:Row,copy?:Row)=>{
      check(result.length<500,'batchlimit');person(id)
      const historical=start<now||!!previous&&previous.start<now
      if(historical){check(owner,'historical');check(typeof x.reason==='string'&&x.reason.trim().length>0,'reason')}
@@ -162,7 +348,9 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
      }
      valid(id,start,end,previous?.id)
      check(!result.some(r=>r.employee===id&&overlaps(r,start,end)),'overlap')
-     result.push({...make('shift',{},id),...previous,employee:id,start,end,updated:now,...(historical?{reason:text(x.reason)}:{})})
+     const template=x.template?find('template',x.template):copy?.template?find('template',copy.template):undefined;check(!x.template||template&&!template.disabled,'invalid')
+     const breakMinutes=count(Math.max(0,Math.floor((end-start)/minute)-1)).parse(x.breakMinutes??previous?.breakMinutes??copy?.breakMinutes??0)
+     result.push({...make('shift',{},id),...previous,employee:id,start,end,breakMinutes,template:template?.id??null,publishId:null,updated:now,...(historical?{reason:text(x.reason)}:{})})
    }
    if(op==='copyweek'){
      const source=day(x.source),target=day(x.target)
@@ -171,16 +359,30 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
      const sourceEnd=calendarDay(source,7)
      const list=rows.filter(r=>r.kind==='shift'&&!r.cancelled&&local(r.start).slice(0,10)>=source&&local(r.start).slice(0,10)<sourceEnd)
      check(list.length>0,'emptyweek')
-     for(const r of list)add(r.employee!,instant(moveLocal(local(r.start),delta)),instant(moveLocal(local(r.end),delta)))
+     for(const r of list)add(r.employee!,instant(moveLocal(local(r.start),delta)),instant(moveLocal(local(r.end),delta)),undefined,r)
      return result
+   }
+   if(op==='copymonth'){
+     const source=z.string().regex(/^\d{4}-\d{2}$/).parse(x.source),target=z.string().regex(/^\d{4}-\d{2}$/).parse(x.target)
+     check(source!==target,'invalid');bounds(source);bounds(target)
+     const list=rows.filter(r=>isShift(r)&&local(r.start).slice(0,7)===source);check(list.length,'emptyweek')
+     for(const r of list){const startText=target+local(r.start).slice(7);const newDate=startText.slice(0,10);try{day(newDate)}catch{continue}
+       const offset=Math.round((Date.parse(newDate+'T12:00Z')-Date.parse(local(r.start).slice(0,10)+'T12:00Z'))/86400000)
+       add(r.employee!,instant(moveLocal(local(r.start),offset)),instant(moveLocal(local(r.end),offset)),undefined,r)
+     }check(result.length,'emptyweek');return result
    }
    const ids=z.array(z.string().min(1)).min(1).max(50).parse(x.employees??[x.employee])
    check(new Set(ids).size===ids.length&&(!old||ids.length===1))
    const start=instant(x.start),end=instant(x.end)
    check(end>start&&end-start<=24*60*minute,'duration')
-   const mode=old?'once':z.enum(['once','daily','weekly','weekdays']).parse(x.repeat??'weekly')
+   const mode=old?'once':z.enum(['once','daily','weekly','weekdays','dates']).parse(x.repeat??'weekly')
    const startDay=local(start).slice(0,10),offsets:number[]=[]
    if(mode==='once')offsets.push(0)
+   else if(mode==='dates'){
+     const dates=z.array(z.string()).min(1).max(366).parse(x.dates)
+     check(new Set(dates).size===dates.length,'invalid')
+     for(const d of dates){day(d);const offset=Math.round((Date.parse(d+'T12:00Z')-Date.parse(startDay+'T12:00Z'))/86400000);check(Math.abs(offset)<=366,'repeatlimit');offsets.push(offset)}
+   }
    else if(x.until){
      const until=day(x.until)
      const span=Math.round((Date.parse(until+'T12:00Z')-Date.parse(startDay+'T12:00Z'))/86400000)
@@ -207,7 +409,7 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
    check(r.start>=now||owner,'historical')
    check(!r.absent&&!rows.some(v=>v.kind==='time'&&v.shift===r.id),'attendance')
    unlocked(r.start,r.end)
-   return [{...r,cancelled:true,reason:text(x.reason),updated:now}]
+   return [{...r,cancelled:true,publishId:null,reason:text(x.reason),updated:now}]
  }
  if(op==='request'){
    const type=z.enum(['leave','swap','correction','remote','departure']).parse(x.type)
@@ -260,7 +462,7 @@ export function act(rows:Row[],people:Person[],actor:Person,op:string,x:Record<s
        const shift=find('shift',r.shift)
        check(r.accepted&&shift&&shift.employee===r.employee&&shift.start===r.start&&shift.end===r.end&&r.start>now&&!shift.cancelled)
        valid(person(r.target).id,r.start,r.end)
-       result.push({...shift,employee:r.target,updated:now})
+       result.push({...shift,employee:r.target,publishId:null,updated:now})
      }else if(r.type==='leave'){
        check(!rows.some(v=>v.employee===r.employee&&!v.cancelled&&(v.kind==='shift'||(v.type==='leave'&&v.state==='approved'))&&overlaps(v,r.start,r.end)),'overlap')
      }else{
@@ -324,6 +526,8 @@ export function visible(rows:Row[],actor:Person){
    if(!p?.enabled)return false
    if(['entry','rate'].includes(r.kind))return owner||p.earnings&&p.pay&&actor.id===r.employee
    if(r.kind==='profile')return owner||actor.id===r.employee
+   if(r.kind==='open_shift')return manager||r.state==='open'&&r.role===actor.role
+   if(r.kind==='plan_draft'||r.kind==='plan_version'||r.kind==='staffing'||r.kind==='template')return manager
    return manager||r.employee===actor.id||r.target===actor.id||['post','period'].includes(r.kind)
  }).map(({secret,hash,salt,...r})=>r)
 }
@@ -335,15 +539,18 @@ export function notices(rows:Row[],people:Person[],now:number){
  const managers=people.filter(u=>u.is_active&&['owner','manager'].includes(u.role))
  const tell=(r:Row,label:string)=>managers.forEach(u=>add(u.id,r,label))
  for(const r of rows){
+   if(r.kind==='open_shift'&&r.state==='open'&&r.start>now&&now-r.created<86400000)people.filter(u=>u.is_active&&u.role===r.role).forEach(u=>add(u.id,r,'open_shift'))
    if(r.kind==='post'&&now-r.created<86400000)people.filter(u=>u.is_active&&!rows.some(a=>a.ref===r.id&&a.employee===u.id)).forEach(u=>add(u.id,r,'post'))
    if(!r.employee)continue
    const id=r.employee
+   if(r.kind==='open_claim'&&r.state==='pending'&&rows.some(v=>v.id===r.ref&&v.state==='open'))tell(r,'open_claim')
+   if(r.kind==='plan_notice'&&now-r.created<86400000&&!r.confirmed)add(id,r,'publish')
    if(r.kind==='request'&&r.state==='pending'){tell(r,'request');if(r.target&&!r.accepted)add(r.target,r,'swap')}
    if(r.kind==='request'&&now-r.updated<86400000)add(id,r,'decision')
    if(r.kind==='profile'&&r.expiry&&instant(r.expiry+'T00:00')-now<30*86400000)people.filter(u=>u.role==='owner').forEach(u=>add(u.id,r,'expiry'))
    if(r.kind==='task'&&r.date===local(now).slice(0,10)&&!rows.some(v=>v.ref===r.id))add(id,r,'task')
    if(r.kind==='shift'){
-     if(now-r.updated<86400000)add(id,r,'change')
+     if(!r.publishId&&now-r.updated<86400000)add(id,r,'change')
      if(r.cancelled||r.absent)continue
      if(now>=r.start-30*minute&&now<r.start)add(id,r,'soon')
      if(now>=r.start+p.late*minute&&!rows.some(v=>v.kind==='time'&&v.employee===id&&v.start<r.end&&(v.end??Infinity)>r.start)){
