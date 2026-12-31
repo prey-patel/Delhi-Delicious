@@ -165,6 +165,18 @@ export default function OrderingWorkflowClient({
   const [city, setCity] = useState(restaurant.city);
   const [needNumber,setNeedNumber]=useState(false);
   const [detected,setDetected]=useState<'google'|'osm'|false>(false);
+  useEffect(()=>{
+    if(new URLSearchParams(location.search).get('quote')!=='home')return
+    try{
+      const payload=sessionStorage.getItem('home-delivery')
+      sessionStorage.removeItem('home-delivery')
+      if(!payload)return
+      const a=JSON.parse(payload)
+      if(!Number.isFinite(a.at)||a.at>Date.now()||Date.now()-a.at>120000||
+        ![a.street,a.city,a.postal].every(v=>typeof v==='string'&&v.length<=200))return
+      setStreetAddress(a.street);setCity(a.city);setPostalCode(a.postal)
+    }catch{/* Storage is optional. Checkout always recalculates the fee. */}
+  },[])
   const streetProps={
     pl:locale==='pl',enabled:!preview&&routingConfigured,
     choose:(a:{street:string;city:string;postal:string;number?:boolean})=>{

@@ -5,6 +5,7 @@ import { getTranslations } from 'next-intl/server';
 import { ROUTES } from '@/lib/routes/path';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { getPublicOpeningHours } from '@/lib/public/opening-hours';
+import LanguageSwitcher from '@/components/public/language-switcher'
 import FooterHours from '@/components/public/opening-hours/footer-hours';
 
 export default async function Footer({ locale }: { locale: string }) {
@@ -41,12 +42,15 @@ export default async function Footer({ locale }: { locale: string }) {
           <Link href={ROUTES.home} className="inline-block w-fit">
             <Image
               src="/images/logo.webp"
-              alt="Delhi Delicious Logo"
+              alt={displayName}
               width={140}
               height={64}
-              className="h-16 w-auto object-contain hover:brightness-105 transition-all"
+              className="h-24 w-auto object-contain hover:brightness-105 transition-all"
             />
           </Link>
+          <p>{settings.short_description||(locale==='pl'?'Indyjskie curry i chlebki z tandooru przy wspólnym stole.':'Indian curries and tandoor breads for the shared table.')}</p>
+          <div className="flex flex-wrap gap-4"><a href="https://instagram.com/pysznedelhi">Instagram ↗</a><a href="https://facebook.com/pysznedelhi">Facebook ↗</a></div>
+          <LanguageSwitcher/>
           <a 
             href={mapsUrl}
             target="_blank"
