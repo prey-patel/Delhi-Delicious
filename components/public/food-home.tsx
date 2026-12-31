@@ -73,9 +73,9 @@ export default function FoodHome({pl,config,items,categories,images,hours,city,a
  const content:Record<typeof cfg.order[number],ReactNode>={
  signature:hero&&<div className="fe-duo"><div className="fe-stage" key={hero.id}>{img(dishPhoto(hero),name(hero))}<span>{price(hero)}</span></div>
  <div><small>{pl?'Wybór szefa kuchni':'Chef’s selection'}</small><h2>{pl?'Nasze specjalności':'Signature dishes'}</h2>
- {featured.map((d,i)=><button className="fe-row" key={d.id} aria-pressed={hero.id===d.id} onClick={()=>focus(i)} onMouseEnter={()=>focus(i)} onFocus={()=>focus(i)}>0{i+1}　{name(d)}</button>)}
+ {featured.map((d,i)=><button className="fe-row" key={d.id} aria-pressed={hero.id===d.id} onClick={()=>focus(i)} onMouseEnter={()=>focus(i)} onFocus={()=>focus(i)}><span>{name(d)}</span><span aria-hidden="true">{hero.id===d.id?'✦':'↗'}</span></button>)}
  <p aria-live="polite">{pl?hero.description_pl:hero.description_en}</p>
- <p key={hero.id} translate="no">{Array.from(new Set([hero.is_vegan?(pl?'Wegańskie':'Vegan'):hero.is_vegetarian?(pl?'Wegetariańskie':'Vegetarian'):'',hero.spiciness>0?'�'.repeat(Math.min(hero.spiciness,3)):'',...(hero.allergens||[])].map(v=>v.trim()).filter(Boolean))).join(' · ')}</p>
+ <p key={hero.id} translate="no">{Array.from(new Set([hero.is_vegan?(pl?'Wegańskie':'Vegan'):hero.is_vegetarian?(pl?'Wegetariańskie':'Vegetarian'):'',hero.spiciness>0?String.fromCodePoint(0x1f336).repeat(Math.min(hero.spiciness,3)):'',...(hero.allergens||[])].map(v=>v.trim()).filter(Boolean))).join(' · ')}</p>
  <Link className="fe-btn" href={{pathname:'/order',query:{dish:hero.id}}}>{pl?'Wybierz danie':'Choose dish'} ↗</Link></div></div>,
  regions:current>=0&&<div className="fe-duo">
  <figure className="fe-postcard" key={current}>

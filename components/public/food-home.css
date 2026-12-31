@@ -96,10 +96,11 @@ html:has(.fe),body:has(.fe),.dd:has(.fe){overflow-x:clip}
 .fe-index button{font-size:18px}
 }
 @media(max-height:620px){
-.fe-copy{padding-top:74px}.fe-frame{align-items:flex-start}.fe-copy h1{font-size:clamp(32px,8vh,48px);margin-bottom:4px}.fe-copy p{font-size:14px;margin:6px 0}.fe-links{margin-top:8px}.fe-copy small{margin-bottom:5px}
+.fe-copy{padding-top:96px}.fe-frame{align-items:center}.fe-copy h1{font-size:clamp(32px,8vh,48px);margin-bottom:4px}.fe-copy p{font-size:14px;margin:6px 0}.fe-links{margin-top:8px}.fe-copy small{margin-bottom:5px}
 }
+@media(max-width:760px) and (max-height:620px){.fe-frame{align-items:flex-start}}
 @media(max-height:480px){
-.fe-copy{padding-top:72px;width:62%}.fe-copy p,.fe-copy small,.fe-scroll{display:none}.fe-controls{bottom:6px;left:5vw;transform:none}.fe-photo{inset:0 0 0 43%}.fe-photo:after{background:linear-gradient(90deg,var(--cream),transparent 50%)}
+.fe-copy{padding-top:86px;width:62%}.fe-copy p,.fe-copy small,.fe-scroll{display:none}.fe-controls{bottom:6px;left:5vw;transform:none}.fe-photo{inset:0 0 0 43%}.fe-photo:after{background:linear-gradient(90deg,var(--cream),transparent 50%)}
 }
 @media(prefers-reduced-motion:reduce){.fe-spices{display:none}.fe *{animation:none!important;transition:none!important}.fe-photo img{transform:none}}
 .fe .street-suggest>section{display:grid;position:absolute;z-index:5;background:white;width:100%;padding:10px;box-shadow:0 12px 30px #45230a22}.fe .street-suggest button{min-height:44px;text-align:left;border-bottom:1px solid #ecdfcf}
