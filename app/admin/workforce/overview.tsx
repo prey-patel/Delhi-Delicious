@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useState,type ReactNode} from 'react'
+import Link from 'next/link'
 import {Activity,ArrowUpRight,CalendarRange,ChevronRight,Settings2,Plus,Users} from 'lucide-react'
 import {workforceOverview,shiftCandidates} from './actions'
 import {Dialog,local,monday,add,time,display,roleNames,type Data,type Run,type ModalData,type Translate} from './planner-common'
@@ -41,7 +42,7 @@ export default function Overview({data,t,pl,busy,run,navigate}:Props){
    warn(false);choose(undefined)
    shiftCandidates(local(gap.start),local(gap.end),gap.role).then(v=>{if(active)choose(v.filter(o=>!value?.live.some(l=>l.id===o.id&&l.clock&&!l.finish&&gap.start<value.now+60000)))}).catch(()=>{if(active)warn(true)})
    return ()=>{active=false}
- },[gap])
+ },[gap,value])
  const r=value?.from===from&&value.to===to?value:undefined
  const rangeControl=<div className="oi-filter">
   <select aria-label={t('Reporting period|Okres raportu')} value={range} onChange={e=>{setRange(+e.target.value);inspect(-1)}}>
@@ -107,7 +108,7 @@ export default function Overview({data,t,pl,busy,run,navigate}:Props){
  <button className="sub" onClick={()=>plan({panel:'availability'})}>{t('Availability|Dostępność')}</button></>}
  <button className="sub" onClick={()=>navigate('requests')}>{t('Review requests|Wnioski')} · {pending}</button>
  <button className="sub" onClick={()=>navigate('team')}>{t('Attendance|Obecność')}</button>
- {owner&&<a href="/admin/users">{t('Add employee|Dodaj pracownika')} <ArrowUpRight size={14}/></a>}</div></section>
+ {owner&&<Link href="/admin/users">{t('Add employee|Dodaj pracownika')} <ArrowUpRight size={14}/></Link>}</div></section>
  <div className="oi-pair"><section><h2><Activity/>{t('Action centre|Do sprawdzenia')} · {alerts.length}</h2>
  <div className="oi-alerts">{alerts.map((a,i)=><button key={i} onClick={a.action}>{a.text}<ChevronRight size={16}/></button>)}</div>
  {!alerts.length&&<p>{t('Nothing awaiting review.|Brak spraw do sprawdzenia.')}</p>}

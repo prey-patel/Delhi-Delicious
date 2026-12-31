@@ -68,8 +68,8 @@ function render(owner,pl){
  const icons=new Proxy({},{get:()=>()=>null})
  const common=load('app/admin/workforce/planner-common.tsx',{'lucide-react':icons})
  let hook=0
- const ui=load('app/admin/workforce/overview.tsx',{'./planner-common':common,'./actions':{},'./overview.css':{},'lucide-react':icons,react:{...React,useState:v=>[++hook===1?0:hook===3?result:v,()=>{}]}})
- return renderToStaticMarkup(React.createElement(ui.default,{data:{people,rows,owner,policy:p,now},pl,t:s=>s.split('|')[+pl]}))
+ const ui=load('app/admin/workforce/overview.tsx',{'next/link':{default:'a'},'./planner-common':common,'./actions':{},'./overview.css':{},'lucide-react':icons,react:{...React,useState:v=>[++hook===1?0:hook===3?result:v,()=>{}]}})
+ return renderToStaticMarkup(React.createElement(ui.default,{data:{people,rows,owner,policy:p,now},pl,t:s=>s.split('|')[+pl]||s.split('|')[0]}))
 }
 test('English and Polish overview renders financial controls only to owner',()=>{
  assert.match(render(true,false),/Sales &amp; labour/)
