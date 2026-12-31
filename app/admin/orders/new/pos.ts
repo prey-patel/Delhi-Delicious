@@ -24,7 +24,7 @@ export function addDish(lines:Line[],id:string){
     :lines.map((l,i)=>i===index?{...l,quantity:l.quantity+1}:l)
 }
 export function blank(mode:Mode){
-  return {mode,lines:[] as Line[],name:'',phone:'',email:'',language:'pl',sendEmail:true,notes:'',internal:'',
+  return {mode,promo_code:'',lines:[] as Line[],name:'',phone:'',email:'',language:'pl',sendEmail:true,notes:'',internal:'',
     table:null as Table|null,street:'',postalCode:'',city:'',eta:30}
 }
 export type Draft=ReturnType<typeof blank>

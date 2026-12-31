@@ -65,7 +65,7 @@ export default async function AdminSettingsPage() {
   }
 
   return (
-    <>{profile.role==='owner'&&<Link className="inline-block px-5 py-3 my-2 bg-orange-50 text-amber-950 rounded-lg" href="/admin/settings/homepage">Homepage manager · Strona główna →</Link>}<SettingsClient
+    <>{profile.role==='owner'&&<Link className="inline-block px-5 py-3 my-2 mr-2 bg-orange-900 text-white rounded-lg" href="/admin/promotions">Promotions &amp; specials · Promocje →</Link>}{profile.role==='owner'&&<Link className="inline-block px-5 py-3 my-2 bg-orange-50 text-amber-950 rounded-lg" href="/admin/settings/homepage">Homepage manager · Strona główna →</Link>}<SettingsClient
       profile={{ role: profile.role, is_active: profile.isActive }}
       systemSettings={systemSettings}
       operationalStatus={opStatusRes.data || null}

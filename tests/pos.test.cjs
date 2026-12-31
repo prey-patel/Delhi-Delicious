@@ -55,7 +55,7 @@ test('POS checks role and rejects unverified totals before writing',async()=>{
    if(!keys.some(k=>permissions.includes(k)))throw Error('Denied')
    return {userId:'employee'}
   }},'@/lib/supabase/admin':{createAdminClient:()=>{calls++}},
-  '@/lib/orders/pricing':{calculateOrderTotalServerSide:async()=>({totalAmount:10})},
+  '@/lib/orders/promotions':{offerQuote:async()=>({discount:0})},'@/lib/orders/pricing':{calculateOrderTotalServerSide:async()=>({totalAmount:10})},
   '@/lib/orders/route-proof':{},'@/lib/delivery/distance':{},'@/lib/email/send-order-emails':{},
   '@/lib/push/dispatch-order-push':{},'@/lib/tracking':{},'./pos':pos
  })
@@ -80,7 +80,7 @@ test('POS links unpaid rounds to each active session even without a nested relat
    not(field,op,value){assert.match(value,/cancelled.*rejected/);return this}}}}
  const api=load('app/admin/orders/new/actions.ts',{
   'next/server':{},'next/cache':{},'@/lib/auth/guards':{requirePermission:async()=>({userId:'waiter'})},
-  '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/orders/pricing':{},
+  '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/orders/promotions':{offerQuote:async()=>({discount:0})},'@/lib/orders/pricing':{},
   '@/lib/orders/route-proof':{},'@/lib/delivery/distance':{},'@/lib/email/send-order-emails':{},
   '@/lib/push/dispatch-order-push':{},'@/lib/tracking':{},'./pos':pos
  })

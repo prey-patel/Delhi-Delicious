@@ -1,0 +1,21 @@
+.pc-manager{max-width:1180px;margin:auto;background:white;color:#352019;padding:clamp(16px,3vw,48px);border-radius:20px;overflow-wrap:anywhere}
+.pc-manager header,.pc-actions,.pc-options{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pc-manager header{justify-content:space-between}
+.pc-manager h1,.pc-manager h2{font-weight:650;letter-spacing:-.03em;font-size:clamp(26px,3vw,38px)}
+.pc-manager h2{font-size:21px;margin:18px 0 6px}
+.pc-manager p,.pc-manager details,.pc-actions,.pc-options{margin:14px 0}
+.pc-manager article{padding:18px 0;border-top:1px solid #ecded1}
+.pc-manager button,.pc-manager summary{cursor:pointer;background:#faf3ea;color:#743610;border-radius:10px;padding:12px 16px;font-weight:600}
+.pc-manager .pc-main{background:#863910;color:white}
+.pc-manager button:hover{box-shadow:inset 0 0 0 1px #ae6333}
+.pc-grid,.pc-calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:16px}
+.pc-manager input:not([type=checkbox]),.pc-manager select{display:block;max-width:100%;border:1px solid #d6cec3;border-radius:9px;padding:11px;background:white;margin-top:5px}
+.pc-grid :is(input,select){width:100%}
+.pc-manager label{min-width:0;font-size:14px}
+.pc-manager input[type=checkbox]{accent-color:#873b18;margin-right:6px;vertical-align:middle;width:18px;height:18px}
+.pc-options{max-height:270px;overflow:auto;gap:18px;padding:10px}
+.pc-manager [role=alert],.pc-manager [role=status]:not(:empty){border-left:3px solid #aa5020;background:#fff6e6;padding:14px}
+.pc-preview{background-size:cover;background-position:center;color:white;padding:6%;border-radius:16px}
+.pc-calendar{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:16px}
+.pc-calendar>div{background:#fbf6ef;min-height:84px;font-size:13px;padding:10px}
+@media(max-width:740px){.pc-calendar{grid-template-columns:repeat(2,minmax(0,1fr))}}

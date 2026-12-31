@@ -11,6 +11,8 @@ export const orderRequestSchema = z.object({
   customer_email: z.string().max(100).optional().nullable().or(z.literal('')),
   customer_phone: z.string().max(30).optional().nullable().or(z.literal('')),
   route_proof: z.string().max(4096).optional(),
+  promo_code:z.string().trim().max(30).optional(),
+  promo_expected:z.number().int().nonnegative().optional(),
   offline_created_at: z.number().int().optional(),
   expected_total_grosz: z.number().int().nonnegative().optional(),
   order_type: z.enum(['delivery', 'takeaway', 'dine_in']),

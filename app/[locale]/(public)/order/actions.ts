@@ -6,6 +6,7 @@ import { after } from 'next/server';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {offerQuote} from '@/lib/orders/promotions'
 import { orderRequestSchema } from '@/lib/validation/orders';
 import { calculateOrderTotalServerSide } from '@/lib/orders/pricing';
 import { z } from 'zod';
@@ -221,10 +222,14 @@ async function submitOrder(rawData:any){
         : { data: null,error:null }
     ]);
 
+    const offer = await offerQuote(data.items,data.order_type,data.customer_phone,data.promo_code,pricingResult.deliveryFee)
+    if ((data.promo_expected!==undefined&&data.promo_expected!==offer.discount)||(data.promo_code&&!offer.discount))
+      return {success:false,error:data.source_language==='pl'?'Oferta uległa zmianie. Sprawdź koszyk.':'The offer has changed. Check your basket and try again.'}
+    const finalAmount=(Math.round(pricingResult.totalAmount*100)-offer.discount)/100
     if(minOrderError)throw Error("Minimum order setting unavailable");
     if ((data.offline_created_at !== undefined || data.expected_total_grosz !== undefined) &&
         (!freshOrder(data.offline_created_at ?? 0,data.expected_total_grosz ?? -1) ||
-          data.expected_total_grosz !== Math.round(pricingResult.totalAmount * 100))) {
+          data.expected_total_grosz !== Math.round(finalAmount * 100))) {
       return {success:false,error:data.source_language==='pl'?'Zamówienie wygasło lub cena uległa zmianie. Sprawdź koszyk.':'Order expired or price changed. Review your basket.'};
     }
     if (data.order_type === 'delivery' && !pricingResult.isDeliveryFeeCalculated) {
@@ -280,7 +285,8 @@ async function submitOrder(rawData:any){
       items_subtotal: pricingResult.itemsSubtotal,
       packaging_total: pricingResult.packagingTotal,
       delivery_fee: pricingResult.deliveryFee,
-      total_amount: pricingResult.totalAmount,
+      discount_total:offer.discount/100,
+      total_amount: finalAmount,
       route_distance_km: pricingResult.deliveryDistanceKm ?? null,
       route_duration_car_minutes: pricingResult.deliveryDurationMinutes ?? null,
       route_provider: pricingResult.isDeliveryFeeCalculated
@@ -325,7 +331,7 @@ async function submitOrder(rawData:any){
         generateOrderReference({ kind: 'order', orderType: data.order_type, source: 'website' }),
       attempt: async (referenceCode) => {
         const payloadWithRef = { ...orderInsertPayload, reference_code: referenceCode };
-        const { data: rpcOrder, error: rpcError } = await adminClient.rpc('create_order_atomic', {
+        const { data: rpcOrder, error: rpcError } = offer.id ? await adminClient.rpc('promotion_checkout',{p_order:payloadWithRef,p_items:orderItemsPayload,p_code:data.promo_code||'',p_promo:offer.id}) : await adminClient.rpc('create_order_atomic', {
           p_order: payloadWithRef,
           p_items: orderItemsPayload,
           p_charges: []
@@ -341,7 +347,7 @@ async function submitOrder(rawData:any){
           return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
         }
 
-        if (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic')) {
+        if (!offer.id && (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic'))) {
           const fallbackOrderPayload: Record<string, any> = { ...payloadWithRef };
           delete fallbackOrderPayload.delivery_zone_action;
           const { data: insertedOrder, error: orderError } = await adminClient
@@ -472,7 +478,7 @@ async function submitOrder(rawData:any){
       itemsSubtotal: pricingResult.itemsSubtotal,
       packagingTotal: pricingResult.packagingTotal,
       deliveryFee: pricingResult.deliveryFee,
-      totalAmount: pricingResult.totalAmount,
+      totalAmount: finalAmount,
       orderType: data.order_type,
       deliveryZoneAction: pricingResult.deliveryZoneAction
     };

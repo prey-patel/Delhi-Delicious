@@ -1,4 +1,5 @@
 'use server'
+import {offerQuote} from '@/lib/orders/promotions'
 import {z} from 'zod'
 import {after} from 'next/server'
 import {revalidatePath} from 'next/cache'
@@ -55,6 +56,7 @@ export async function findCustomer(raw:string){
 }
 
 const quoteSchema=z.object({
+  promo_code:z.string().trim().max(30).optional(),phone:z.string().max(20).optional(),
   mode:z.enum(['takeaway','phone','delivery','dine_in']),
   lines:z.array(z.object({menu_item_id:z.string().uuid(),quantity:z.number().int().min(1).max(50),
     customer_notes:z.string().trim().max(200).default('')})).min(1).max(150),
@@ -67,7 +69,9 @@ async function price(input:z.infer<typeof quoteSchema>){
   const p=await calculateOrderTotalServerSide(input.lines,kind(input.mode),
     delivery?{street:input.street,city:input.city,postalCode:input.postalCode}:null,input.proof)
   if(delivery&&(!p.isDeliveryFeeCalculated||p.deliveryZoneAction!=='allow'))return null
-  return p
+  const offer=await offerQuote(input.lines,'pos_'+kind(input.mode),input.phone,input.promo_code,p.deliveryFee)
+  if(input.promo_code&&!offer.discount)return null
+  return {...p,offer,totalAmount:(Math.round(p.totalAmount*100)-offer.discount)/100}
 }
 export async function quoteOrder(raw:unknown){
   const input=quoteSchema.parse(raw)
@@ -75,7 +79,7 @@ export async function quoteOrder(raw:unknown){
   const p=await price(input)
   if(!p)return null
   const route=p.pricedRoute
-  return {subtotal:p.itemsSubtotal,packaging:p.packagingTotal,fee:p.deliveryFee,total:Math.round(p.totalAmount*100),
+  return {discount:p.offer.discount,offer:p.offer.en,subtotal:p.itemsSubtotal,packaging:p.packagingTotal,fee:p.deliveryFee,total:Math.round(p.totalAmount*100),
     proof:route?issueRoute(route.origin,route,route):undefined}
 }
 const sale=quoteSchema.extend({
@@ -111,7 +115,7 @@ export async function createManualOrderAction(raw:unknown){
     estimated_time:new Date(Date.now()+d.eta*60000).toISOString(),
     created_by_admin_id:actor.userId,idempotency_key:'pos:'+actor.userId+':'+d.ticket,
     items_subtotal:p.itemsSubtotal,packaging_total:p.packagingTotal,delivery_fee:p.deliveryFee,
-    total_amount:p.totalAmount,payment_status:d.paid?'paid':'pending',payment_method:method
+    discount_total:p.offer.discount/100,total_amount:p.totalAmount,payment_status:d.paid?'paid':'pending',payment_method:method
   }
   const items=d.lines.map(line=>{
     const item=p.dbItemsSnapshots[line.menu_item_id]
@@ -122,7 +126,7 @@ export async function createManualOrderAction(raw:unknown){
   const {data,error}=await executeWithReferenceRetry({
     generate:()=>generateOrderReference({kind:'order',orderType:order.order_type,source}),
     attempt:async reference_code=>{
-      const result=await db.rpc('pos_submit',{p_order:{...order,reference_code},p_items:items,
+      const result=await db.rpc(p.offer.id?'promotion_checkout':'pos_submit',{...(p.offer.id?{p_pos:true,p_promo:p.offer.id,p_code:d.promo_code||''}:{}),p_order:{...order,reference_code},p_items:items,
         p_expected:table?d.table!.session:null,p_cash:payment?.cash??null,p_card:payment?.card??null})
         .single<{id:string;reference_code:string;replayed:boolean}>()
       return {result,retryReferenceConflict:!!result.error&&isReferenceConflictError(result.error)}

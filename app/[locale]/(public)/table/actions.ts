@@ -6,6 +6,7 @@ import { after } from 'next/server';
 import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {offerQuote} from '@/lib/orders/promotions'
 import { orderRequestSchema } from '@/lib/validation/orders';
 import { calculateOrderTotalServerSide } from '@/lib/orders/pricing';
 import { isRateLimited, hashRateLimitIdentifier } from '@/lib/security/rate-limit';
@@ -211,6 +212,10 @@ export async function createDineInOrderAction(rawData: any) {
       null
     );
 
+    const offer = await offerQuote(data.items,'qr',null,data.promo_code,0)
+    if ((data.promo_expected!==undefined&&data.promo_expected!==offer.discount)||(data.promo_code&&!offer.discount))
+      return {success:false,error:data.source_language==='pl'?'Oferta uległa zmianie. Sprawdź koszyk.':'The offer has changed. Check your basket and try again.'}
+    const finalAmount=(Math.round(pricingResult.itemsSubtotal*100)-offer.discount)/100
     const sanitizedCustomerNotes = data.customer_notes
       ? data.customer_notes.replace(/<[^>]*>/g, '')
       : null;
@@ -231,7 +236,8 @@ export async function createDineInOrderAction(rawData: any) {
       items_subtotal: pricingResult.itemsSubtotal,
       packaging_total: 0.00,
       delivery_fee: 0.00,
-      total_amount: pricingResult.itemsSubtotal,
+      discount_total:offer.discount/100,
+      total_amount: finalAmount,
       table_id: table.id,
       table_session_id: tableSessionId,
       customer_language: data.source_language,
@@ -265,7 +271,7 @@ export async function createDineInOrderAction(rawData: any) {
         generateOrderReference({ kind: 'order', orderType: 'dine_in', source: 'qr' }),
       attempt: async (referenceCode) => {
         const payloadWithRef = { ...orderInsertPayload, reference_code: referenceCode };
-        const { data: rpcOrder, error: rpcError } = await adminClient.rpc('create_order_atomic', {
+        const { data: rpcOrder, error: rpcError } = offer.id ? await adminClient.rpc('promotion_checkout',{p_order:payloadWithRef,p_items:orderItemsPayload,p_code:data.promo_code||'',p_promo:offer.id}) : await adminClient.rpc('create_order_atomic', {
           p_order: payloadWithRef,
           p_items: orderItemsPayload,
           p_charges: []
@@ -281,7 +287,7 @@ export async function createDineInOrderAction(rawData: any) {
           return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
         }
 
-        if (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic')) {
+        if (!offer.id && (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic'))) {
           const { data: insertedOrder, error: orderError } = await adminClient
             .from('orders')
             .insert(payloadWithRef)
@@ -410,7 +416,7 @@ export async function createDineInOrderAction(rawData: any) {
       referenceCode: newOrder.reference_code,
       token: newOrder.token,
       itemsSubtotal: pricingResult.itemsSubtotal,
-      totalAmount: pricingResult.itemsSubtotal,
+      totalAmount: finalAmount,
       orderType: 'dine_in',
       tableNumber: table.table_number,
       tableSessionId

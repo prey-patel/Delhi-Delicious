@@ -1,5 +1,5 @@
 import {z} from 'zod'
-export const sections=['signature','regions','menu','chef','gallery','cravings','delivery','events','faq','visit'] as const
+export const sections=['story','signature','chef','gallery','menu','reviews','events','delivery','faq','visit'] as const
 const id=z.string().max(80)
 const copy=z.string().trim().max(800)
 const localised=z.object({pl:copy,en:copy})
@@ -13,7 +13,13 @@ export const editionSchema=z.object({
  motion:z.boolean().default(true)
 })
 export type Edition=z.infer<typeof editionSchema>
-export function edition(v:unknown){const result=editionSchema.safeParse(v);return result.success?result.data:editionSchema.parse({})}
+export function edition(v:unknown){
+ // Keep existing owner copy, images and hidden sections when upgrading a saved layout.
+ if(v && typeof v==='object' && 'order' in v && Array.isArray(v.order) && v.order.includes('regions')){
+   const hidden='hidden' in v && Array.isArray(v.hidden)?v.hidden.filter(k=>sections.includes(k)):[]
+   v={...v,order:[...sections],hidden}
+ }
+ const result=editionSchema.safeParse(v);return result.success?result.data:editionSchema.parse({})}
 export const scenes=[
  ['Delhi Delicious','Delhi Delicious','Indyjskie smaki w Ząbkach. Zacznij od aromatycznego biryani.','Indian cooking in Ząbki. Start with a spoonful of fragrant biryani.','chicken_biryani'],
  ['W sercu tandooru.','Into the fire.','Naan nabiera koloru na ścianach glinianego pieca.','Naan blisters against the hot clay of the tandoor.','chef_craft'],

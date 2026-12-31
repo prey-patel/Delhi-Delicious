@@ -112,3 +112,5 @@ html:has(.fe),body:has(.fe),.dd:has(.fe){overflow-x:clip}
 .fe-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0 2rem;margin:2rem 0;padding:0;list-style:none}.fe-services li{padding:1rem 0;border-top:1px solid #ad6d424d;font-size:1.1rem}.fe-services li:before{content:"✦";margin-right:.75rem;color:#ae5921}
 
 
+
+.fe-taste{margin:0 6vw 2rem}.fe-stories{columns:3 280px;column-gap:4vw}.fe-stories blockquote{margin:0 0 2rem;break-inside:avoid;border-top:1px solid #dcbba3;padding-top:1rem;overflow-wrap:anywhere}.fe-stories cite{color:var(--rust)}.fe-story img{aspect-ratio:5/4}.fe-reviews{text-align:center}.fe-reviews blockquote{text-align:left}.fe-reviews p{font:1.2rem/1.6 Georgia}

@@ -25,7 +25,7 @@ test('menu-driven discovery and regional overrides',()=>{
  assert.equal(home.cravingMatches(2,{...d,is_vegan:true}),true)
 })
 function render(pl=false,raw={}){
- const deps={'@/lib/home-edition':home,'next/image':{default:({src,alt,style})=>React.createElement('img',{src,alt,style})},'@/i18n/routing':{Link:({href,children,...rest})=>React.createElement('a',{...rest,href:typeof href==='string'?href:href.pathname},children)},'next/dynamic':{default:()=>()=>null},'./food-home.css':{}}
+ const deps={'./promotions':{Promotions:()=>null},'@/lib/home-edition':home,'next/image':{default:({src,alt,style})=>React.createElement('img',{src,alt,style})},'@/i18n/routing':{Link:({href,children,...rest})=>React.createElement('a',{...rest,href:typeof href==='string'?href:href.pathname},children)},'next/dynamic':{default:()=>()=>null},'./food-home.css':{}}
  deps['./spice-stage']=load('components/public/spice-stage.ts')
  deps['./food-film']=load('components/public/food-film.tsx',deps)
  deps['./home-quote']=load('components/public/home-quote.tsx',{...deps,'./order/street-input':{StreetInput:()=>null}})
@@ -95,7 +95,7 @@ test('homepage rating keeps keys private, rejects bad data and limits paid calls
  assert.deepEqual(await result.json(),{rating:4.7,count:123,link:'https://www.google.com/maps/test'})
  assert.match(result.headers.get('cache-control'),/no-store/)
  const [url,options]=fetchMock.mock.calls[0].arguments
- assert.equal(url,'https://places.googleapis.com/v1/places/test-place')
+ assert.equal(url,'https://places.googleapis.com/v1/places/test-place?languageCode=en')
  assert.equal(options.headers['X-Goog-Api-Key'],'test-key')
  payload.googleMapsLinks.reviewsUri='javascript:alert(1)'
  assert.equal((await (await GET(req)).json()).link,null)

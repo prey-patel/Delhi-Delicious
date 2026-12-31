@@ -21,6 +21,7 @@ export interface OrderEmailData {
   subtotal: number;
   packagingTotal: number;
   deliveryFee: number;
+  discountTotal?:number;
   totalAmount: number;
   customerNotes?: string | null;
   etaMinutes?: number | null;
@@ -111,6 +112,7 @@ function renderPricingSummary(data: OrderEmailData, lang: "pl" | "en"): string {
              </tr>`
           : ""
       }
+      ${data.discountTotal ? `<tr><td>${isPl?"Rabat":"Discount"}</td><td style="text-align:right">−${data.discountTotal.toFixed(2)} zł</td></tr>` : ""}
       <tr class="total-row">
         <td>Total:</td>
         <td style="text-align: right; color: #963D14;">${Number(data.totalAmount).toFixed(2)} zł</td>

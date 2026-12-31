@@ -1,6 +1,6 @@
 'use client'
 import {useState} from 'react'
-import {edition,regions,scenes,type Edition} from '@/lib/home-edition'
+import {edition,scenes,type Edition} from '@/lib/home-edition'
 import {publishHome} from './save'
 type Choice={id:string;name:string}
 export default function Editor({initial,revision,dishes,categories,photos}:{initial:Edition;revision:string|null;dishes:Choice[];categories:Choice[];photos:Choice[]}){
@@ -38,7 +38,7 @@ export default function Editor({initial,revision,dishes,categories,photos}:{init
  <details><summary>Opening film</summary><label><input type="checkbox" checked={cfg.motion} onChange={()=>set({...cfg,motion:!cfg.motion})}/> Scroll animation</label>
  {scenes.map((s,i)=><div key={i}>{art('scene'+i,(i+1)+' · '+s[1])}{copy('title'+i,'Headline')}{copy('caption'+i,'Caption')}</div>)}</details>
  <details><summary>Signature dishes and menu photography</summary>{select('Featured dishes',dishes,cfg.dishes,v=>set({...cfg,dishes:v}))}{dishes.filter(d=>cfg.dishes.includes(d.id)).concat(categories).map(c=>art(c.id,c.name))}</details>
- <details><summary>Regional pairings</summary>{regions.map(r=>select(r.name,dishes,cfg.regions[r.name]||[],v=>set({...cfg,regions:{...cfg.regions,[r.name]:v}})))}</details>
+ <details><summary>Our story</summary>{copy('storyTitle','Headline')}{copy('storyBody','Restaurant story')}{art('story','Dining room')}</details>
  <details><summary>Chef profile</summary>{art('chef','Portrait')}{['bio','philosophy','favourite','speciality','message'].map(k=>copy(k,k))}{art('signature','Signature')}<label>Kitchen video · /videos/name.mp4 or .webm<input className={field} value={cfg.film} onChange={e=>set({...cfg,film:e.target.value})}/></label></details>
  <details><summary>Gallery, events and location</summary>{select('Gallery photos',photos,cfg.gallery,v=>set({...cfg,gallery:v}))}{copy('events','Event services')}{art('exterior','Exterior photo')}{copy('parking','Parking')}</details>
  <details><summary>FAQ answers</summary>{['Dietary options','Spice','Delivery area','Fees','Bookings','Catering','Allergens','Payment methods'].map((l,i)=>copy('faq'+i,l))}</details>

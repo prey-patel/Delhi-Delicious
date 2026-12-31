@@ -41,7 +41,7 @@ export default function ManualOrderForm({menu,categories,full}:{menu:Item[];cate
   const items=menu.filter(i=>(!category||i.category_id===category)&&
     (i.name_en+' '+i.name_pl).toLowerCase().includes(search.trim().toLowerCase()))
   const complete=!delivery||(d.street.trim().length>=4&&d.city.trim().length>=2&&/^\d{2}-\d{3}$/.test(d.postalCode))
-  const key=count&&complete?JSON.stringify({mode:d.mode,lines:d.lines.map(({menu_item_id,quantity})=>({menu_item_id,quantity})),
+  const key=count&&complete?JSON.stringify({mode:d.mode,phone:d.phone,promo_code:d.promo_code||'',lines:d.lines.map(({menu_item_id,quantity})=>({menu_item_id,quantity})),
     street:d.street,postalCode:d.postalCode,city:d.city,refresh}):''
   const q=quote?.key===key?quote.value:undefined
   const pay=q?tender(q.total,method,received,portion):null
@@ -185,7 +185,10 @@ export default function ManualOrderForm({menu,categories,full}:{menu:Item[];cate
         <footer>
           {!panel&&error}
           {q===null&&<button className="p-error" onClick={()=>retry(n=>n+1)}>{delivery?t('Check delivery area or address · Retry','Sprawdź adres i strefę · Ponów'):t('Check availability · Retry','Sprawdź dostępność · Ponów')}</button>}
-          {q&&<div className="p-row"><small>{t('Food','Dania')} {money(q.subtotal)}</small><small>{t('Packaging','Opak.')} {money(q.packaging)}</small>{delivery&&<small>{t('Delivery','Dowóz')} {money(q.fee)}</small>}</div>}
+          <label>{t('Promo code','Kod promocyjny')}<input maxLength={30} value={d.promo_code||''} onChange={e=>patch({promo_code:e.target.value.toUpperCase()})}/></label>
+      {q&&q.discount>0&&<p>{q.offer} · −{money(q.discount/100)}</p>}
+      {d.promo_code&&q===null&&<p>{t('Check or remove the promo code','Sprawdź lub usuń kod')}</p>}
+      {q&&<div className="p-row"><small>{t('Food','Dania')} {money(q.subtotal)}</small><small>{t('Packaging','Opak.')} {money(q.packaging)}</small>{delivery&&<small>{t('Delivery','Dowóz')} {money(q.fee)}</small>}</div>}
           <div className="p-row p-total">{dine?t('This round','Ta runda'):t('Total','Razem')}<strong>{q?money(q.total/100):count?'—':money(0)}</strong></div>
           <fieldset disabled={busy||uncertain}>{paymentOptions(false)}</fieldset>
           <div className="p-actions">

@@ -1,5 +1,6 @@
 'use client';
 
+import {Promotions,usePromotion} from '../promotions'
 import TrackingCode from '@/components/public/tracking-code';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Image from 'next/image';
@@ -222,6 +223,7 @@ export default function DineInOrderClient({
     }
   };
 
+  const promo=usePromotion(basket,'qr','',0,isPl)
   // Calculated subtotal
   const itemsSubtotal = basket.reduce((sum, item) => sum + (item.menuItem.price * item.quantity), 0);
 
@@ -244,7 +246,7 @@ export default function DineInOrderClient({
 
     const payload = {
       customer_name: customerName,
-      order_type: 'dine_in',
+      order_type: 'dine_in',promo_code:promo.code,promo_expected:promo.discount,
       payment_method: paymentMethod,
       customer_notes: customerNotes,
       table_qr_token: table.qr_token,
@@ -372,7 +374,7 @@ export default function DineInOrderClient({
   }
 
   return (
-    <div className="max-w-6xl mx-auto flex flex-col space-y-6">
+    <div className="max-w-6xl mx-auto flex flex-col space-y-6"><Promotions pl={isPl} channel="qr"/>
       <TableOrderStatus tableSessionId={session?.id || ''} initialOrders={existingOrders} onOrdersUpdate={setExistingOrders} />
 
       {service}
@@ -908,7 +910,7 @@ export default function DineInOrderClient({
               {isPl ? 'Twój koszyk' : 'Your Basket'}
             </span>
             <span translate="no" className="text-sm font-bold text-foreground font-mono">
-              {`${itemsSubtotal.toFixed(2)} PLN (${basket.reduce((sum, i) => sum + i.quantity, 0)} ${isPl ? 'szt.' : 'items'})`}
+              {`${(itemsSubtotal-promo.discount/100).toFixed(2)} PLN (${basket.reduce((sum, i) => sum + i.quantity, 0)} ${isPl ? 'szt.' : 'items'})`}
             </span>
           </div>
           <Button
@@ -1045,13 +1047,13 @@ export default function DineInOrderClient({
             {/* Footer / Place Order button */}
             <div className="border-t border-primary/10 pt-4 space-y-4">
               <div className="flex justify-between items-center text-sm font-bold">
-                <span>{isPl ? 'Suma częściowa:' : 'Subtotal:'}</span>
-                <span translate="no" className="text-primary font-mono text-lg">{`${itemsSubtotal.toFixed(2)} PLN`}</span>
+                <span>{isPl ? 'Razem' : 'Total'}</span>
+                <span translate="no" className="text-primary font-mono text-lg">{`${(itemsSubtotal-promo.discount/100).toFixed(2)} PLN`}</span>
               </div>
 
-              <Button
-                onClick={handlePlaceOrder}
-                disabled={loading || basket.length === 0}
+              {promo.field}
+              <Button onClick={handlePlaceOrder}
+                disabled={loading || promo.invalid || promo.pending || basket.length === 0}
                 className="w-full bg-[var(--orange)] hover:bg-[#ffad52] text-foreground font-bold text-xs uppercase tracking-wider py-3.5"
               >
                 {loading ? <GoldSpinner size="sm" /> : (isPl ? 'Wyślij zamówienie do kuchni' : 'Send Order to Kitchen')}

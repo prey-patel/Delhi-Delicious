@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { createOrderRequestAction } from '@/app/[locale]/(public)/order/actions';
 import { orderRequestSchema } from '@/lib/validation/orders';
+import {Promotions,usePromotion} from '../promotions'
 import { saveOfflineOrder } from '@/lib/pwa/indexed-db';
 import { Button } from '@/components/ui/button';
 import PremiumCard from '@/components/ui/premium-card';
@@ -487,12 +488,14 @@ export default function OrderingWorkflowClient({
     return total;
   })();
 
-  const estimatedTotal = itemsSubtotal + packagingTotal + liveDeliveryFee;
+  const promo=usePromotion(basket,orderType,phone,liveDeliveryFee,pl)
+  const estimatedTotal = (Math.round((itemsSubtotal + packagingTotal + liveDeliveryFee)*100)-promo.discount)/100;
   const isDeliveryBlocked = orderType==='delivery' && (locationLookup.busy || needNumber || !routingConfigured || !deliveryFeeInfo || deliveryFeeInfo.loading || !!deliveryFeeInfo.error || deliveryFeeInfo.action!=='allow');
 
   // Submit Handler
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(promo.pending||promo.invalid){setError(promo.message||null);return}
     if(preview || !basket.length || isDeliveryBlocked || isBelowMinimumOrder || loading || (orderType==='delivery' && !deliveryHours.isOpen)) return;
     setError(null);
     setLoading(true);
@@ -506,7 +509,7 @@ export default function OrderingWorkflowClient({
     const payload = {
       customer_name: name,
       customer_email: email,
-      customer_phone: phone,
+      customer_phone: phone,promo_code:promo.code,promo_expected:promo.discount,
       order_type: orderType,
       customer_notes: notes || null,
       payment_method: paymentMethod as any,
@@ -739,7 +742,8 @@ export default function OrderingWorkflowClient({
               <span>{t('subtotal')}</span>
               <span className="font-mono">{successData.itemsSubtotal.toFixed(2)} PLN</span>
             </div>
-            {successData.packagingTotal !== undefined && successData.packagingTotal > 0 && (
+            {successData.itemsSubtotal && successData.totalAmount!==undefined&&successData.itemsSubtotal+(successData.deliveryFee||0)+(successData.packagingTotal||0)-successData.totalAmount>0.005?<p>{pl?'Rabat':'Discount'} −{(successData.itemsSubtotal+(successData.deliveryFee||0)+(successData.packagingTotal||0)-successData.totalAmount).toFixed(2)} PLN</p>:null}
+                  {successData.packagingTotal !== undefined && successData.packagingTotal > 0 && (
               <div className="flex justify-between text-[#5c483d]">
                 <span>{t('packagingFee')}</span>
                 <span className="font-mono">{successData.packagingTotal.toFixed(2)} PLN</span>
@@ -855,6 +859,7 @@ export default function OrderingWorkflowClient({
  {!preview&&<RepeatOrders pl={pl} items={items} basket={basket} restore={lines=>{
    setBasket(prev=>mergeBasket(prev,lines,items));setCartDrawerOpen(true)
  }}/>}
+ <Promotions pl={pl} channel={orderType}/>
  <FoodFilters items={items} pl={pl} value={filters} count={filtered.length} change={next=>{setFilters(next);setSelectedCategoryId(null);setQuery('')}}/>
  <div className="catalog-start" id="catalog-start">
  <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null);if(document.activeElement===e.target)document.getElementById('catalog-start')?.scrollIntoView()}}/></label>
@@ -1211,6 +1216,7 @@ export default function OrderingWorkflowClient({
                     </>
                   )}
 
+                  {promo.field}
                   <div className="flex justify-between text-foreground font-bold text-sm pt-2 border-t border-primary/15">
                     <span>
                       {orderType === 'delivery' ? t('estimatedTotal') : t('finalTotal')}
@@ -1396,6 +1402,7 @@ export default function OrderingWorkflowClient({
                     </div>
                   )}
                   
+                  {promo.field}
                   <div className="flex justify-between text-foreground font-bold text-sm pt-2 border-t border-primary/10">
                     <span>{t('estimatedTotal')}</span>
                     <span className="text-primary font-mono font-black">{estimatedTotal.toFixed(2)} PLN</span>
