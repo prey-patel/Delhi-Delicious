@@ -15,7 +15,7 @@ export const editionSchema=z.object({
 export type Edition=z.infer<typeof editionSchema>
 export function edition(v:unknown){const result=editionSchema.safeParse(v);return result.success?result.data:editionSchema.parse({})}
 export const scenes=[
- ['Od przypraw.','From spice.','Kardamon, cynamon i szczypta kurkumy.','Cardamom, cinnamon and a pinch of turmeric.','spice-origin'],
+ ['Delhi Delicious','Delhi Delicious','Indyjskie smaki w Ząbkach. Zacznij od aromatycznego biryani.','Indian cooking in Ząbki. Start with a spoonful of fragrant biryani.','chicken_biryani'],
  ['W sercu tandooru.','Into the fire.','Naan nabiera koloru na ścianach glinianego pieca.','Naan blisters against the hot clay of the tandoor.','chef_craft'],
  ['Deepak Kumar','Deepak Kumar','Szef kuchni • Delhi Delicious','Head chef • Delhi Delicious','deepak-chef'],
  ['Masło i przyprawy.','Butter and spice.','Kawałki kurczaka w aksamitnym sosie pomidorowym.','Tender chicken in a silky tomato sauce.','philosophy_curry'],

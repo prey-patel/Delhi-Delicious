@@ -32,7 +32,6 @@ export function drawSpices(canvas:HTMLCanvasElement,t:number){
   ctx.clearRect(0,0,width,height)
   const size=Math.min(width,height)
   ctx.setTransform(size,0,0,size,width*.53,height*.51)
-  const bowl=ease(2.28,2.94,t)*(1-ease(3.43,3.94,t))
   const fire=ease(.32,.85,t)*(1-ease(1.05,1.66,t))
   const steam=ease(2.8,3.6,t)
   const visibility=1-ease(1.32,1.94,t)+ease(2.06,2.69,t)-ease(3.46,3.91,t)
@@ -54,29 +53,6 @@ export function drawSpices(canvas:HTMLCanvasElement,t:number){
       ctx.bezierCurveTo(x-wave+.05,base-.31,x+wave+.04,base-.22,x+.045,base)
       ctx.fill()
     }
-    ctx.restore()
-  }
-  if(bowl){
-    ctx.save()
-    ctx.globalAlpha=bowl
-    const copper=ctx.createLinearGradient(-.33,0,.33,0)
-    ;['#421606','#ba5323','#ffc98a','#af4820','#63240e','#eb914d','#55200d'].forEach((c,i)=>copper.addColorStop(i/6,c))
-    ctx.fillStyle=copper
-    ctx.beginPath()
-    ctx.moveTo(-.33,.034)
-    ctx.bezierCurveTo(-.32,.37,.32,.37,.33,.034)
-    ctx.fill()
-    ctx.beginPath()
-    ctx.ellipse(0,.034,.32,.114,0,0,tau)
-    const curry=ctx.createRadialGradient(-.12,.05,.01,0,.03,.32)
-    curry.addColorStop(0,'#ffb84a')
-    curry.addColorStop(.66,'#ce480b')
-    curry.addColorStop(1,'#752003')
-    ctx.fillStyle=curry
-    ctx.fill()
-    ctx.lineWidth=.014
-    ctx.strokeStyle=copper
-    ctx.stroke()
     ctx.restore()
   }
   if(!visibility)return

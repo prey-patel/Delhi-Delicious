@@ -35,17 +35,49 @@ function render(pl=false,raw={}){
 }
 test('both locales render, events enabled and no invented ratings',()=>{
  const html=render()
- assert.match(html,/From spice/)
+ assert.match(html,/Delhi Delicious/)
  assert.match(html,/Chicken Makhani/)
  for(const service of ['Birthday celebrations','Corporate dinners','Family gatherings','Wedding catering','Private parties','Business lunches'])assert.ok(html.includes(service))
  assert.match(html,/Google Maps<\/small>/)
  assert.match(render(true),/Catering weselny/)
  assert.doesNotMatch(render(false,{hidden:['events']}),/Private events and celebrations/)
- assert.match(render(true),/Od przypraw/)
+ assert.match(render(true),/Indyjskie smaki/)
  assert.match(render(false,{hidden:[]}),/Private events and celebrations/)
  assert.doesNotMatch(render(false,{hidden:['signature']}),/Signature dishes/)
 })
 module.exports={render}
+
+test('homepage uses a dish cover, unnumbered selectors and a photo menu',()=>{
+ const html=render()
+ assert.equal(home.scenes[0][4],'chicken_biryani')
+ assert.match(html,/fe-cinema/)
+ assert.doesNotMatch(html,/fe-india|fe-grid|>01<|>01 Chicken/)
+ const css=fs.readFileSync('components/public/food-home.css','utf8')
+ assert.match(css,/\.fe-frame\{position:sticky/)
+ assert.doesNotMatch(css,/\.fe-frame\{position:relative|\.fe-film\{height:auto/)
+})
+test('scrolling a short viewport advances and reverses the hero with either motion setting',t=>{
+ for(const reduced of [true,false]){
+   let top=0,paint,step=0,cleanup
+   const el={style:{setProperty(){}},getBoundingClientRect:()=>({height:2520,top}),firstElementChild:{clientHeight:600}}
+   const hooks={...React,useState:()=>[step,i=>{step=i}],useRef:()=>({current:el}),useEffect:f=>{cleanup=f()}}
+   const noop=()=>{}
+   const screen={innerHeight:600,addEventListener:(type,fn)=>{if(type==='scroll')paint=fn},removeEventListener:noop}
+   const original=Object.getOwnPropertyDescriptors(global)
+   Object.assign(global,{window:screen,matchMedia:()=>({matches:reduced,addEventListener:noop,removeEventListener:noop}),requestAnimationFrame:fn=>{fn();return 0},cancelAnimationFrame:noop})
+   try {
+     const film=load('components/public/food-film.tsx',{react:hooks,'next/image':{},'@/i18n/routing':{},'@/lib/home-edition':home,'./spice-stage':{drawSpices:noop}})
+     film.default({pl:false,city:'Test',edition:home.edition({}),art:{}})
+     for(const i of [0,1,2,3,4,3,2,1,0]){top=-480*i;paint();assert.equal(step,i)}
+   } finally {
+     cleanup?.()
+     for(const key of ['window','matchMedia','requestAnimationFrame','cancelAnimationFrame']){
+       if(original[key])Object.defineProperty(global,key,original[key])
+       else delete global[key]
+     }
+   }
+ }
+})
 
 test('homepage rating keeps keys private, rejects bad data and limits paid calls',async t=>{
  const original=process.env

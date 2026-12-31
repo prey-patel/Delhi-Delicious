@@ -37,6 +37,12 @@ export default function FoodHome({pl,config,items,categories,images,hours,city,a
  const price=(i:PublicMenuItem)=>Number(i.price).toLocaleString(pl?'pl-PL':'en-GB',{style:'currency',currency:'PLN'})
  const img=(src:string,alt='',sizes='(max-width:760px) 90vw, 42vw')=><Image src={src} alt={alt} width={920} height={860} sizes={sizes} unoptimized={!src.startsWith('/images/')||src.endsWith('.avif')}/>
  const categoryArt:Record<string,string>={rice:'fe-rice.webp',salads:'fe-salads.webp',soups:'fe-soups.webp',starters:'hero_kebabs.webp',sizzlers:'mixed-sizzler.avif',curry:'butter_chicken.webp',vegetarian:'dal_makhani.webp',breads:'garlic_naan.webp',biryani:'chicken_biryani.webp'}
+ const [category,showCategory]=useState('')
+ const choices=categories.filter(c=>items.some(i=>i.category_id===c.id))
+ const active=choices.find(c=>c.id===category)||choices[0]
+ const cover=(c:PublicCategory)=>art[c.id]||(categoryArt[c.slug]?'/images/'+categoryArt[c.slug]:items.find(i=>i.category_id===c.id&&i.signed_image_url)?.signed_image_url||'/images/dining_ambience.webp')
+ const dishArt:Record<string,string>={'chicken makhani':'butter_chicken','butter chicken':'butter_chicken','chicken biryani':'chicken_biryani','dal makhani':'dal_makhani','garlic naan':'garlic_naan','paneer tikka':'fe-paneer','paneer makhani':'philosophy_curry'}
+ const dishPhoto=(d:PublicMenuItem)=>art[d.id]||(dishArt[d.name_en.toLowerCase()]?'/images/'+dishArt[d.name_en.toLowerCase()]+'.webp':d.signed_image_url||'/images/dining_ambience.webp')
  const byId=(id:string)=>items.find(i=>i.id===id)
  const top=cfg.dishes.length?cfg.dishes.map(byId):[/^(chicken makhani|butter chicken)$/i,/^chicken biryani$/i,/^dal makhani$/i,/^garlic naan$/i,/^paneer tikka$/i].map(re=>items.find(i=>re.test(i.name_en)))
  const featured=Array.from(new Set([...top,...items.filter(i=>i.is_chef_special||i.is_popular),...items])).filter((i):i is PublicMenuItem=>!!i).slice(0,cfg.dishes.length||5)
@@ -65,26 +71,30 @@ export default function FoodHome({pl,config,items,categories,images,hours,city,a
  ['Where can I check allergens?','Check individual dish information and confirm allergies with our team before ordering.'],
  ['How can I pay?','Available payment options are shown at checkout.']]
  const content:Record<typeof cfg.order[number],ReactNode>={
- signature:hero&&<div className="fe-duo"><div className="fe-stage" key={hero.id}>{img(art[hero.id]||hero.signed_image_url||(/^paneer tikka$/i.test(hero.name_en)?'/images/fe-paneer.webp':'/images/delhi-table.avif'),hero.signed_image_url?name(hero):'')}<span>{price(hero)}</span></div>
+ signature:hero&&<div className="fe-duo"><div className="fe-stage" key={hero.id}>{img(dishPhoto(hero),name(hero))}<span>{price(hero)}</span></div>
  <div><small>{pl?'Wybór szefa kuchni':'Chef’s selection'}</small><h2>{pl?'Nasze specjalności':'Signature dishes'}</h2>
  {featured.map((d,i)=><button className="fe-row" key={d.id} aria-pressed={hero.id===d.id} onClick={()=>focus(i)} onMouseEnter={()=>focus(i)} onFocus={()=>focus(i)}>0{i+1}　{name(d)}</button>)}
  <p aria-live="polite">{pl?hero.description_pl:hero.description_en}</p>
- <p>{hero.is_vegan?'Vegan · ':hero.is_vegetarian?(pl?'Wegetariańskie · ':'Vegetarian · '):''}{hero.spiciness>0?'🌶 '.repeat(Math.min(hero.spiciness,3)):''}{hero.allergens?.join(', ')}</p>
+ <p key={hero.id} translate="no">{Array.from(new Set([hero.is_vegan?(pl?'Wegańskie':'Vegan'):hero.is_vegetarian?(pl?'Wegetariańskie':'Vegetarian'):'',hero.spiciness>0?'�'.repeat(Math.min(hero.spiciness,3)):'',...(hero.allergens||[])].map(v=>v.trim()).filter(Boolean))).join(' · ')}</p>
  <Link className="fe-btn" href={{pathname:'/order',query:{dish:hero.id}}}>{pl?'Wybierz danie':'Choose dish'} ↗</Link></div></div>,
- regions:current>=0&&<div className="fe-duo"><div><small>{pl?'Smaki regionów':'Regional flavours'}</small><h2>{pl?'Podróż przez Indie':'A journey through India'}</h2>
+ regions:current>=0&&<div className="fe-duo">
+ <figure className="fe-postcard" key={current}>
+ {img('/images/'+['dal_makhani','hero_kebabs','chicken_biryani','spice-origin','philosophy_curry'][current]+'.webp')}
+ <figcaption>{pl?['Pendżab','Delhi','Hajdarabad','Południe Indii','Radżastan'][current]:regions[current].name}</figcaption>
+ </figure>
+ <div><small>{pl?'Smaki regionów':'Regional flavours'}</small><h2>{pl?'Indie na talerzu':'India, one plate at a time'}</h2>
  <div className="fe-tabs">{regions.map((r,i)=>available[i].length>0&&<button key={r.name} aria-pressed={i===current} onClick={()=>select(i)}>{pl?['Pendżab','Delhi','Hajdarabad','Południe Indii','Radżastan'][i]:r.name}</button>)}</div>
- <p>{(pl?['Maślane curry i aromaty tandooru.','Przekąski z ulic Delhi.','Ryż basmati pachnący przyprawami.','Kokos i liście curry.','Intensywne mieszanki przypraw.']:['Buttery curries and the heat of the tandoor.','Street snacks and old favourites.','Fragrant rice layered with spices.','Coconut and curry leaves.','Bold spice blends.'])[current]}</p>{list(items.filter(i=>available[current].includes(i.id)))}</div>
- <svg className="fe-india" viewBox="0 0 300 325" aria-hidden="true"><path fill="#f3d9b6" stroke="#b2622c" strokeWidth="1.5" d="M75 5L101 18 123 12 118 42 100 48 123 69 118 83 165 111 195 116 197 102 206 108 211 121 239 112 267 90 290 111 269 129 258 154 243 166 237 140 216 135 216 160 193 169 178 184 154 208 132 223 134 251 125 270 119 295 102 310 86 283 70 239 52 192 53 154 41 166 25 155 14 140 43 138 9 129 14 118 40 122 42 105 27 91 45 84 54 90 79 60 69 42 81 31 63 17Z"/>
- {regions.map((r,i)=>available[i].length>0&&<g key={r.name} onClick={()=>select(i)} style={{cursor:'pointer'}}><circle cx={r.x} cy={r.y} r={current===i?13:9} fill="#b35416" opacity=".22"/><circle cx={r.x} cy={r.y} r={current===i?6:3} fill="#8a3009"/></g>)}</svg></div>,
- menu:<><header><h2>{pl?'Poznaj menu':'Explore our menu'}</h2>{more}</header><div className="fe-grid">{categories.map(c=>{
- const group=items.filter(i=>i.category_id===c.id)
- if(!group.length)return null
- const photo=art[c.id]||group.find(i=>i.signed_image_url)?.signed_image_url||(categoryArt[c.slug]?'/images/'+categoryArt[c.slug]:null)
- return <Link key={c.id} href={{pathname:'/order',query:{category:c.slug}}}>{photo&&img(photo,'','(max-width:760px) 50vw, 30vw')}<span>{name(c)} ↗</span></Link>
- })}</div><small style={{marginTop:16}}>{pl?'Zdjęcia poglądowe · część ilustracji wygenerowano z pomocą AI':'Illustrative images · includes AI-generated photography'}</small></>,
+ <p>{(pl?['Zacznij od dymnego aromatu tandooru i aksamitnych sosów z masłem.','Od ulicznych przekąsek po kremowe chicken makhani.','Pod warstwą ryżu basmati kryją się korzenne przyprawy.','Odkryj wyraziste curry z południa Indii.','Rozgrzewające przyprawy pustynnego Radżastanu.']:['Start with a wisp of tandoor smoke and the slow warmth of a buttery curry.','From the crunch of a street snack to a silky spoonful of chicken makhani.','Lift the first layer of basmati and let the fragrance of whole spices escape.','Follow the heat south with a spoonful of richly spiced curry.','Discover the warming spice blends of the desert.'])[current]}</p>
+ {list(items.filter(i=>available[current].includes(i.id)))}</div></div>,
+ menu:active&&<><header><h2>{pl?'Poznaj menu':'Explore our menu'}</h2>{more}</header>
+ <div className="fe-cinema">
+ <div className="fe-screen" key={active.id}>{img(cover(active),'','100vw')}</div>
+ <div className="fe-index">{choices.map(c=><button key={c.id} aria-pressed={active.id===c.id} onMouseEnter={()=>showCategory(c.id)} onFocus={()=>showCategory(c.id)} onClick={()=>showCategory(c.id)}>{name(c)}</button>)}</div>
+ <Link className="fe-open" href={{pathname:'/order',query:{category:active.slug}}}><small>{pl?'Zobacz dania':'View dishes'}</small>{name(active)} ↗</Link>
+ </div><small style={{marginTop:16}}>{pl?'Zdjęcia poglądowe · część ilustracji wygenerowano z pomocą AI':'Illustrative images · includes AI-generated photography'}</small></>,
  chef:<div className="fe-duo">{img(art.chef||'/images/deepak-chef.webp','Deepak Kumar')}<div><small>{pl?'Szef kuchni · Deepak Kumar':'Head chef · Deepak Kumar'}</small>
  <h2>{pl?'Każde danie ma swoją historię.':'Behind every dish is a story.'}</h2>
- <p>{copy('bio',pl?'W kuchni Deepaka Kumara każde danie ma swój rytm. Naan spędza krótką chwilę na ścianie tandooru. Na dal makhani z czarnej soczewicy, masła i śmietanki czeka się kilka godzin.':'In Deepak Kumar’s kitchen, each dish has its own rhythm. Naan spends moments on the hot clay wall of the tandoor. Black lentils simmer for hours with butter and cream for dal makhani.')}</p>
+ <p>{copy('bio',pl?'Najlepszy moment? Gdy na stół trafia gorący naan i każdy odrywa kawałek. Szef kuchni Deepak Kumar podaje do niego maślane curry i aromatyczne dania z tandooru. Postawcie je na środku stołu i spróbujcie wszystkiego po trochu.':'The best moment is when the first hot naan lands on the table and everyone reaches for a piece. Chef Deepak Kumar brings together smoky tandoori dishes and buttery curries made for sharing. Put them in the middle and try a little of everything.')}</p>
  {['philosophy','favourite','speciality','message'].map(k=>copy(k)&&<p key={k}>{copy(k)}</p>)}{art.signature&&<div style={{maxWidth:180}}>{img(art.signature,'Deepak Kumar')}</div>}{cfg.film&&<video controls playsInline preload="none" src={cfg.film}/>}<Link href="/our-story">{pl?'Nasza historia':'Our story'} →</Link></div></div>,
  gallery:<><header><h2>{pl?'Przy naszym stole':'At our table'}</h2>{reserve}</header><div className="fe-reel">{gallery.length?gallery.map(i=><figure key={i.id}>{img(i.src,pl?i.alt_pl:i.alt_en)}</figure>):['dining_ambience','chef_craft','garlic_naan'].map(f=><figure key={f}>{img('/images/'+f+'.webp')}</figure>)}</div><Link href="/gallery">{pl?'Galeria':'View gallery'} ↗</Link></>,
  cravings:<div className="fe-duo"><div><h2>{pl?'Na co masz ochotę?':'What are you craving today?'}</h2><div className="fe-tabs">{flavours.map((v,i)=><button key={v} onClick={()=>pick(i)} aria-pressed={craving===i}>{v}</button>)}</div></div>{list(items.filter(d=>cravingMatches(craving,d)))}</div>,

@@ -5,7 +5,6 @@ import { getTranslations } from 'next-intl/server';
 import { ROUTES } from '@/lib/routes/path';
 import { getPublicSystemSettings } from '@/lib/supabase/settings';
 import { getPublicOpeningHours } from '@/lib/public/opening-hours';
-import LanguageSwitcher from '@/components/public/language-switcher'
 import FooterHours from '@/components/public/opening-hours/footer-hours';
 
 export default async function Footer({ locale }: { locale: string }) {
@@ -48,9 +47,15 @@ export default async function Footer({ locale }: { locale: string }) {
               className="h-24 w-auto object-contain hover:brightness-105 transition-all"
             />
           </Link>
-          <p>{settings.short_description||(locale==='pl'?'Indyjskie curry i chlebki z tandooru przy wspólnym stole.':'Indian curries and tandoor breads for the shared table.')}</p>
-          <div className="flex flex-wrap gap-4"><a href="https://instagram.com/pysznedelhi">Instagram ↗</a><a href="https://facebook.com/pysznedelhi">Facebook ↗</a></div>
-          <LanguageSwitcher/>
+          <p translate="no">{settings.short_description||(locale==='pl'?'Indyjskie curry i chlebki z tandooru przy wspólnym stole.':'Indian curries and tandoor breads for the shared table.')}</p>
+          <div className="flex gap-2">
+            <a className="grid size-11 place-items-center rounded-full border border-current hover:text-primary" aria-label="Instagram" href="https://instagram.com/pysznedelhi">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.6"/><circle cx="17.6" cy="6.4" r="1.25" fill="currentColor" stroke="none"/></svg>
+            </a>
+            <a className="grid size-11 place-items-center rounded-full border border-current hover:text-primary" aria-label="Facebook" href="https://facebook.com/pysznedelhi">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12a10 10 0 1 0-11.56 9.88v-7H7.9V12h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.47H15.2c-1.24 0-1.64.77-1.64 1.56V12h2.78l-.44 2.88h-2.34v7A10 10 0 0 0 22 12Z"/></svg>
+            </a>
+          </div>
           <a 
             href={mapsUrl}
             target="_blank"
