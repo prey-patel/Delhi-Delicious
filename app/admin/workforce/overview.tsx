@@ -3,7 +3,7 @@ import {useEffect,useState,type ReactNode} from 'react'
 import Link from 'next/link'
 import {Activity,ArrowUpRight,CalendarRange,ChevronRight,Settings2,Plus,Users} from 'lucide-react'
 import {workforceOverview,shiftCandidates} from './actions'
-import {Dialog,local,monday,add,time,display,roleNames,type Data,type Run,type ModalData,type Translate} from './planner-common'
+import {Dialog,local,monday,nextMonth,add,time,display,roleNames,type Data,type Run,type ModalData,type Translate} from './planner-common'
 import './overview.css'
 
 type Report=Awaited<ReturnType<typeof workforceOverview>>
@@ -26,6 +26,20 @@ export default function Overview({data,t,pl,busy,run,navigate}:Props){
  const [value,setValue]=useState<Report>(),[failed,fail]=useState(false),[person,open]=useState(''),[settings,configure]=useState(false)
  const [gap,find]=useState<Gap>(),[options,choose]=useState<Awaited<ReturnType<typeof shiftCandidates>>>(),[problem,warn]=useState(false)
  const [chart,show]=useState('hours'),[index,inspect]=useState(-1)
+ const [teamPeriod,setTeamPeriod]=useState('month'),[teamMonth,setTeamMonth]=useState(''),[dates,setDates]=useState([month,today])
+ const [teamValue,saveTeam]=useState<Report>(),[teamError,setTeamError]=useState(false),[invalid,setInvalid]=useState(false)
+ const [query,search]=useState(''),[department,filterRole]=useState(''),[inTable,source]=useState(false)
+ const first=teamMonth||month
+ const [teamFrom,teamTo]=teamPeriod==='custom'?dates:teamPeriod==='month'?[first,first===month?today:add(nextMonth(first,1),-1)]:
+   teamPeriod==='week'?[monday(today),today]:teamPeriod==='yesterday'?[add(today,-1),add(today,-1)]:[today,today]
+ const shared=teamFrom===from&&teamTo===to
+ useEffect(()=>{
+   setTeamError(false)
+   if(shared)return
+   let active=true
+   workforceOverview(teamFrom,teamTo).then(result=>{if(active)saveTeam(result)}).catch(()=>{if(active)setTeamError(true)})
+   return ()=>{active=false}
+ },[shared,teamFrom,teamTo,data.now])
  const name=(id:string)=>people.find(u=>u.id===id)?.full_name??'—',role=(s:string)=>t(roleNames[s]??s)
  const cash=(v:number|null)=>v==null?'—':(v/100).toLocaleString(pl?'pl-PL':'en-GB',{style:'currency',currency:'PLN'})
  const money=owner&&p.pay
@@ -93,10 +107,13 @@ export default function Overview({data,t,pl,busy,run,navigate}:Props){
  const max=Math.max(1,...bars.flatMap(v=>[v.a??0,v.b??0]))
  const focus=bars[index]??(chart==='orders'?bars.find(b=>b.a===Math.max(...r.hours)):bars.at(-1))
  const explain=(v:typeof bars[number])=>v.label+' · '+(v.a?.toFixed(2)??'—')+(v.b!==undefined?' / '+(v.b?.toFixed(2)??'—'):'')
- const profile=team.find(u=>u.id===person)
- const current=rows.filter(v=>v.kind==='time'&&v.employee===person&&day(v.start)<=to&&day(v.end??r.now)>=from)
- const payroll=()=>{const csv=[['Employee','Hours','Base PLN','Past shift hours'],...team.map(u=>[name(u.id),u.worked.toFixed(2),u.cost==null?'':(u.cost/100).toFixed(2),u.extra.toFixed(2)])].map(line=>line.map(v=>'"'+v.replace(/^[\s=+@-]+/,'').replaceAll('"','""')+'"').join(';')).join('\r\n')
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='labour-'+from+'-'+to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+ const teamReport=shared?r:!teamError&&teamValue?.from===teamFrom&&teamValue.to===teamTo?teamValue:undefined
+ const filtered=(teamReport?.team??[]).filter(u=>(!department||department===u.role)&&name(u.id).toLowerCase().includes(query.trim().toLowerCase()))
+ const profile=(inTable?teamReport?.team:team)?.find(u=>u.id===person)
+ const detailFrom=inTable?teamFrom:from,detailTo=inTable?teamTo:to
+ const current=rows.filter(v=>v.kind==='time'&&v.employee===person&&day(v.start)<=detailTo&&day((v.end??r.now)-1)>=detailFrom)
+ const payroll=()=>{const csv=[['Employee','Hours','Base PLN','Past shift hours'],...filtered.map(u=>[name(u.id),u.worked.toFixed(2),u.cost==null?'':(u.cost/100).toFixed(2),u.extra.toFixed(2)])].map(line=>line.map(v=>'"'+v.replace(/^[\s=+@-]+/,'').replaceAll('"','""')+'"').join(';')).join('\r\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='labour-'+teamFrom+'-'+teamTo+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
  return <div className="oi">
  <section className="oi-hero"><header><div><small><i/> {t('LIVE OPERATIONS|NA ŻYWO')} · {fmt(r.now)}</small><h2>{t('Today at a glance|Dzisiaj')}</h2></div>
  <div className="oi-tools">{owner&&<button className="sub" onClick={()=>{warn(false);configure(true)}}><Settings2 size={16}/>{t('Preferences|Preferencje')}</button>}
@@ -135,10 +152,33 @@ export default function Overview({data,t,pl,busy,run,navigate}:Props){
  <div className="oi-chart">{bars.map((v,i)=><button key={i} title={explain(v)} aria-label={explain(v)} aria-pressed={focus===v} onFocus={()=>inspect(i)} onClick={()=>inspect(i)} onPointerEnter={()=>inspect(i)}>
  <span>{[v.a,v.b].map((n,j)=>n!=null&&<i key={j} style={{height:100*n/max+'%'}}/>)}</span><small>{v.label}</small></button>)}</div>
  {r.ordersReady&&Math.max(...r.hours)>0&&<p>{t('Peak order hour|Szczyt zamówień')} · {r.hours.indexOf(Math.max(...r.hours))}:00 · {Math.max(...r.hours)} {t('orders|zamówień')}</p>}</section>
- <section><header><h2>{t('Team performance|Wyniki zespołu')}</h2>{money&&<button className="sub" onClick={payroll}>{t('Export base pay|Eksport płac podstawowych')} · CSV</button>}</header>
+ <section><header><div><h2>{t('Team performance|Wyniki zespołu')}</h2>
+ <small>{display(teamFrom)} – {display(teamTo)}</small></div>
+ {money&&<button className="sub" disabled={!filtered.length} onClick={payroll}>{t('Export base pay|Eksport płac podstawowych')} · CSV</button>}</header>
+ <div className="line">
+ <label>{t('Team period|Okres zespołu')}<select value={teamPeriod} onChange={e=>{setTeamPeriod(e.target.value);setTeamMonth('');setInvalid(false)}}>
+ {Object.entries({today:'Today|Dzisiaj',yesterday:'Yesterday|Wczoraj',week:'This week|Ten tydzień',month:'Month|Miesiąc',custom:'Custom dates|Własny okres'}).map(([v,l])=><option key={v} value={v}>{t(l)}</option>)}
+ </select></label>
+ {teamPeriod==='month'&&<div className="oi-tools" style={{flexBasis:245}}>
+ <button className="sub" aria-label={t('Previous month|Poprzedni miesiąc')} onClick={()=>setTeamMonth(nextMonth(first,-1))}>‹</button>
+ <label style={{flex:1,minWidth:130}}>{t('Month|Miesiąc')}<input type="month" value={first.slice(0,7)} max={month.slice(0,7)} onChange={e=>{if(e.target.value&&e.target.validity.valid)setTeamMonth(e.target.value+'-01')}}/></label>
+ <button className="sub" aria-label={t('Next month|Następny miesiąc')} disabled={first>=month} onClick={()=>setTeamMonth(nextMonth(first,1))}>›</button>
+ </div>}
+ <label>{t('Department|Dział')}<select value={department} onChange={e=>filterRole(e.target.value)}><option value="">{t('All departments|Wszystkie działy')}</option>{r.departments.map(d=><option key={d.role} value={d.role}>{role(d.role)}</option>)}</select></label>
+ <label>{t('Employee|Pracownik')}<input type="search" placeholder={t('Search by name|Szukaj po nazwisku')} value={query} onChange={e=>search(e.target.value)}/></label>
+ </div>
+ {teamPeriod==='custom'&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),a=String(f.get('a')),b=String(f.get('b'))
+ if(a>b||b>today||a<add(b,-92)){setInvalid(true);return}
+ setInvalid(false);setDates([a,b])}}>
+ <label>{t('From|Od')}<input type="date" name="a" defaultValue={dates[0]} max={today} required/></label>
+ <label>{t('Through|Do')}<input type="date" name="b" defaultValue={dates[1]} max={today} required/></label>
+ <button>{t('Apply dates|Zastosuj daty')}</button></form>}
+ {invalid&&<p role="alert">{t('Select up to 93 days in chronological order.|Wybierz do 93 dni w kolejności chronologicznej.')}</p>}
+ {!teamReport?<p role="status">{teamError?t('Could not load team data. Refresh to retry.|Nie udało się pobrać danych. Odśwież stronę.'):t('Loading team data…|Wczytywanie danych…')}</p>:!filtered.length?<p>{t('No matching employees.|Brak pasujących pracowników.')}</p>:<>
+ {(!teamReport.ordersReady||!teamReport.eventsReady)&&<p>{t('Some order details are unavailable.|Brak części danych zamówień.')}</p>}
  <Table heads={['Employee|Pracownik','Attendance|Obecność','On time|Punktualnie','Avg late|Śr. spóźnienie','Missing|Nieobecni','Planned|Plan','Worked|Praca','Breaks|Przerwy','Extra|Dodatkowo','Orders|Zamówienia','Deliveries|Dostawy'].map(t)}>
- {team.map(u=><tr key={u.id}><th><button onClick={()=>open(u.id)}>{name(u.id)} ↗</button></th><td>{ratio(u.present,u.due)}</td><td>{ratio(u.present-u.late,u.present)}</td><td>{u.late?Math.round(u.delay)+' min':'—'}</td><td>{u.due-u.present}</td><td>{h(u.planned)}</td><td>{h(u.worked)}</td><td>{h(u.breaks)}</td><td>{h(u.extra)}</td><td>{u.orders??'—'}</td><td>{u.deliveries??'—'}</td></tr>)}</Table>
- <small>{t('Orders count unique orders with recorded status changes by each person. Deliveries count completed orders assigned to the driver.|Unikalne zamówienia ze zmianą statusu przez pracownika oraz ukończone dostawy przypisane kierowcy.')}</small></section>
+ {filtered.map(u=><tr key={u.id}><th><button onClick={()=>{source(true);open(u.id)}}>{name(u.id)} ↗</button></th><td>{ratio(u.present,u.due)}</td><td>{ratio(u.present-u.late,u.present)}</td><td>{u.late?Math.round(u.delay)+' min':'—'}</td><td>{u.due-u.present}</td><td>{h(u.planned)}</td><td>{h(u.worked)}</td><td>{h(u.breaks)}</td><td>{h(u.extra)}</td><td>{u.orders??'—'}</td><td>{u.deliveries??'—'}</td></tr>)}</Table>
+ <small>{t('Orders count unique orders with recorded status changes by each person. Deliveries count completed orders assigned to the driver.|Unikalne zamówienia ze zmianą statusu przez pracownika oraz ukończone dostawy przypisane kierowcy.')}</small></>}</section>
  {p.planning&&<section><header><h2><CalendarRange/>{t('Next seven days|Kolejne siedem dni')}</h2><button className="sub" onClick={()=>plan({panel:'staffing'})}>{t('Coverage rules|Reguły obsady')}</button></header>
  <Table heads={['Date|Data',...(owner?['Expected sales|Prognoza sprzedaży']:[]),'Required|Wymagane','Scheduled|W grafiku','Coverage|Obsada'].map(t)}>
  {r.outlook.map(d=><tr key={d.date}><th><button onClick={()=>plan({date:d.date})}>{display(d.date)} ↗</button></th>{owner&&<td>{cash(d.sales)} <small>({d.samples}/8)</small></td>}<td>{d.required??'—'}</td><td>{d.scheduled}</td><td>{d.gaps.length?d.gaps.map((g,i)=><button className="sub" key={i} onClick={()=>replace(g)}>{role(g.role)} · {time(g.start)}–{time(g.end)} · −{g.missing} ↗</button>):d.required===null?t('Set coverage|Ustaw obsadę'):t('Covered|Obsada pełna')}</td></tr>)}</Table>
@@ -147,10 +187,10 @@ export default function Overview({data,t,pl,busy,run,navigate}:Props){
  <label>{t('Restaurant name|Nazwa restauracji')}<input name="restaurantName" required maxLength={80} defaultValue={p.restaurantName||data.siteLabel}/></label>
  <label>{t('Labour target %|Cel kosztów pracy %')}<input type="number" step=".1" min=".1" max="100" required name="labourTarget" defaultValue={p.labourTarget}/></label>
  <button disabled={busy}>{t('Save|Zapisz')}</button></form>{problem&&<p>{t('Unable to save. Refresh and retry.|Odśwież i spróbuj ponownie.')}</p>}</Dialog>}
- {profile&&<Dialog title={name(person)} close={()=>open('')} t={t}><p>{role(profile.role)} · {display(from)} – {display(to)}</p>
+ {profile&&<Dialog title={name(person)} close={()=>{source(false);open('')}} t={t}><p>{role(profile.role)} · {display(detailFrom)} – {display(detailTo)}</p>
  <h2>{h(profile.worked)} / {h(profile.planned)}</h2><p>{t('Attendance|Obecność')} · {ratio(profile.present,profile.due)} · {t('Breaks|Przerwy')} {h(profile.breaks)}</p>
  {live.filter(l=>l.id===person).map((l,i)=><article key={i}>{t('Today|Dzisiaj')} · {shift(l)} · {t(states[l.state])}</article>)}
- {rows.filter(v=>v.employee===person&&v.kind==='shift'&&!v.cancelled&&day(v.start)>=from&&day(v.start)<=to).map(v=><p key={v.id}>{t('Shift|Zmiana')} · {fmt(v.start)} – {time(v.end)}</p>)}
+ {rows.filter(v=>v.employee===person&&v.kind==='shift'&&!v.cancelled&&day(v.end-1)>=detailFrom&&day(v.start)<=detailTo).map(v=><p key={v.id}>{t('Shift|Zmiana')} · {fmt(v.start)} – {time(v.end)}</p>)}
  {current.map(v=><p key={v.id}>{t('Clock|Rejestracja')} · {fmt(v.start)} – {v.end?fmt(v.end):'…'}</p>)}
  <button onClick={()=>navigate('team')}>{t('Review attendance|Sprawdź obecność')}</button></Dialog>}
  {gap&&<Dialog title={t('Find replacement|Znajdź zastępstwo')} t={t} close={()=>find(undefined)}>

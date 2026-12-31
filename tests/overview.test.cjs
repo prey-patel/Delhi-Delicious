@@ -62,17 +62,27 @@ test('published coverage, absence escalation, breaks and forecast confidence',()
  assert.equal(calc(list,[...sales,{...sale,created_at:plus(today,-28)+'T11:00Z'}]).outlook[6].sales,10000)
  assert.equal(calc([...list,{...clock,breaks:[{start:at('16:30')}]}]).live[0].state,'break')
 })
-function render(owner,pl){
+function render(owner,pl,teamPeriod="today",teamMonth="",query=""){
  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server')
  const result={...calc(rows,[sale],owner),ordersReady:true,eventsReady:true,from:today,to:today,now}
  const icons=new Proxy({},{get:()=>()=>null})
  const common=load('app/admin/workforce/planner-common.tsx',{'lucide-react':icons})
  let hook=0
- const ui=load('app/admin/workforce/overview.tsx',{'next/link':{default:'a'},'./planner-common':common,'./actions':{},'./overview.css':{},'lucide-react':icons,react:{...React,useState:v=>[++hook===1?0:hook===3?result:v,()=>{}]}})
+ const ui=load('app/admin/workforce/overview.tsx',{'next/link':{default:'a'},'./planner-common':common,'./actions':{},'./overview.css':{},'lucide-react':icons,react:{...React,useState:v=>[++hook===1?0:hook===3?result:hook===12?teamPeriod:hook===13?teamMonth:hook===15?{...result,from:"2026-11-01",to:"2026-11-30"}:hook===18?query:v,()=>{}]}})
  return renderToStaticMarkup(React.createElement(ui.default,{data:{people,rows,owner,policy:p,now},pl,t:s=>s.split('|')[+pl]||s.split('|')[0]}))
 }
 test('English and Polish overview renders financial controls only to owner',()=>{
  assert.match(render(true,false),/Sales &amp; labour/)
  assert.match(render(true,true),/Koszt wg obecności/)
  assert.doesNotMatch(render(false,false),/Sales &amp; labour|Export base pay|Preferences|Expected sales/)
+})
+
+test('team month is independent of dashboard dates and search filters the table',()=>{
+ const html=render(true,false,'month','2026-11-01')
+ assert.match(html,/31\/12\/2026 – 31\/12\/2026/)
+ const table=html.split('Team performance').at(-1).split('Next seven days')[0]
+ assert.match(table,/01\/11\/2026 – 30\/11\/2026/)
+ assert.match(table,/Robin/)
+ assert.doesNotMatch(table,/Loading team data/)
+ assert.match(render(true,false,'month','2026-11-01','no-match'),/No matching employees/)
 })
