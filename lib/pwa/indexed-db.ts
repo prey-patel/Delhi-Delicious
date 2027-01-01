@@ -1,3 +1,4 @@
+import {canClaim} from '../orders/offline';
 export interface OfflineOrder {
   id: string;
   payload: any;
@@ -9,6 +10,7 @@ export interface OfflineOrder {
   }[];
   locale: string;
   createdAt: number;
+  syncingAt?: number;
   status: 'pending' | 'syncing' | 'failed';
 }
 
@@ -42,7 +44,7 @@ export async function saveOfflineOrder(
   basketDetails: any[],
   locale: string
 ): Promise<string> {
-  const id = `order_${Date.now()}`;
+  const id = `order_${crypto.randomUUID()}`;
   const db = await getDB();
 
   return new Promise((resolve, reject) => {
@@ -75,11 +77,7 @@ export async function getPendingOrders(): Promise<OfflineOrder[]> {
 
     request.onsuccess = () => {
       const allOrders = request.result as OfflineOrder[];
-      const staleSyncThreshold = Date.now() - 120000;
-      const syncableOrders = allOrders.filter(
-        o => o.status === 'pending' || (o.status === 'syncing' && o.createdAt < staleSyncThreshold)
-      );
-      resolve(syncableOrders);
+      resolve(allOrders.filter(o=>canClaim(o)));
     };
     request.onerror = () => reject(request.error);
   });
@@ -142,4 +140,31 @@ export async function updateOrderStatus(
 
     getRequest.onerror = () => reject(getRequest.error);
   });
+}
+
+// IndexedDB serializes read-write transactions across tabs for this store.
+// Only the current claimant may finish, release or remove a ticket.
+export async function syncTransition(id:string,lease:number,action:'claim'|'pending'|'failed'|'remove'):Promise<boolean>{
+  const db=await getDB()
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,'readwrite')
+    const store=tx.objectStore(STORE_NAME)
+    const req=store.get(id)
+    let changed=false
+    tx.oncomplete=()=>resolve(changed)
+    tx.onabort=()=>reject(tx.error)
+    req.onsuccess=()=>{
+      const row:OfflineOrder|undefined=req.result
+      if(!row)return
+      if(action==='claim'){
+        if(!canClaim(row,lease))return
+        store.put({...row,status:'syncing',syncingAt:lease})
+      }else{
+        if(row.status!=='syncing'||row.syncingAt!==lease)return
+        if(action==='remove')store.delete(id)
+        else store.put({...row,status:action,syncingAt:undefined})
+      }
+      changed=true
+    }
+  })
 }
