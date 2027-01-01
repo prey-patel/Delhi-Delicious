@@ -7,6 +7,7 @@ import {edition} from '@/lib/home-edition'
 import {getPublicGalleryImages} from '@/lib/supabase/gallery'
 import {getHomeFacts} from '@/lib/home-facts'
 import {getStoreMenu} from '@/lib/store-menu';
+import {getPublicPromotions} from '@/lib/public/promotions';
 import { restaurant } from "@/config/restaurant";
 import { setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/routing';
@@ -29,7 +30,7 @@ export default async function HomePage({ params }: Props) {
   setRequestLocale(locale);
 
   const pl=locale==='pl';
-  const [settings, cmsHero, menu,hours,images,facts]=await Promise.all([getPublicSystemSettings(),getSiteContent('home_edition'),getStoreMenu(),getPublicOpeningHours(locale),getPublicGalleryImages(),getHomeFacts()]);
+  const [settings, cmsHero, menu,hours,images,facts,offers]=await Promise.all([getPublicSystemSettings(),getSiteContent('home_edition'),getStoreMenu(),getPublicOpeningHours(locale),getPublicGalleryImages(),getHomeFacts(),getPublicPromotions()]);
   const hero=pl?cmsHero?.value_pl:cmsHero?.value_en;
   const phone = settings.restaurant_phone || restaurant.phone;
   const siteUrl = getSiteUrl();
@@ -75,7 +76,7 @@ export default async function HomePage({ params }: Props) {
   return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,'\\u003c')}}/>
     {settings.public_messages?.alert_banner && <p className="dd-alert">{settings.public_messages.alert_banner}</p>}
-    <FoodHome coordinates={coords} pl={pl} config={edition(hero)} images={images} hours={hours} categories={menu.categories} items={menu.items} phone={phone}
+    <FoodHome coordinates={coords} pl={pl} config={edition(hero)} images={images} initialOffers={offers} hours={hours} categories={menu.categories} items={menu.items} phone={phone}
       {...facts} minimum={settings.delivery_minimum_order_value||0} city={settings.restaurant_city||restaurant.city} address={settings.restaurant_full_address||restaurant.address}
       maps={jsonLd.hasMap||'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(jsonLd.name+' '+(settings.restaurant_full_address||restaurant.address))}/>
     <Link href="/order" className="mobile-order"><ShoppingBag size={18}/>{pl?'Zamów online':'Order online'}<ArrowRight size={18}/></Link>

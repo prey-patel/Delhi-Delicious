@@ -1,10 +1,11 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
+import Image from 'next/image'
 import {Link} from '@/i18n/routing'
-import type {Promo} from '@/lib/promotions'
 import type {OfferQuote} from '@/lib/orders/promotions'
+import type {PublicOfferCard} from '@/lib/public/promotions'
 import './promotions.css'
-type Card=Pick<Promo,'en'|'pl'|'descEn'|'descPl'|'badge'|'channels'|'until'|'minimum'|'kind'|'value'|'first'|'cap'>&{id:string;photo?:string;dish?:string;codeRequired:boolean}
+export type Card=PublicOfferCard
 const post=(body:string,signal?:AbortSignal)=>fetch('/api/promotions',{method:'POST',headers:{'Content-Type':'application/json'},body,signal,cache:'no-store'})
 const cash=(amount:number)=>(amount/100).toFixed(2)+' zł'
 function Offer({card:c,pl,channel}:{card:Card;pl:boolean;channel?:string}){
@@ -22,15 +23,18 @@ function Offer({card:c,pl,channel}:{card:Card;pl:boolean;channel?:string}){
  },[c.id])
  const label=c.kind==='percent'?'−'+c.value+'%':c.kind==='fixed'?'−'+cash(c.value):['combo','price'].includes(c.kind)?cash(c.value):c.kind==='delivery'?(pl?'Darmowa dostawa':'Free delivery'):c.kind==='gift'?(pl?'Gratis':'Free item'):''
  const conditions=[label,c.minimum?(pl?'Od ':'From ')+cash(c.minimum):'',c.cap?(pl?'Maks. ':'Up to ')+cash(c.cap):'',c.first?(pl?'Pierwsze zamówienie':'First order'):'',c.codeRequired?(pl?'Wymagany kod':'Code required'):'',(pl?'Do ':'Until ')+c.until].filter(Boolean)
- return <article ref={ref} className="offer-panel" style={{backgroundImage:'linear-gradient(90deg,rgba(26,12,5,.95),rgba(26,12,5,.68) 52%,rgba(26,12,5,.2)),url("'+(c.photo||'/images/chicken_biryani.webp')+'")'}}>
- <div><small>{c.badge||(pl?'Oferta dnia':'Today’s special')}</small>
+ const photoSrc=c.photo||'/images/chicken_biryani.webp'
+ return <article ref={ref} className="offer-panel">
+ <Image src={photoSrc} alt="" fill sizes={channel?'(max-width:760px) 100vw, 480px':'(max-width:760px) 100vw, 88vw'} className="offer-media" unoptimized={photoSrc.endsWith('.avif')}/>
+ <div className="offer-scrim" aria-hidden="true"/>
+ <div className="offer-inner"><small className="offer-badge">{c.badge||(pl?'Oferta specjalna':'Special offer')}</small>
  <h2>{pl?c.pl:c.en}</h2><p>{pl?c.descPl:c.descEn}</p>
- <strong>{conditions.join(' · ')}</strong>
- {!channel&&<><p>{c.channels.filter(k=>!k.startsWith('pos')).map(k=>k==='qr'?'QR':k==='delivery'?(pl?'Dostawa':'Delivery'):(pl?'Odbiór':'Pickup')).join(' · ')}</p>
- <Link href={{pathname:'/order',query:c.dish?{dish:c.dish}:{}}}>{pl?'Zobacz ofertę':'Explore offer'} ↗</Link></>}</div></article>
+ <div className="offer-tags">{conditions.map(tag=><span key={tag}>{tag}</span>)}</div>
+ {!channel&&<div className="offer-foot"><span className="offer-channels">{c.channels.filter(k=>!k.startsWith('pos')).map(k=>k==='qr'?'QR':k==='delivery'?(pl?'Dostawa':'Delivery'):(pl?'Odbiór':'Pickup')).join(' · ')}</span>
+ <Link href={{pathname:'/order',query:c.dish?{dish:c.dish}:{}}}>{pl?'Zobacz ofertę':'Explore offer'} ↗</Link></div>}</div></article>
 }
-export function Promotions({pl,channel}:{pl:boolean;channel?:string}){
- const [cards,set]=useState<Card[]>([])
+export function Promotions({pl,channel,initialOffers}:{pl:boolean;channel?:string;initialOffers?:Card[]}){
+ const [cards,set]=useState<Card[]>(initialOffers??[])
  useEffect(()=>{
   let alive=true
   async function refresh(){
@@ -38,13 +42,12 @@ export function Promotions({pl,channel}:{pl:boolean;channel?:string}){
     const r=await fetch('/api/promotions',{cache:'no-store'})
     const rows=r.ok?await r.json():[]
     if(alive)set(rows)
-   }catch{if(alive)set([])}
+   }catch{if(alive&&initialOffers===undefined)set([])}
   }
-  void refresh()
-  const timer=setInterval(refresh,30000)
+  if(initialOffers===undefined)void refresh()
   window.addEventListener('focus',refresh)
-  return ()=>{alive=false;clearInterval(timer);window.removeEventListener('focus',refresh)}
- },[])
+  return ()=>{alive=false;window.removeEventListener('focus',refresh)}
+ },[initialOffers])
  const visible=cards.filter(c=>channel?c.channels.some(k=>k===channel):c.channels.some(k=>k==='delivery'||k==='takeaway'))
  if(!visible.length)return null
  return <section aria-label={pl?'Oferty specjalne':'Specials and offers'} className={'offer-strip'+(channel?' compact':'')}>{visible.map(c=><Offer key={c.id} card={c} pl={pl} channel={channel}/>)}</section>

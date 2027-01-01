@@ -117,3 +117,33 @@ test('hero assets exist and scrolling backwards retraces the spice spiral',()=>{
  assert.notDeepEqual(first,last)
  assert.deepEqual(spiceFrame(1,54),first)
 })
+
+test('FoodHome optimizes Supabase gallery images and preserves hero styling untouched',()=>{
+ const recorded=[]
+ const deps={
+  './promotions':{Promotions:({initialOffers})=>React.createElement('div',{'data-offers':initialOffers?.length??0})},
+  '@/lib/home-edition':home,
+  'next/image':{default:({src,alt,unoptimized})=>{recorded.push({src,unoptimized:!!unoptimized});return React.createElement('img',{src,alt})}},
+  '@/i18n/routing':{Link:({href,children,...rest})=>React.createElement('a',{...rest,href:typeof href==='string'?href:href.pathname},children)},
+  'next/dynamic':{default:()=>()=>null},
+  './food-home.css':{}
+ }
+ deps['./spice-stage']=load('components/public/spice-stage.ts')
+ deps['./food-film']=load('components/public/food-film.tsx',deps)
+ deps['./home-quote']=load('components/public/home-quote.tsx',{...deps,'./order/street-input':{StreetInput:()=>null}})
+ const Page=load('components/public/food-home.tsx',deps).default
+ const html=renderToStaticMarkup(React.createElement(Page,{
+  pl:false,
+  config:home.edition({}),
+  items:[{id:'d1',category_id:'c1',name_en:'Special Curry',name_pl:'Curry',price:42,signed_image_url:'https://demo.supabase.co/storage/v1/object/sign/menu-images/x.webp'}],
+  categories:[{id:'c1',name_en:'Curries',name_pl:'Curry',slug:'curry'}],
+  images:[{id:'g1',src:'https://demo.supabase.co/storage/v1/object/sign/gallery-images/room.jpg',alt_en:'Dining room',alt_pl:'Sala'}],
+  initialOffers:[{id:'o1',en:'Lunch Offer',pl:'Oferta',descEn:'',descPl:'',badge:'Lunch',channels:['delivery'],until:'16:00',minimum:0,kind:'percent',value:15,first:false,cap:0,codeRequired:false}],
+  hours:{weeklyHours:[],dineIn:{hoursText:'12–22',isOpen:true}},
+  address:'Street',phone:'123',maps:'https://maps.google.com',city:'Ząbki',radius:20,minimum:0,reviewLink:'https://maps.google.com'
+ }))
+ assert.match(html,/data-offers="1"/)
+ assert.ok(recorded.some(r=>r.src.includes('gallery-images/room.jpg') && r.unoptimized===false))
+ const css=fs.readFileSync('components/public/food-home.css','utf8')
+ assert.match(css,/var\(--font-playfair/)
+})

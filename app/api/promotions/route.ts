@@ -1,21 +1,16 @@
 import {z} from 'zod'
 import {createAdminClient} from '@/lib/supabase/admin'
-import {getPublicGalleryImages} from '@/lib/supabase/gallery'
 import {offerQuote} from '@/lib/orders/promotions'
+import {fetchActivePromotionCardsUncached} from '@/lib/public/promotions'
 import {hashRateLimitIdentifier,isRateLimited} from '@/lib/security/rate-limit'
-import type {Campaign} from '@/lib/promotions'
 export const dynamic='force-dynamic'
 function reply(value:unknown,status=200){return Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}})}
 export async function GET(){
- const {data,error}=await createAdminClient().rpc('available_promotions')
- if(error)return reply([],503)
- if(!data?.length)return reply([])
- const photos=await getPublicGalleryImages()
- return reply((data as Campaign[]).map(({id,spec:s})=>({
-   id,en:s.en,pl:s.pl,descEn:s.descEn,descPl:s.descPl,badge:s.badge,channels:s.channels,until:s.until,
-   photo:photos.find(p=>p.id===s.photo)?.src,dish:s.dishes[0],codeRequired:!!s.code,
-   minimum:s.minimum,cap:s.cap,kind:s.kind,value:s.value,first:s.first
- })))
+ try{
+  return reply(await fetchActivePromotionCardsUncached())
+ }catch{
+  return reply([],503)
+ }
 }
 const schema=z.union([z.object({view:z.string().uuid()}).strict(),z.object({
  lines:z.array(z.object({menu_item_id:z.string().uuid(),quantity:z.number().int().min(1).max(50)})).min(1).max(150),

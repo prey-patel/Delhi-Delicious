@@ -1,11 +1,21 @@
-.offer-strip{display:flex;overflow:auto;scroll-snap-type:x mandatory;background:#281207;color:#fff9ec;gap:4px}
-.offer-panel{display:flex;align-items:center;min-height:clamp(340px,50vh,650px);padding:clamp(28px,6vw,112px);flex:0 0 100%;scroll-snap-align:start;background-size:cover;background-position:center;overflow-wrap:anywhere}
-.offer-panel:not(:only-child){flex-basis:88%}
-.offer-panel>div{max-width:640px}
-.offer-strip .offer-panel small{color:#ffd39b;font-weight:bold;letter-spacing:.14em;text-transform:uppercase}
-.offer-panel a{display:inline-block;background:#ffdea4;color:#35180d;padding:13px 22px;border-radius:32px;font-weight:bold}
-.offer-strip.compact .offer-panel{padding:20px;min-height:130px}
-.offer-strip.compact h2{color:#fff;font-size:23px;margin:6px 0}
+.offer-strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;background:#190c06;color:#fff9ec;gap:14px;padding:18px max(5vw,(100vw - 1440px)/2);scrollbar-width:thin;scrollbar-color:rgba(242,180,99,.35) transparent}
+.offer-panel{position:relative;isolation:isolate;overflow:hidden;border-radius:22px;border:1px solid rgba(255,209,148,.2);display:flex;align-items:center;min-height:clamp(300px,42vh,460px);padding:clamp(26px,4.5vw,56px);flex:0 0 100%;scroll-snap-align:start;overflow-wrap:anywhere;background:#221109}
+.offer-panel:not(:only-child){flex-basis:min(88%,920px)}
+.offer-media{object-fit:cover;z-index:-2}
+.offer-scrim{position:absolute;inset:0;z-index:-1;background:linear-gradient(95deg,rgba(20,9,4,.95) 0%,rgba(24,11,5,.82) 48%,rgba(24,11,5,.28) 100%)}
+.offer-inner{max-width:580px;display:flex;flex-direction:column;gap:10px}
+.offer-strip .offer-badge{display:inline-flex;align-self:flex-start;padding:5px 12px;border-radius:999px;background:rgba(242,180,99,.16);border:1px solid rgba(242,180,99,.35);color:#ffd59a;font:600 11px/1.2 var(--font-outfit,system-ui);letter-spacing:.16em;text-transform:uppercase;margin:0}
+.offer-inner h2{font:500 clamp(28px,3.4vw,48px)/1.08 var(--font-playfair,Georgia,serif);color:#fff9f0;letter-spacing:-.025em;margin:4px 0}
+.offer-inner p{font:400 clamp(14px,1.15vw,17px)/1.55 var(--font-outfit,system-ui);color:rgba(255,244,230,.85);margin:0}
+.offer-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.offer-tags span{font:600 12px/1.2 var(--font-outfit,system-ui);color:#ffe4be;background:rgba(255,255,255,.08);border:1px solid rgba(255,222,164,.18);padding:6px 11px;border-radius:999px}
+.offer-foot{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px}
+.offer-channels{font:500 12px var(--font-outfit,system-ui);letter-spacing:.12em;text-transform:uppercase;color:rgba(255,213,154,.78)}
+.offer-panel a{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#f5be6f,#e09438);color:#261006;padding:12px 22px;border-radius:999px;font:600 14px var(--font-outfit,system-ui);transition:transform .2s,filter .2s}
+.offer-panel a:hover{transform:translateY(-2px);filter:brightness(1.06)}
+.offer-strip.compact{padding:0;background:transparent}
+.offer-strip.compact .offer-panel{padding:20px;min-height:140px;border-radius:16px}
+.offer-strip.compact h2{color:#fff;font-size:22px;margin:2px 0}
 .offer-code{margin:12px 0;font-size:14px}
 .offer-code label{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .offer-code input{min-width:0;width:54%;padding:10px;border-radius:9px;color:#271609;background:#fff9ef;border:1px solid #bc936b}
