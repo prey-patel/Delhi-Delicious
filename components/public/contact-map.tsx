@@ -39,6 +39,7 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
     let cancelled = false;
     let loadScriptEl: HTMLScriptElement | null = null;
     let loadHandler: (() => void) | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
     const mountLeaflet = () => {
       if (cancelled || mapInstanceRef.current) return;
@@ -72,7 +73,10 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
           try {
             const map = L.map(mapContainerRef.current, {
               scrollWheelZoom: false,
+              zoomControl: false,
             }).setView([latitude, longitude], 16);
+
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
 
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
               attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -81,14 +85,27 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
             // Custom marker icon using safe DOM nodes to avoid raw HTML injection in Leaflet popup
             const marker = L.marker([latitude, longitude]).addTo(map);
             const popupEl = document.createElement('div');
+            popupEl.style.fontFamily = 'var(--font-outfit, system-ui, sans-serif)';
+            popupEl.style.fontSize = '13px';
+            popupEl.style.lineHeight = '1.45';
+            popupEl.style.color = '#2d1a10';
             const titleEl = document.createElement('strong');
+            titleEl.style.display = 'block';
+            titleEl.style.fontSize = '14px';
+            titleEl.style.marginBottom = '2px';
             titleEl.textContent = 'Delhi Delicious';
-            const brEl = document.createElement('br');
             const addressNode = document.createTextNode(address);
             popupEl.appendChild(titleEl);
-            popupEl.appendChild(brEl);
             popupEl.appendChild(addressNode);
-            marker.bindPopup(popupEl).openPopup();
+            marker.bindPopup(popupEl, { maxWidth: 230, autoPan: false, closeButton: true }).openPopup();
+
+            map.panBy([0, -28], { animate: false });
+            requestAnimationFrame(() => map.invalidateSize());
+
+            if (typeof ResizeObserver !== 'undefined') {
+              resizeObserver = new ResizeObserver(() => map.invalidateSize());
+              resizeObserver.observe(mapContainerRef.current);
+            }
 
             mapInstanceRef.current = map;
           } catch (err) {
@@ -125,6 +142,7 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
     return () => {
       cancelled = true;
       observer?.disconnect();
+      resizeObserver?.disconnect();
       if (loadScriptEl && loadHandler) {
         loadScriptEl.removeEventListener('load', loadHandler);
       }
@@ -188,20 +206,18 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
 
   // Interactive Map View if verified
   return (
-    <div className="space-y-4">
+    <div className="w-full space-y-3">
       <div 
         ref={mapContainerRef} 
-        className="w-full h-80 rounded-2xl border border-primary/20 overflow-hidden shadow-lg relative bg-[#f7efe6]"
+        className="w-full h-80 sm:h-[360px] rounded-2xl border border-[#e3d1bd] overflow-hidden relative bg-[#f7efe6]"
         aria-label="Map location of Delhi Delicious"
         role="application"
       />
-      <div className="flex justify-between items-center text-[10px] text-muted-foreground px-2">
+      <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-xs text-muted-foreground px-1">
         <span>&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="hover:underline">OpenStreetMap</a> contributors</span>
-        <div className="space-x-3">
-          <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-bold">
-            {locale === 'pl' ? 'Otwórz w Google Maps' : 'Open in Google Maps'}
-          </a>
-        </div>
+        <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" className="text-[#983a0b] hover:underline font-semibold">
+          {locale === 'pl' ? 'Otwórz w Google Maps ↗' : 'Open in Google Maps ↗'}
+        </a>
       </div>
     </div>
   );

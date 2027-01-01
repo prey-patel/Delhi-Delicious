@@ -15,7 +15,7 @@ import './food-home.css'
 const MapView=dynamic(()=>import('./contact-map'),{ssr:false})
 type Props={pl:boolean;config:Edition;items:PublicMenuItem[];categories:PublicCategory[];images:PublicGalleryImage[];initialOffers?:PublicOfferCard[];hours:OpeningHoursPayload;city:string;address:string;phone:string;maps:string;minimum:number;radius:number|null;coordinates?:{status:string;latitude:number|null;longitude:number|null};reviewLink:string}
 export default function FoodHome({pl,config,items,categories,images,initialOffers,hours,city,address,phone,maps,minimum,radius,reviewLink,coordinates}:Props){
- const [draft,setDraft]=useState<Edition>(),[craving,pick]=useState(-1),[dish,focus]=useState(0),[map,load]=useState(false)
+ const [draft,setDraft]=useState<Edition>(),[craving,pick]=useState(-1),[dish,focus]=useState(0)
  useEffect(()=>{if(location.hash==='#home-preview'){try{const raw=sessionStorage.getItem('home-preview');if(raw)setDraft(edition(JSON.parse(raw)))}catch{}}},[])
  const reviewRef=useRef<HTMLAnchorElement>(null)
  const [reviews,setReviews]=useState<{rating:number,count:number|null,link:string|null;stories?:{author:string;url:string;text:string;uri:string}[]}|null>(null)
@@ -35,6 +35,21 @@ export default function FoodHome({pl,config,items,categories,images,initialOffer
  const cfg=draft||config,lang=pl?'pl':'en',copy=(key:string,fallback='')=>cfg.text[key]?.[lang]||fallback
  const art=Object.fromEntries(Object.entries(cfg.art).map(([k,id])=>[k,images.find(i=>i.id===id)?.src||'']))
  const gallery=cfg.gallery.length?cfg.gallery.flatMap(id=>images.filter(i=>i.id===id)):images.slice(0,5)
+ const galleryCards=gallery.length
+  ? gallery.map(i=>{
+      const rawAlt=(pl?i.alt_pl:i.alt_en)||''
+      const cleanAlt=/^file\s+[0-9a-f]{8,}/i.test(rawAlt.trim())?'':rawAlt.trim()
+      return {id:i.id,src:i.src,alt:cleanAlt||(pl?'Delhi Delicious — wnętrze i potrawy':'Delhi Delicious — interior and dishes')}
+    })
+  : [
+      {id:'delhi-table',src:'/images/delhi-table.avif',alt:pl?'Przy naszym stole':'At our table'},
+      {id:'dining_ambience',src:'/images/dining_ambience.webp',alt:pl?'Wnętrze restauracji':'Restaurant interior'},
+      {id:'chef_craft',src:'/images/chef_craft.webp',alt:pl?'Przy piecu tandoor':'At the clay tandoor'},
+      {id:'garlic_naan',src:'/images/garlic_naan.webp',alt:pl?'Świeży naan z czosnkiem':'Fresh garlic naan'},
+      {id:'mixed-sizzler',src:'/images/mixed-sizzler.avif',alt:pl?'Skwierczący półmisek z tandooru':'Mixed tandoori sizzler'},
+    ]
+ const galleryLead=galleryCards.slice(0,5)
+ const galleryExtra=galleryCards.slice(5)
  const name=(i:PublicMenuItem|PublicCategory)=>pl?i.name_pl:i.name_en
  const price=(i:PublicMenuItem)=>Number(i.price).toLocaleString(pl?'pl-PL':'en-GB',{style:'currency',currency:'PLN'})
  const img=(src:string,alt='',sizes='(max-width:760px) 90vw, 42vw')=><Image src={src} alt={alt} width={920} height={860} sizes={sizes} unoptimized={src.endsWith('.avif')}/>
@@ -112,7 +127,7 @@ export default function FoodHome({pl,config,items,categories,images,initialOffer
  {reviews&&<p className="fe-rating-pill" translate="no"><strong>{reviews.rating.toLocaleString(lang,{minimumFractionDigits:1})} ★</strong>{reviews.count?<span>· {reviews.count.toLocaleString(lang)} {pl?'opinii':'reviews'}</span>:null}</p>}
  {reviews?.stories?.length?<div className="fe-stories">{reviews.stories.map(r=><blockquote key={r.uri||r.author}><div className="fe-stars" aria-hidden="true">★★★★★</div><p>“{r.text}”</p><cite><a href={r.url||r.uri||reviewLink} target="_blank" rel="noopener noreferrer">{r.author} ↗</a></cite></blockquote>)}</div>
  :<p className="fe-reviews-sub">{pl?'Sprawdź autentyczne oceny naszych gości z Ząbek i okolic bezpośrednio w Mapach Google.':'Read verified dining and delivery impressions from guests in Ząbki and Warsaw on Google Maps.'}</p>}
- <a className="fe-btn fe-btn-gold" href={reviews?.link||reviewLink||maps} target="_blank" rel="noopener noreferrer">{pl?'Przeczytaj opinie w Google Maps':'Read reviews on Google Maps'} ↗</a></div>,
+ <a className="fe-btn" href={reviews?.link||reviewLink||maps} target="_blank" rel="noopener noreferrer">{pl?'Przeczytaj opinie w Google Maps':'Read reviews on Google Maps'} ↗</a></div>,
  menu:active&&<><header className="fe-menu-head"><div><small>{pl?'Kuchnia i karta dań':'The kitchen menu'}</small><h2>{pl?'Poznaj menu':'Explore our menu'}</h2></div>{more}</header>
  <div className="fe-moodbar" role="region" aria-label={pl?'Na co masz ochotę?':'What are you craving today?'}>
   <span className="fe-mood-label">{pl?'Na co masz ochotę?':'What are you craving today?'}</span>
@@ -131,7 +146,7 @@ export default function FoodHome({pl,config,items,categories,images,initialOffer
  {art.signature&&<div className="fe-signature-img">{img(art.signature,'Deepak Kumar','180px')}</div>}
  {cfg.film&&<div className="fe-video-wrap"><video controls playsInline preload="none" src={cfg.film}/></div>}
  <Link className="fe-link-arrow" href="/our-story">{pl?'Nasza historia':'Our story'} →</Link></div></div>,
- gallery:<><header><div><small>{pl?'Wnętrze i potrawy':'Atmosphere & craft'}</small><h2>{pl?'Przy naszym stole':'At our table'}</h2></div>{reserve}</header><div className="fe-reel">{gallery.length?gallery.map(i=><figure key={i.id}>{img(i.src,pl?i.alt_pl:i.alt_en,'(max-width:760px) 84vw, 420px')}{(pl?i.alt_pl:i.alt_en)&&<figcaption>{pl?i.alt_pl:i.alt_en}</figcaption>}</figure>):['dining_ambience','chef_craft','garlic_naan'].map(f=><figure key={f}>{img('/images/'+f+'.webp','','(max-width:760px) 84vw, 420px')}</figure>)}</div><Link className="fe-link-arrow" href="/gallery">{pl?'Galeria':'View gallery'} ↗</Link></>,
+ gallery:<><header className="fe-gallery-head"><div><small>{pl?'Wnętrze i potrawy':'Interior and dishes'}</small><h2>{pl?'Przy naszym stole':'At our table'}</h2></div><div className="fe-gallery-actions"><Link className="fe-link-arrow" href="/gallery">{pl?'Cała galeria':'Full gallery'} ↗</Link>{reserve}</div></header><div className="fe-mosaic" data-count={galleryLead.length}>{galleryLead.map((g,idx)=><figure key={g.id} className={idx===0?'fe-tile fe-tile-lead':'fe-tile'}><Link href="/gallery" aria-label={g.alt}>{img(g.src,g.alt,idx===0?'(max-width:760px) 92vw, 50vw':'(max-width:760px) 46vw, 25vw')}</Link></figure>)}</div>{galleryExtra.length>0&&<div className="fe-mosaic-extra">{galleryExtra.map(g=><figure key={g.id} className="fe-tile"><Link href="/gallery" aria-label={g.alt}>{img(g.src,g.alt,'(max-width:760px) 46vw, 24vw')}</Link></figure>)}</div>}</>,
  delivery:<div className="fe-duo"><div className="fe-delivery-intro"><small>{pl?'Zamów bezpośrednio · bez prowizji portali':'Order direct · zero middleman markups'}</small><h2>{pl?'Dostawa czy odbiór?':'Delivery or takeaway?'}</h2>
  <p>{pl?`Dowozimy gorące dania do ${radius||20} km od Ząbek albo przygotujemy zamówienie do szybkiego odbioru przy ul. Sikorskiego 33/48.`:`Hot delivery up to ${radius||20} km from Ząbki, or fresh pickup ready right on ul. Sikorskiego 33/48.`}</p>
  <div className="fe-zones">{deliveryZones.map(z=><span key={z} translate="no">{z}</span>)}</div>
@@ -141,7 +156,7 @@ export default function FoodHome({pl,config,items,categories,images,initialOffer
  faq:<div className="fe-duo"><div className="fe-faq-intro"><small>{pl?'Praktyczne informacje':'Helpful guide'}</small><h2>{pl?'Częste pytania':'Before you visit'}</h2><p>{pl?'Odpowiedzi na najczęstsze pytania o składniki, ostrość, alergeny i dowóz.':'Quick answers on dietary options, spice heat, allergens and delivery.'}</p></div><div className="fe-faq-list">{answers.map(([q,a],i)=><details key={q}><summary>{q}</summary><p>{copy('faq'+i,a)}</p></details>)}</div></div>,
  visit:<div className="fe-duo"><div className="fe-visit-card"><small>{pl?'Zapraszamy do restauracji':'Restaurant location'}</small><h2>{pl?'Odwiedź nas':'Visit us'}</h2><a className="fe-visit-addr" href={maps} target="_blank" rel="noopener noreferrer">{address} ↗</a><p className="fe-visit-tel"><a href={'tel:'+phone.replace(/\s/g,'')}>{phone}</a>{hours.weeklyHours.length?' · '+hours.dineIn.hoursText:''}</p>
  <details><summary>{pl?'Godziny otwarcia':'Weekly opening hours'}</summary><div className="fe-hours-rows">{hours.weeklyHours.map(d=><p key={d.dayOfWeek}>{(pl?['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota']:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'])[d.dayOfWeek]} · {d.dineInHoursText}</p>)}</div></details>{copy('parking')&&<p className="fe-parking">{copy('parking')}</p>}<div className="fe-links">{reserve}<Link className="fe-link-arrow" href="/contact">{pl?'Kontakt':'Contact'} ↗</Link></div></div>
- <div className="fe-visit-media">{art.exterior&&<div className="fe-media-card">{img(art.exterior,address,'(max-width:760px) 92vw, 540px')}</div>}<div className="fe-map-shell">{map?<MapView coordinates={coordinates} address={address} phone={phone} locale={lang}/>:<button type="button" className="fe-map-btn" onClick={()=>load(true)}><span>{pl?'Interaktywna mapa dojazdu':'Interactive directions map'}</span><strong>{pl?'Pokaż mapę':'Load interactive map'} +</strong></button>}</div></div></div>
+ <div className="fe-visit-media">{art.exterior&&<div className="fe-media-card">{img(art.exterior,address,'(max-width:760px) 92vw, 540px')}</div>}<div className="fe-map-shell"><MapView coordinates={coordinates} address={address} phone={phone} locale={lang}/></div></div></div>
  }
  return <div className="fe">{draft&&<strong className="fe-draft-pill">{pl?'Podgląd':'Draft preview'}</strong>}
  <FoodFilm {...{pl,city,art}} edition={cfg}/>

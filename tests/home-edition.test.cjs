@@ -144,6 +144,35 @@ test('FoodHome optimizes Supabase gallery images and preserves hero styling unto
  }))
  assert.match(html,/data-offers="1"/)
  assert.ok(recorded.some(r=>r.src.includes('gallery-images/room.jpg') && r.unoptimized===false))
+ assert.match(html,/fe-mosaic/)
+ assert.doesNotMatch(html,/fe-map-btn|<figcaption>/)
  const css=fs.readFileSync('components/public/food-home.css','utf8')
  assert.match(css,/var\(--font-playfair/)
+ assert.match(css,/\.fe-reviews\{background:linear-gradient\(180deg,#fffdf9/)
+ assert.match(css,/\.fe-block \.leaflet-container img/)
+})
+
+test('FoodHome renders map directly without Show map button and strips raw gallery filenames',()=>{
+ let mapRendered=0
+ const deps={
+  './promotions':{Promotions:()=>null},
+  '@/lib/home-edition':home,
+  'next/image':{default:({src,alt})=>React.createElement('img',{src,alt})},
+  '@/i18n/routing':{Link:({href,children,...rest})=>React.createElement('a',{...rest,href:typeof href==='string'?href:href.pathname},children)},
+  'next/dynamic':{default:()=>function MockMap(){mapRendered++;return React.createElement('div',{'data-direct-map':'yes'})}},
+  './food-home.css':{}
+ }
+ deps['./spice-stage']=load('components/public/spice-stage.ts')
+ deps['./food-film']=load('components/public/food-film.tsx',deps)
+ deps['./home-quote']=load('components/public/home-quote.tsx',{...deps,'./order/street-input':{StreetInput:()=>null}})
+ const Page=load('components/public/food-home.tsx',deps).default
+ const html=renderToStaticMarkup(React.createElement(Page,{
+  pl:false,config:home.edition({}),items:[],categories:[],
+  images:[{id:'g1',src:'https://demo.supabase.co/storage/v1/object/sign/gallery-images/x.jpg',alt_en:'file 0000000030f081f4be8222665827bcd4 (1)',alt_pl:'file 0000000030f081f4be8222665827bcd4 (1)'}],
+  hours:{weeklyHours:[],dineIn:{hoursText:'12–22',isOpen:true}},
+  address:'Street',phone:'123',maps:'https://maps.google.com',city:'Ząbki',radius:20,minimum:0,reviewLink:'https://maps.google.com'
+ }))
+ assert.equal(mapRendered,1)
+ assert.match(html,/data-direct-map="yes"/)
+ assert.doesNotMatch(html,/0000000030f081f4be8222665827bcd4/)
 })
