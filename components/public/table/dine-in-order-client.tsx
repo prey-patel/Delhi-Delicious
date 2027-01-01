@@ -234,7 +234,9 @@ export default function DineInOrderClient({
     setIsSettingName(false);
   };
 
+  const [accepted,setAccepted]=useState(false);
   const handlePlaceOrder = async () => {
+    if (!accepted) return;
     if (basket.length === 0) return;
     if (customerName.trim().length < 2) {
       setIsSettingName(true);
@@ -251,7 +253,8 @@ export default function DineInOrderClient({
       customer_notes: customerNotes,
       table_qr_token: table.qr_token,
       table_session_id: session?.id || null,
-      consent: true,
+      consent: accepted,
+      displayed_total_grosz: Math.round(itemsSubtotal*100)-promo.discount,
       source_language: locale,
       items: basket.map(i => ({
         menu_item_id: i.menuItem.id,
@@ -266,6 +269,7 @@ export default function DineInOrderClient({
       if (res.success && res.id) {
         if(res.referenceCode&&res.token)setLatest({code:res.referenceCode,url:'/'+locale+'/order/status?id='+res.id+'&token='+res.token});
         // Reset idempotency key for the next order in the session
+        setAccepted(false);
         setIdempotencyKey(() => {
           if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
             return window.crypto.randomUUID();
@@ -317,6 +321,7 @@ export default function DineInOrderClient({
               : (isPl ? 'Ta usługa została tymczasowo wyłączona.' : 'Dine-in ordering has been temporarily disabled.')
           }
         </p>
+        {initialSession?.id && <TableService token={table.qr_token} id={initialSession.id} pl={isPl} orders={existingOrders} update={syncVisit} assistanceOnly more={()=>{}} />}
       </div>
     );
   }
@@ -337,8 +342,8 @@ export default function DineInOrderClient({
             </h2>
             <p className="text-xs text-muted-foreground/60">
               {isPl 
-                ? 'Wpisz swoje imię, abyśmy wiedzieli kogo obsługujemy przy stoliku.' 
-                : 'Enter your name so we know who is ordering at this table.'}
+                ? 'Wpisz swoje imię (minimum 2 znaki), abyśmy wiedzieli kogo obsługujemy przy stoliku.' 
+                : 'Enter your name (at least 2 characters) so we know who is ordering at this table.'}
             </p>
           </div>
 
@@ -1052,8 +1057,14 @@ export default function DineInOrderClient({
               </div>
 
               {promo.field}
+              <div className="flex items-start gap-3 text-sm py-2">
+                <input id="qr-accept" type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={accepted} onChange={e=>setAccepted(e.target.checked)} />
+                <div><label htmlFor="qr-accept">{isPl?'Akceptuję regulamin i potwierdzam zapoznanie się z polityką prywatności.':'I accept the terms and have read the privacy policy.'}</label>
+                  <div className="flex gap-4 underline"><a href={`/${locale}/terms`} target="_blank" rel="noopener noreferrer">{isPl?'Regulamin':'Terms'}</a><a href={`/${locale}/privacy-policy`} target="_blank" rel="noopener noreferrer">{isPl?'Prywatność':'Privacy policy'}</a></div>
+                </div>
+              </div>
               <Button onClick={handlePlaceOrder}
-                disabled={loading || promo.invalid || promo.pending || basket.length === 0}
+                disabled={!accepted || loading || promo.invalid || promo.pending || basket.length === 0}
                 className="w-full bg-[var(--orange)] hover:bg-[#ffad52] text-foreground font-bold text-xs uppercase tracking-wider py-3.5"
               >
                 {loading ? <GoldSpinner size="sm" /> : (isPl ? 'Wyślij zamówienie do kuchni' : 'Send Order to Kitchen')}

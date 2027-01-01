@@ -218,10 +218,6 @@
       "new": "New"
     }
   },
-  "reservations": {
-    "title": "Table Reservations",
-    "phaseNotice": "Reserve your table online and receive confirmation directly from our team."
-  },
   "legal": {
     "draftTitle": "Legal Information",
     "draftDesc": "Please review our restaurant policies and terms of service below."
@@ -312,6 +308,7 @@
     }
   },
   "reservations": {
+    "phaseNotice": "Reserve your table online and receive confirmation directly from our team.",
     "title": "Reserve a Table",
     "subtitle": "Send a table reservation request. Our team will contact you to confirm.",
     "nameLabel": "Full Name",

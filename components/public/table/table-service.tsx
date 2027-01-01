@@ -5,12 +5,12 @@ import {readVisit,sendService} from '@/app/[locale]/(public)/table/service'
 import {calculateBill,money,serviceLabels,singleBill,type Bill,type ServiceKind} from '@/lib/table-service'
 
 type Visit=NonNullable<Awaited<ReturnType<typeof readVisit>>>
-type Props={token:string; id:string|null; pl:boolean; orders:Visit['orders']; update:(visit:Visit)=>void; more:()=>void}
+type Props={assistanceOnly?:boolean;token:string; id:string|null; pl:boolean; orders:Visit['orders']; update:(visit:Visit)=>void; more:()=>void}
 const button='inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/20 bg-white px-3 py-2 text-sm font-semibold text-primary hover:bg-orange-50 disabled:opacity-60'
 const submit='rounded-full bg-primary text-white px-5 py-3 text-sm font-semibold disabled:opacity-50'
 const icons={waiter:BellRing,water:GlassWater,bill:ReceiptText,feedback:Star}
 
-export default function TableService({token,id,pl,orders,update,more}:Props){
+export default function TableService({token,id,pl,orders,update,more,assistanceOnly}:Props){
   const [requests,setRequests]=useState<Visit['requests']>([])
   const [panel,setPanel]=useState<ServiceKind|null>(null)
   const [bill,setBill]=useState<Bill>(singleBill)
@@ -77,6 +77,7 @@ export default function TableService({token,id,pl,orders,update,more}:Props){
   return <section className="space-y-3 rounded-2xl border border-primary/15 bg-[#fff7eb] p-3 sm:p-5 text-left text-sm">
     <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {(Object.keys(icons) as ServiceKind[]).map(k=>{
+        if(assistanceOnly && k==='water')return null
         if(k==='bill'&&!check.total||k==='feedback'&&!orders.length)return null
         const Icon=icons[k],request=pending(k)
         return <button key={k} className={button} disabled={busy||!!request} aria-expanded={panel===k}
@@ -84,7 +85,7 @@ export default function TableService({token,id,pl,orders,update,more}:Props){
           {request?<Check size={17}/>:<Icon size={17}/>}{serviceLabels[k][pl?1:0]}
         </button>
       })}
-      {!!orders.length&&!pending('bill')&&<button className={button} onClick={more}><Plus size={16}/>{t('Order more','Domów dania')}</button>}
+      {!assistanceOnly&&!!orders.length&&!pending('bill')&&<button className={button} onClick={more}><Plus size={16}/>{t('Order more','Domów dania')}</button>}
     </div>
     <div role="status" className="space-y-1">
       {requests.filter(r=>r.state!=='done').map(r=><p key={r.kind}>{serviceLabels[r.kind as ServiceKind][pl?1:0]} · {r.state==='accepted'?t('Staff on the way','Obsługa w drodze'):t('Waiting for staff','Oczekuje na obsługę')}</p>)}

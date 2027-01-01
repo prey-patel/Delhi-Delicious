@@ -575,7 +575,7 @@ export default function OrderingWorkflowClient({
     }
 
     try {
-      const res = await createOrderRequestAction({...payload,route_proof:orderType==='delivery'?deliveryFeeInfo?.routeProof:undefined});
+      const res = await createOrderRequestAction({...payload,displayed_total_grosz:Math.round(estimatedTotal*100),route_proof:orderType==='delivery'?deliveryFeeInfo?.routeProof:undefined});
       if (res.success && res.id && res.token) {
         if(!preview)try {
           localStorage.setItem(historyKey,JSON.stringify([{time:Date.now(),lines:snapshot(basket)},...readHistory()].slice(0,5)));
@@ -862,7 +862,7 @@ export default function OrderingWorkflowClient({
  <Promotions pl={pl} channel={orderType}/>
  <FoodFilters items={items} pl={pl} value={filters} count={filtered.length} change={next=>{setFilters(next);setSelectedCategoryId(null);setQuery('')}}/>
  <div className="catalog-start" id="catalog-start">
- <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null);if(document.activeElement===e.target)document.getElementById('catalog-start')?.scrollIntoView()}}/></label>
+ <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null)}}/></label>
  <DishPicker items={filtered} categories={categories} basket={basket} pl={pl} query={query} selected={selectedCategoryId} filter={filterDishes} add={handleAddToBasket} remove={handleDecreaseQuantity} save={saveDish} review={reviewBasket} total={estimatedTotal} phone={restaurantInfo.phone}/>
  </div></div>
       ) : (

@@ -12,6 +12,7 @@ export const orderRequestSchema = z.object({
   customer_phone: z.string().max(30).optional().nullable().or(z.literal('')),
   route_proof: z.string().max(4096).optional(),
   promo_code:z.string().trim().max(30).optional(),
+  displayed_total_grosz:z.number().int().nonnegative().optional(),
   promo_expected:z.number().int().nonnegative().optional(),
   offline_created_at: z.number().int().optional(),
   expected_total_grosz: z.number().int().nonnegative().optional(),

@@ -226,6 +226,8 @@ async function submitOrder(rawData:any){
     if ((data.promo_expected!==undefined&&data.promo_expected!==offer.discount)||(data.promo_code&&!offer.discount))
       return {success:false,error:data.source_language==='pl'?'Oferta uległa zmianie. Sprawdź koszyk.':'The offer has changed. Check your basket and try again.'}
     const finalAmount=(Math.round(pricingResult.totalAmount*100)-offer.discount)/100
+    if(data.displayed_total_grosz!==undefined && data.displayed_total_grosz!==Math.round(finalAmount*100))
+      return {success:false,error:data.source_language==='pl'?'Cena uległa zmianie. Odśwież menu i sprawdź koszyk.':'The total changed. Refresh the menu and review your basket.'}
     if(minOrderError)throw Error("Minimum order setting unavailable");
     if ((data.offline_created_at !== undefined || data.expected_total_grosz !== undefined) &&
         (!freshOrder(data.offline_created_at ?? 0,data.expected_total_grosz ?? -1) ||
@@ -347,85 +349,7 @@ async function submitOrder(rawData:any){
           return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
         }
 
-        if (!offer.id && (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic'))) {
-          const fallbackOrderPayload: Record<string, any> = { ...payloadWithRef };
-          delete fallbackOrderPayload.delivery_zone_action;
-          const { data: insertedOrder, error: orderError } = await adminClient
-            .from('orders')
-            .insert(fallbackOrderPayload)
-            .select('id, reference_code, token')
-            .single();
-
-          if (isReferenceConflictError(orderError)) {
-            return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
-          }
-
-          if (orderError || !insertedOrder) {
-            if (orderError?.code === '23505' && data.idempotency_key) {
-              const { data: existingOrder } = await adminClient
-                .from('orders')
-                .select('id, reference_code, token, items_subtotal, packaging_total, delivery_fee, total_amount, order_type')
-                .eq('idempotency_key', data.idempotency_key)
-                .maybeSingle();
-
-              if (existingOrder) {
-                await rememberTracking(existingOrder);
-                return {
-                  result: {
-                    order: null,
-                    earlyReturn: {
-                      success: true,
-                      id: existingOrder.id,
-                      referenceCode: existingOrder.reference_code,
-                      token: existingOrder.token,
-                      itemsSubtotal: Number(existingOrder.items_subtotal),
-                      packagingTotal: Number(existingOrder.packaging_total),
-                      deliveryFee: Number(existingOrder.delivery_fee),
-                      totalAmount: Number(existingOrder.total_amount),
-                      orderType: existingOrder.order_type,
-                      deliveryZoneAction: pricingResult.deliveryZoneAction
-                    }
-                  }
-                };
-              }
-            }
-
-            console.error('Database order insert error:', orderError);
-            return {
-              result: {
-                order: null,
-                earlyReturn: {
-                  success: false,
-                  error: data.source_language === 'pl'
-                    ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
-                    : 'Failed to save order. Please try again.'
-                }
-              }
-            };
-          }
-
-          const { error: itemsError } = await adminClient
-            .from('order_items')
-            .insert(orderItemsPayload.map(item => ({ ...item, order_id: insertedOrder.id })));
-
-          if (itemsError) {
-            console.error('Database order items insert error:', itemsError);
-            await adminClient.from('orders').delete().eq('id', insertedOrder.id);
-            return {
-              result: {
-                order: null,
-                earlyReturn: {
-                  success: false,
-                  error: data.source_language === 'pl'
-                    ? 'Błąd podczas zapisywania pozycji zamówienia.'
-                    : 'Failed to save order items.'
-                }
-              }
-            };
-          }
-          return { result: { order: insertedOrder, earlyReturn: null } };
-        }
-
+        // Never retry with separate header and item writes after an uncertain RPC outcome.
         console.error('Database atomic order creation error:', rpcError);
         return {
           result: {
@@ -487,7 +411,7 @@ async function submitOrder(rawData:any){
     console.error('Server error in createOrderRequestAction:', err);
     return {
       success: false,
-      error: err.message || 'An unexpected server error occurred.'
+      error: 'Błąd serwera / Unexpected server error.'
     };
   }
 }

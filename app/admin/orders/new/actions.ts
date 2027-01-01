@@ -83,7 +83,7 @@ export async function quoteOrder(raw:unknown){
     proof:route?issueRoute(route.origin,route,route):undefined}
 }
 const sale=quoteSchema.extend({
-  ticket:z.string().uuid(),expected:z.number().int().positive(),
+  ticket:z.string().uuid(),expected:z.number().int().nonnegative(),
   name:z.string().trim().max(100),phone:z.string().trim().max(20).regex(/^[\d+ ()-]*$/),
   language:z.enum(['pl','en']),email:z.union([z.literal(''),z.string().email().max(254)]),sendEmail:z.boolean(),
   notes:z.string().trim().max(500),internal:z.string().trim().max(500),
@@ -101,8 +101,9 @@ export async function createManualOrderAction(raw:unknown){
     (d.phone&&!/^\d{9,15}$/.test(d.phone.replace(/\D/g,'')))||(delivery&&d.name.length<2))return {error:'invalid'} as const
   const p=await price(d)
   if(!p||Math.round(p.totalAmount*100)!==d.expected)return {error:'price'} as const
-  const payment=d.paid?tender(d.expected,d.method,d.received,d.portion):null
-  if((d.paid&&!payment)||(!d.paid&&d.method==='split'))return {error:'payment'} as const
+  const paid=d.paid||d.expected===0
+  const payment=paid?tender(d.expected,d.method,d.received,d.portion):null
+  if((paid&&!payment)||(!paid&&d.method==='split'))return {error:'payment'} as const
   const source=d.mode==='phone'?'phone':delivery?'admin':'walk_in'
   const method=d.method==='split'?'split_cash_card':d.method+(table?'_at_table':delivery?'_on_delivery':'_on_pickup')
   const order={
@@ -115,7 +116,7 @@ export async function createManualOrderAction(raw:unknown){
     estimated_time:new Date(Date.now()+d.eta*60000).toISOString(),
     created_by_admin_id:actor.userId,idempotency_key:'pos:'+actor.userId+':'+d.ticket,
     items_subtotal:p.itemsSubtotal,packaging_total:p.packagingTotal,delivery_fee:p.deliveryFee,
-    discount_total:p.offer.discount/100,total_amount:p.totalAmount,payment_status:d.paid?'paid':'pending',payment_method:method
+    discount_total:p.offer.discount/100,total_amount:p.totalAmount,payment_status:paid?'paid':'pending',payment_method:method
   }
   const items=d.lines.map(line=>{
     const item=p.dbItemsSnapshots[line.menu_item_id]

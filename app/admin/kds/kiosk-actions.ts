@@ -49,13 +49,14 @@ export async function setKioskPinAction(rawPin: string): Promise<{ success: bool
     }
 
     try {
-      await db.from('admin_audit_logs').insert({
-        actor_id: userId,
+      const {error:auditError}=await db.from('admin_activity_logs').insert({
+        admin_id: userId,
         action: 'kiosk_pin_updated',
-        metadata: { updatedAt: nowIso },
+        details: { updatedAt: nowIso },
       });
+      if(auditError) console.error('[Kiosk PIN] Audit write failed',auditError.code);
     } catch {
-      // Optional audit log insert must not block PIN update
+      console.error('[Kiosk PIN] Audit unavailable');
     }
 
     return { success: true };

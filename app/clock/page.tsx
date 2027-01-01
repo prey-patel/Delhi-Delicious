@@ -32,7 +32,7 @@ export default function Clock(){
    wait(false)
  }}>
  <select name="employee" required aria-label="Pracownik / Employee"><option value="">Pracownik / Employee</option>{s.people.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
- <input name="pin" required type="password" autoComplete="off" placeholder="PIN" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}/>
+ <input name="pin" aria-label="PIN" required type="password" autoComplete="off" placeholder="PIN" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}/>
  <div className="line">{Object.entries({in:'Start / In',pause:'Przerwa / Break',resume:'Powrót / Resume',out:'Koniec / Out'}).map(([id,title])=><button key={id} id={id} disabled={busy}>{title}</button>)}</div>
  </form><p role="status">{msg}</p></>}
  </main>

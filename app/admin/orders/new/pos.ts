@@ -9,7 +9,8 @@ export function cents(value:string){
   return /^\d{1,7}(\.\d{1,2})?$/.test(clean)?Math.round(Number(clean)*100):null
 }
 export function tender(total:number,method:Tender,received:string,portion:string){
-  if(!Number.isSafeInteger(total)||total<=0)return null
+  if(!Number.isSafeInteger(total)||total<0)return null
+  if(total===0)return method!=='split' && (!received.trim()||cents(received)===0)?{cash:0,card:0,change:0}:null
   const cash=method==='card'?0:method==='cash'?total:cents(portion)
   if(cash===null || (method==='split' && (cash<=0 || cash>=total)))return null
   const paid=!cash||!received.trim()?cash:cents(received)

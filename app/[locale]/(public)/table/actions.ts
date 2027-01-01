@@ -216,6 +216,8 @@ export async function createDineInOrderAction(rawData: any) {
     if ((data.promo_expected!==undefined&&data.promo_expected!==offer.discount)||(data.promo_code&&!offer.discount))
       return {success:false,error:data.source_language==='pl'?'Oferta uległa zmianie. Sprawdź koszyk.':'The offer has changed. Check your basket and try again.'}
     const finalAmount=(Math.round(pricingResult.itemsSubtotal*100)-offer.discount)/100
+    if(data.displayed_total_grosz!==undefined && data.displayed_total_grosz!==Math.round(finalAmount*100))
+      return {success:false,error:data.source_language==='pl'?'Cena uległa zmianie. Odśwież menu i sprawdź koszyk.':'The total changed. Refresh the menu and review your basket.'}
     const sanitizedCustomerNotes = data.customer_notes
       ? data.customer_notes.replace(/<[^>]*>/g, '')
       : null;
@@ -287,85 +289,7 @@ export async function createDineInOrderAction(rawData: any) {
           return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
         }
 
-        if (!offer.id && (rpcError?.code === 'PGRST202' || rpcError?.message?.includes('create_order_atomic'))) {
-          const { data: insertedOrder, error: orderError } = await adminClient
-            .from('orders')
-            .insert(payloadWithRef)
-            .select('id, reference_code, token')
-            .single();
-
-          if (isReferenceConflictError(orderError)) {
-            return { result: { order: null, earlyReturn: null }, retryReferenceConflict: true };
-          }
-
-          if (orderError || !insertedOrder) {
-            if (orderError?.message.includes('Bill requested')) return { result: { order: null, earlyReturn: {success:false,error:data.source_language==='pl'
-              ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'} } };
-            if (orderError?.code === '23505' && data.idempotency_key) {
-              const { data: existingOrder } = await adminClient
-                .from('orders')
-                .select('id, reference_code, token, items_subtotal, total_amount, order_type')
-                .eq('idempotency_key', data.idempotency_key)
-                .maybeSingle();
-
-              if (existingOrder) {
-                await rememberTracking(existingOrder);
-                return {
-                  result: {
-                    order: null,
-                    earlyReturn: {
-                      success: true,
-                      id: existingOrder.id, tableSessionId,
-                      referenceCode: existingOrder.reference_code,
-                      token: existingOrder.token,
-                      itemsSubtotal: Number(existingOrder.items_subtotal),
-                      packagingTotal: 0,
-                      deliveryFee: 0,
-                      totalAmount: Number(existingOrder.total_amount),
-                      orderType: existingOrder.order_type,
-                      deliveryZoneAction: null
-                    }
-                  }
-                };
-              }
-            }
-
-            console.error('Database dine-in order insert error:', orderError);
-            return {
-              result: {
-                order: null,
-                earlyReturn: {
-                  success: false,
-                  error: data.source_language === 'pl'
-                    ? 'Błąd podczas zapisywania zamówienia. Spróbuj ponownie.'
-                    : 'Failed to save order. Please try again.'
-                }
-              }
-            };
-          }
-
-          const { error: itemsError } = await adminClient
-            .from('order_items')
-            .insert(orderItemsPayload.map(item => ({ ...item, order_id: insertedOrder.id })));
-
-          if (itemsError) {
-            console.error('Database order items insert error:', itemsError);
-            await adminClient.from('orders').delete().eq('id', insertedOrder.id);
-            return {
-              result: {
-                order: null,
-                earlyReturn: {
-                  success: false,
-                  error: data.source_language === 'pl'
-                    ? 'Błąd podczas zapisywania pozycji zamówienia.'
-                    : 'Failed to save order items.'
-                }
-              }
-            };
-          }
-          return { result: { order: insertedOrder, earlyReturn: null } };
-        }
-
+        // Never retry with separate header and item writes after an uncertain RPC outcome.
         if (rpcError?.message?.includes('Bill requested')) return { result: { order: null, earlyReturn: {success:false,error:data.source_language==='pl'
           ? 'Poproś kelnera o wznowienie zamówień.' : 'A bill was requested. Ask staff to reopen ordering.'} } };
         console.error('Database dine-in atomic order error:', rpcError);
@@ -426,7 +350,7 @@ export async function createDineInOrderAction(rawData: any) {
     console.error('Server error in createDineInOrderAction:', err);
     return {
       success: false,
-      error: err.message || 'An unexpected server error occurred.'
+      error: 'Błąd serwera / Unexpected server error.'
     };
   }
 }
