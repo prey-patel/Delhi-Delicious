@@ -82,7 +82,7 @@ async function getRestaurantContactDetails(adminClient: any): Promise<Restaurant
 
     return { name, address, phone, email };
   } catch (err) {
-    console.error("Error fetching restaurant contact details for email templates:", err);
+    console.error("Error fetching restaurant contact details for email templates");
     return defaultDetails;
   }
 }
@@ -108,8 +108,8 @@ async function isEmailAlreadySent(
     .maybeSingle();
 
   if (error) {
-    console.error("Error checking order email idempotency:", error);
-    return false;
+    console.error("Email deduplication check failed", error.code);
+    return true;
   }
   return !!data;
 }
@@ -142,7 +142,7 @@ async function createEmailLog(
     .single();
 
   if (error) {
-    console.error("Failed to create order email log:", error);
+    if (error.code !== "23505") console.error("Email claim failed", error.code);
     return null;
   }
   return data.id;
@@ -158,7 +158,7 @@ async function updateEmailLog(
   messageId?: string,
   errorMessage?: string
 ) {
-  await adminClient
+  const { error } = await adminClient
     .from("email_logs")
     .update({
       status,
@@ -167,6 +167,7 @@ async function updateEmailLog(
       sent_at: status === "sent" ? new Date().toISOString() : null
     })
     .eq("id", logId);
+  if (error) console.error("Email acknowledgement write failed", error.code);
 }
 
 /**
@@ -239,7 +240,7 @@ export async function sendOrderRequestReceivedCustomerEmail(orderId: string) {
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending order customer pending email:", err);
+    console.error("Error sending order customer pending email");
   }
 }
 
@@ -322,7 +323,7 @@ export async function sendOrderNewAdminEmail(orderId: string) {
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending order admin alert email:", err);
+    console.error("Error sending order admin alert email");
   }
 }
 
@@ -403,7 +404,7 @@ export async function sendOrderApprovedCustomerEmail(orderId: string) {
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending order approved customer email:", err);
+    console.error("Error sending order approved customer email");
   }
 }
 
@@ -473,7 +474,7 @@ export async function sendOrderRejectedCustomerEmail(orderId: string) {
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending order rejected customer email:", err);
+    console.error("Error sending order rejected customer email");
   }
 }
 
@@ -544,7 +545,7 @@ export async function sendOrderReadyForPickupCustomerEmail(orderId: string) {
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending order ready for pickup email:", err);
+    console.error("Error sending order ready for pickup email");
   }
 }
 
@@ -615,6 +616,6 @@ export async function sendOrderDeliveredCustomerEmail(orderId: string) {
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending order delivered email:", err);
+    console.error("Error sending order delivered email");
   }
 }

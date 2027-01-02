@@ -82,7 +82,7 @@ async function getRestaurantContactDetails(adminClient: any): Promise<Restaurant
 
     return { name, address, phone, email };
   } catch (err) {
-    console.error("Error fetching restaurant contact details for email templates:", err);
+    console.error("Error fetching restaurant contact details for email templates");
     return defaultDetails;
   }
 }
@@ -114,8 +114,8 @@ async function isEmailAlreadySent(
     .maybeSingle();
 
   if (error) {
-    console.error("Error checking email idempotency:", error);
-    return false;
+    console.error("Email deduplication check failed", error.code);
+    return true;
   }
   return !!data;
 }
@@ -148,7 +148,7 @@ async function createEmailLog(
     .single();
 
   if (error) {
-    console.error("Failed to create email log:", error);
+    if (error.code !== "23505") console.error("Email claim failed", error.code);
     return null;
   }
   return data.id;
@@ -164,7 +164,7 @@ async function updateEmailLog(
   messageId?: string,
   errorMessage?: string
 ) {
-  await adminClient
+  const { error } = await adminClient
     .from("email_logs")
     .update({
       status,
@@ -173,6 +173,7 @@ async function updateEmailLog(
       sent_at: status === "sent" ? new Date().toISOString() : null
     })
     .eq("id", logId);
+  if (error) console.error("Email acknowledgement write failed", error.code);
 }
 
 /**
@@ -231,7 +232,7 @@ export async function sendReservationRequestReceivedCustomerEmail(reservationId:
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending reservation customer pending email:", err);
+    console.error("Error sending reservation customer pending email");
   }
 }
 
@@ -305,7 +306,7 @@ export async function sendReservationNewAdminEmail(reservationId: string) {
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending reservation admin new email:", err);
+    console.error("Error sending reservation admin new email");
   }
 }
 
@@ -367,7 +368,7 @@ export async function sendReservationConfirmedCustomerEmail(reservationId: strin
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending reservation customer confirmed email:", err);
+    console.error("Error sending reservation customer confirmed email");
   }
 }
 
@@ -427,7 +428,7 @@ export async function sendReservationRejectedCustomerEmail(reservationId: string
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending reservation customer rejected email:", err);
+    console.error("Error sending reservation customer rejected email");
   }
 }
 
@@ -487,6 +488,6 @@ export async function sendReservationCancelledCustomerEmail(reservationId: strin
       await updateEmailLog(adminClient, logId, "failed", undefined, result.errorMessage);
     }
   } catch (err: any) {
-    console.error("Error sending reservation customer cancelled email:", err);
+    console.error("Error sending reservation customer cancelled email");
   }
 }

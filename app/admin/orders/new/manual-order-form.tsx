@@ -57,6 +57,12 @@ export default function ManualOrderForm({menu,categories,full,user}:{menu:Item[]
   const dine=d.mode==='dine_in',delivery=d.mode==='delivery',phone=d.mode==='phone'
   const patch=(fields:Partial<Draft>)=>{set(old=>({...old,...fields}));warn('');notify('')}
   const count=d.lines.reduce((a,l)=>a+l.quantity,0)
+  useEffect(()=>{
+    if(!count&&!held.length&&!busy&&!uncertain)return
+    function protectDraft(event:BeforeUnloadEvent){event.preventDefault();event.returnValue=true}
+    window.addEventListener('beforeunload',protectDraft)
+    return ()=>window.removeEventListener('beforeunload',protectDraft)
+  },[count,held.length,busy,uncertain])
   const byId=new Map(menu.map(i=>[i.id,i]))
   const items=menu.filter(i=>(!category||i.category_id===category)&&
     (i.name_en+' '+i.name_pl).toLowerCase().includes(search.trim().toLowerCase()))
@@ -136,9 +142,10 @@ export default function ManualOrderForm({menu,categories,full,user}:{menu:Item[]
       if(res.reference||res.error!=='save'){
         try{sessionStorage.removeItem(receiptKey)}catch{}
       }
-      freeze(false)
+      freeze(!res.reference&&res.error==='save')
       if(!res.reference){
-        if(res.error==='table'){open('tables');warn(t('Table changed. Select again.','Wybierz stolik ponownie.'))}
+        if(res.error==='save')warn(t('Save unconfirmed. Retry this same ticket.','Brak potwierdzenia. Ponów ten sam bilet.'))
+        else if(res.error==='table'){open('tables');warn(t('Table changed. Select again.','Wybierz stolik ponownie.'))}
         else if(res.error==='price'){router.refresh();open(null);retry(n=>n+1);warn(t('Check the updated total','Sprawdź nową kwotę'))}
         else warn(res.error==='invalid'?t('Check contact details and quantities','Sprawdź dane i ilości'):t('Could not save. Check the order and retry.','Nie zapisano. Sprawdź zamówienie.'))
         return

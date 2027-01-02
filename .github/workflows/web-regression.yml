@@ -34,6 +34,40 @@ jobs:
           EMAIL_ACTION_TOKEN_SECRET: build-only
           RESERVATION_IP_HASH_SECRET: build-only
 
+  next-candidate:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/launch-readiness-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install --package-lock-only --ignore-scripts --save-exact next@15.5.31
+      - run: npm ci
+      - run: node --test
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only
+          SUPABASE_SERVICE_ROLE_KEY: build-only
+          CONTACT_IP_HASH_SECRET: build-only
+          ORDER_IP_HASH_SECRET: build-only
+          EMAIL_ACTION_TOKEN_SECRET: build-only
+          RESERVATION_IP_HASH_SECRET: build-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next-candidate
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 3
+
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 5

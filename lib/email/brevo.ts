@@ -44,9 +44,10 @@ export async function sendEmailViaBrevo(payload: SendEmailPayload): Promise<Send
   }
 
   try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    const signal = AbortSignal.timeout(payload.timeoutMs ?? 8000);
+    const post = () => fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
-      ...(payload.timeoutMs ? {signal: AbortSignal.timeout(payload.timeoutMs)} : {}),
+      signal,
       headers: {
         "api-key": apiKey,
         "content-type": "application/json",
@@ -76,9 +77,18 @@ export async function sendEmailViaBrevo(payload: SendEmailPayload): Promise<Send
     });
 
 
+    let response = await post();
+    // Retry a single explicit short refusal within the original timeout budget.
+    if (response.status === 429) {
+      const delay = response.headers.get("retry-after");
+      if (delay === "0" || delay === "1") {
+        await response.body?.cancel();
+        await new Promise(resolve => setTimeout(resolve, Number(delay) * 1000));
+        if (!signal.aborted) response = await post();
+      }
+    }
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      const errorMsg = errorData.message || `HTTP error ${response.status}: ${response.statusText}`;
+      const errorMsg = "Mail provider returned HTTP " + response.status;
       return {
         success: false,
         retryable: response.status === 429 || response.status >= 500,
@@ -94,7 +104,7 @@ export async function sendEmailViaBrevo(payload: SendEmailPayload): Promise<Send
   } catch (err: any) {
     return {
       success: false,
-      errorMessage: err.message || "An unexpected error occurred during SMTP call."
+      errorMessage: "Mail acknowledgement unavailable. Check delivery before retrying."
     };
   }
 }

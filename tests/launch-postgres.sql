@@ -56,4 +56,15 @@ begin
  if not exists(select from public.orders where payment_method='cash_at_table' and payment_status='paid')
    or (select count(*) from public.team_audit)<>1 then raise exception 'Missing tender or audit'; end if;
 end $$;
+create table public.email_logs(entity_type text,entity_id uuid,template_key text,recipient_email text,status text);
+\ir ../supabase/migrations/20270101212000_mail_claims.sql
+do $ declare k text; id uuid:=gen_random_uuid(); begin
+ foreach k in array array['reservation','order'] loop
+   insert into public.email_logs values(k,id,'pending','test@example.invalid','failed'),(k,id,'pending','test@example.invalid','queued');
+   begin
+     insert into public.email_logs values(k,id,'pending','test@example.invalid','sent');
+     raise exception 'Duplicate claim accepted';
+   exception when unique_violation then null; end;
+ end loop;
+end $;
 rollback;

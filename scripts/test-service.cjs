@@ -324,6 +324,23 @@ async function test() {
     { menu_item_id: item.id, quantity: 21 },
   ], 'takeaway'), /Maximum|50/i)
 
+  // Concurrent, distinct intents exercise the real server validation and pricing
+  // with isolated in-memory dependencies. This is not a database capacity test.
+  for(const size of [5,15,30]){
+    const before=rows.orders.length
+    const timings=[]
+    const accepted=await Promise.all(Array.from({length:size},async()=>{
+      const start=performance.now()
+      const receipt=await ok(create({...pickup,displayed_total_grosz:5400,idempotency_key:randomUUID()}))
+      timings.push(performance.now()-start)
+      return receipt.id
+    }))
+    assert.equal(new Set(accepted).size,size)
+    assert.equal(rows.orders.length-before,size)
+    assert.equal(rows.orders.slice(before).reduce((n,r)=>n+Math.round(r.total_amount*100),0),5400*size)
+    assert.equal(rows.order_items.filter(r=>accepted.includes(r.order_id)).length,size)
+    console.log('In-memory checkout burst',size,'p95 ms',timings.sort((a,b)=>a-b)[Math.ceil(.95*size)-1].toFixed(2))
+  }
   await ok(m.updateMenuItemAction(item.id, { is_available: false }))
   await assert.rejects(pricing.calculateOrderTotalServerSide(items, 'takeaway'), /unavailable/)
   for (const name of ['pending-admin', 'approved-kds', 'sendOrderApprovedCustomerEmail', 'sendOrderRejectedCustomerEmail', 'sendOrderDeliveredCustomerEmail', 'sendReservationConfirmedCustomerEmail', 'sendOrderReadyForPickupCustomerEmail']) {

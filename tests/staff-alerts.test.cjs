@@ -198,7 +198,7 @@ test('multi-transport dispatch supports Web Push and FCM, cross-device acknowled
     },
   };
 
-  const { dispatchEvent, dispatchOrderAcknowledged } = load('lib/push/dispatch-order-push.ts', {
+  const { dispatchEvent, dispatchOrderAcknowledged, notifyDriverHandoff } = load('lib/push/dispatch-order-push.ts', {
     '@/lib/supabase/admin': { createAdminClient: () => db },
     './subscriptions': {
       getActiveSubscriptionsForRoles: async () => devices,
@@ -258,6 +258,15 @@ test('multi-transport dispatch supports Web Push and FCM, cross-device acknowled
   assert.equal(sentFcm.at(-1).data.stopKinds,'pending-admin');
 
   // Unregistered FCM token gets automatically deactivated
+  const beforeHandoff=sentFcm.length
+  const webBefore=sentWeb.length
+  devices[1].preferences.delivery=true
+  await Promise.all([notifyDriverHandoff('ord-1','manager-2','assignment-1'),notifyDriverHandoff('ord-1','manager-2','assignment-1')])
+  assert.equal(sentFcm.length,beforeHandoff+1)
+  assert.equal(sentFcm.at(-1).data.continuous,false)
+  assert.equal(sentFcm.at(-1).data.entityStatus,'out_for_delivery')
+  assert.equal(sentWeb.length,webBefore)
+  assert.doesNotMatch(sentFcm.at(-1).data.body,/PRIVATE|Butter Chicken/)
   unregFcm = true;
   await dispatchEvent('ord-1', 'approved-kds', 0);
   assert.ok(deactivated.includes('android-b'));

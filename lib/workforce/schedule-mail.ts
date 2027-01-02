@@ -6,7 +6,8 @@ import {local,type Row} from './model'
 
 type Database=ReturnType<typeof createAdminClient>
 type Change={before:Row|null;after:Row}
-const url='https://delhi-delicious.vercel.app/admin/workforce?tab=schedule'
+import {getSiteUrl} from '@/lib/seo/site-url'
+const url=getSiteUrl()+'/admin/workforce?tab=schedule'
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const day=(s:string)=>s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4)
 function range(r:Row){
@@ -49,8 +50,15 @@ export async function dispatchScheduleEmails(db:Database,site:string,rows:Row[])
  if(!queue.length)return
  if(!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL){console.warn('Schedule email configuration missing');return}
  const table=()=>db.from('workforce_notices')
- const {data:history,error}=await table().select('key,recipient,created_at,delivered').eq('site',site).like('key','mail-%').gte('created_at',new Date(now-86400000).toISOString())
- if(error||!history)throw Error('storage')
+ const history:{key:string;recipient:string;created_at:string;delivered:boolean|null}[]=[]
+ for(;;){
+   const {data:page,error}=await table().select('key,recipient,created_at,delivered').eq('site',site)
+     .like('key','mail-%').gte('created_at',new Date(now-86400000).toISOString())
+     .order('key').order('recipient').range(history.length,history.length+499)
+   if(error||!page)throw Error('storage')
+   history.push(...page)
+   if(page.length<500)break
+ }
  const jobs=queue.flatMap(n=>{
    const id=n.employee!,prefix='mail-'+n.version+'-'
    const attempts=history.filter(h=>h.recipient===id&&h.key.startsWith(prefix)&&!h.key.endsWith('-retry')).sort((a,b)=>b.key.localeCompare(a.key))

@@ -104,10 +104,11 @@ export async function deliver(
   kind: Kind,
   id: string,
   slot: number,
-  msg: Message
+  msg: Message,
+  assignment?:string
 ): Promise<boolean> {
   const db = createAdminClient();
-  const key = [kind, id, slot, sub.id].join(':');
+  const key = [kind, id, assignment??slot, sub.id].join(':');
   const alertKey = buildAlertKey(kind, id);
   const transport = sub.transport || (sub.fcm_token ? 'fcm' : 'webpush');
   if(msg.action==='STOP_ALARM'&&(transport!=='fcm'||!sub.fcm_token))return false
@@ -274,6 +275,26 @@ export async function deliver(
   await logs().update({ status: 'sent', sent_at: sentIso }).eq('id', log.id).eq('status','queued');
   await updateSubscriptionLastUsed(sub.id);
   return true;
+}
+
+// A reassignment during delivery is a one-off message, never a pickup alarm.
+export async function notifyDriverHandoff(id:string,target:string,assignment:string){
+  const db=createAdminClient()
+  const subs=await getActiveSubscriptionsForRoles([],'drive')
+  const {data,error}=await db.from('orders').select('id,reference_code')
+    .eq('id',id).eq('assigned_driver_id',target).eq('order_type','delivery')
+    .eq('status','out_for_delivery').maybeSingle()
+  if(error)throw error
+  if(!data)return {sent:0,failed:0}
+  const recipients=subs.filter(s=>s.user_id===target&&eligible(normalize(s.preferences||{}),'delivery-ready',0))
+  const results=await Promise.allSettled(recipients.map(sub=>deliver(sub,'delivery-ready',id,0,{
+    title:'Delivery assigned / Przydzielono dostawę',
+    body:'Open dispatch to review the active delivery. / Sprawdź aktywną dostawę.',
+    orderNumber:data.reference_code,clickPath:'/admin/delivery',entityStatus:'out_for_delivery',
+    continuous:false
+  },assignment)))
+  const sent=results.filter(r=>r.status==='fulfilled'&&r.value).length
+  return {sent,failed:results.length-sent}
 }
 
 export async function dispatchEvent(
