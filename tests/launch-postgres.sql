@@ -58,7 +58,7 @@ begin
 end $$;
 create table public.email_logs(entity_type text,entity_id uuid,template_key text,recipient_email text,status text);
 \ir ../supabase/migrations/20270101212000_mail_claims.sql
-do $ declare k text; id uuid:=gen_random_uuid(); begin
+do $$ declare k text; id uuid:=gen_random_uuid(); begin
  foreach k in array array['reservation','order'] loop
    insert into public.email_logs values(k,id,'pending','test@example.invalid','failed'),(k,id,'pending','test@example.invalid','queued');
    begin
@@ -66,5 +66,85 @@ do $ declare k text; id uuid:=gen_random_uuid(); begin
      raise exception 'Duplicate claim accepted';
    exception when unique_violation then null; end;
  end loop;
-end $;
+end $$;
+alter table reservations add column id uuid;
+alter table table_service add column id uuid, add column state text;
+create table alert_jobs(due_at timestamptz,kind text,started_at timestamptz,entity_id uuid);
+create table workforce_sites(enabled boolean,next_run timestamptz);
+create table alert_runtime(nonce uuid,last_run timestamptz,requested_at timestamptz);
+create table push_subscriptions(is_active boolean,preferences jsonb,transport text);
+create schema net;
+create table public.mock_http(ticket uuid);
+create function net.http_post(url text,body jsonb,timeout_milliseconds int) returns void language sql as $$
+ insert into public.mock_http values ((body->>'ticket')::uuid)
+$$;
+create function public.wake_staff_alerts() returns void language plpgsql as $$
+DECLARE
+  ticket uuid;
+  base_url text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.alert_jobs WHERE due_at <= now()) THEN
+    RETURN;
+  END IF;
+
+  DELETE FROM public.alert_jobs j
+  WHERE due_at <= now() AND (
+    (kind IN ('order-cancelled', 'reservation-cancelled', 'test', 'order-acknowledged')
+      AND started_at < now() - interval '3 minutes')
+    OR (kind = 'reservation'
+      AND (started_at < now() - interval '15 minutes'
+           OR NOT EXISTS (SELECT 1 FROM public.reservations r WHERE r.id = j.entity_id AND r.status = 'pending')))
+    OR (kind = 'pending-admin'
+      AND NOT EXISTS (SELECT 1 FROM public.orders o WHERE o.id = j.entity_id AND o.status = 'pending'))
+    OR (kind = 'approved-kds'
+      AND (started_at < now() - interval '60 minutes'
+           OR NOT EXISTS (SELECT 1 FROM public.orders o WHERE o.id = j.entity_id AND o.status = 'approved')))
+    OR (kind = 'delivery-ready'
+      AND (started_at < now() - interval '60 minutes'
+           OR NOT EXISTS (SELECT 1 FROM public.orders o WHERE o.id = j.entity_id AND o.status = 'ready_for_pickup')))
+    OR (kind = 'table-service'
+      AND (started_at < now() - interval '30 minutes'
+           OR NOT EXISTS (SELECT 1 FROM public.table_service ts WHERE ts.id = j.entity_id AND ts.state = 'waiting')))
+  );
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.push_subscriptions
+    WHERE is_active AND (preferences ? 'version' OR transport = 'fcm')
+  ) OR NOT EXISTS (SELECT 1 FROM public.alert_jobs WHERE due_at <= now()) THEN
+    RETURN;
+  END IF;
+
+  UPDATE public.alert_runtime
+  SET nonce = gen_random_uuid(), requested_at = now()
+  WHERE nonce IS NULL OR requested_at < now() - interval '25 seconds'
+  RETURNING nonce INTO ticket;
+
+  IF ticket IS NULL THEN
+    RETURN;
+  END IF;
+
+  -- Until custom domain DNS cutover is verified, keep scheduler webhook pinned to APP_BASE_URL / live Vercel endpoint
+  base_url := 'https://delhi-delicious.vercel.app';
+
+  PERFORM net.http_post(
+    url := rtrim(base_url, '/') || '/api/staff-alerts',
+    body := jsonb_build_object('ticket', ticket),
+    timeout_milliseconds := 25000
+  );
+END
+$$;
+\ir ../supabase/migrations/20270101211000_workforce_wake.sql
+insert into alert_runtime default values;
+select wake_staff_alerts();
+do $$ begin
+ if exists(select from mock_http) then raise exception 'Unexpected idle request'; end if;
+ insert into workforce_sites values(true,now());
+ perform wake_staff_alerts();
+ perform wake_staff_alerts();
+ if (select count(*) from mock_http)<>1 then raise exception 'Quiet wake missing or duplicated'; end if;
+end $$;
+\if :{?disposable_ci}
+commit;
+\else
 rollback;
+\endif
