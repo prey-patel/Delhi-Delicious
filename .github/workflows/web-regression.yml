@@ -1,0 +1,128 @@
+name: Web regression
+on:
+  push:
+    branches: [main, fix/launch-readiness-20270101]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only
+          SUPABASE_SERVICE_ROLE_KEY: build-only
+          CONTACT_IP_HASH_SECRET: build-only
+          ORDER_IP_HASH_SECRET: build-only
+          EMAIL_ACTION_TOKEN_SECRET: build-only
+          RESERVATION_IP_HASH_SECRET: build-only
+
+  next-candidate:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/launch-readiness-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install --package-lock-only --ignore-scripts --save-exact next@15.5.31
+      - name: Record reproducible dependency changes
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'), cp=require('node:child_process'), crypto=require('node:crypto')
+          for (const name of ['package.json','package-lock.json']) {
+            const content=fs.readFileSync(name,'utf8')
+            const base=JSON.parse(cp.execFileSync('git',['show','HEAD:'+name],{encoding:'utf8'}))
+            const updated=JSON.parse(content)
+            const a=base.packages||base, b=updated.packages||updated
+            for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
+              if(JSON.stringify(a[k])!==JSON.stringify(b[k]))console.log('LOCK_CHANGE '+JSON.stringify([name,k,b[k]??null]))
+            }
+            console.log('LOCK_DIGEST '+name+' '+crypto.createHash('sha256').update(content).digest('hex'))
+          }
+          JS
+      - run: npm ci
+      - run: node --test
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only
+          SUPABASE_SERVICE_ROLE_KEY: build-only
+          CONTACT_IP_HASH_SECRET: build-only
+          ORDER_IP_HASH_SECRET: build-only
+          EMAIL_ACTION_TOKEN_SECRET: build-only
+          RESERVATION_IP_HASH_SECRET: build-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next-candidate
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 3
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable
+          POSTGRES_DB: dd_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 4s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: psql -h localhost -U postgres -d dd_fixture -v disposable_ci=1 -f tests/launch-postgres.sql
+        env:
+          PGPASSWORD: disposable
+      - name: Race 30 reservations and restore the synthetic database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          db() { docker exec -i "$PG_CONTAINER" "$@"; }
+          db psql -U postgres -v ON_ERROR_STOP=1 -d dd_fixture <<'SQL'
+          create function public.try_booking() returns void language plpgsql as $$
+          begin
+            insert into reservations(table_id,status,reservation_start_at,reservation_end_at)
+            values ('00000000-0000-0000-0000-000000000001','confirmed','2030-01-01 10:00+00','2030-01-01 12:00+00');
+          exception when exclusion_violation then null;
+          end $$;
+          SQL
+          echo 'select public.try_booking();' | db sh -c 'cat >/tmp/book.sql'
+          db pgbench -U postgres -n -c 30 -j 4 -t 1 -f /tmp/book.sql dd_fixture
+          db pg_dump -U postgres -Fc dd_fixture > "$RUNNER_TEMP/synthetic.dump"
+          db createdb -U postgres dd_restore
+          db pg_restore -U postgres -d dd_restore --exit-on-error < "$RUNNER_TEMP/synthetic.dump"
+          for name in dd_fixture dd_restore; do
+            test "$(db psql -U postgres -d "$name" -Atc "select count(*) from reservations where table_id='00000000-0000-0000-0000-000000000001'")" = 1
+            test "$(db psql -U postgres -d "$name" -Atc "select count(*) from orders where payment_status='paid'")" = 1
+            test "$(db psql -U postgres -d "$name" -Atc "select count(*) from email_logs")" = 4
+          done

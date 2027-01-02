@@ -1,3 +1,5 @@
+import {getPublicSystemSettings} from '@/lib/supabase/settings';
+import {restaurant} from '@/config/restaurant';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
@@ -16,11 +18,12 @@ export default async function PrivacyPolicyPage({ params }: Props) {
   setRequestLocale(locale);
 
   const isPl = locale === 'pl';
-  const currentDate = new Date().toLocaleDateString(isPl ? 'pl-PL' : 'en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const settings = await getPublicSystemSettings();
+  const business = settings.restaurant_name || restaurant.name;
+  const address = settings.restaurant_full_address || restaurant.address;
+  const email = settings.restaurant_email || restaurant.email;
+  const phone = settings.restaurant_phone || restaurant.phone;
+  const operator = process.env.RESTAURANT_LEGAL_OPERATOR?.trim();
 
   return (
     <PageTransition>
@@ -31,7 +34,7 @@ export default async function PrivacyPolicyPage({ params }: Props) {
           </h1>
           <div className="h-[1px] w-24 bg-primary/30" />
           <p className="text-xs text-muted-foreground">
-            {isPl ? `Ostatnia aktualizacja: ${currentDate}` : `Last updated: ${currentDate}`}
+            {business} · {address}
           </p>
         </div>
 
@@ -40,7 +43,7 @@ export default async function PrivacyPolicyPage({ params }: Props) {
             // Polish Version (Polityka Prywatności - RODO)
             <>
               <p className="text-foreground">
-                Niniejsza Polityka Prywatności określa zasady przetwarzania i ochrony danych osobowych osób korzystających z serwisu internetowego oraz usług Namaste Indian Restaurant.
+                Niniejsza Polityka Prywatności określa zasady przetwarzania i ochrony danych osobowych osób korzystających z serwisu internetowego oraz usług {business}.
               </p>
 
               <section className="space-y-2">
@@ -48,10 +51,10 @@ export default async function PrivacyPolicyPage({ params }: Props) {
                   1. Administrator Danych Osobowych (ADO)
                 </h2>
                 <p>
-                  Administratorem Państwa danych osobowych jest <strong>LOUNGE AND LUXURY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ</strong> z siedzibą pod adresem: ul. Warszawska 1/3, 06-400 Ciechanów, Polska, wpisana do Rejestru Przedsiębiorców Krajowego Rejestru Sądowego pod numerem KRS: <strong>0001236476</strong>, posiadająca NIP: <strong>5662043347</strong> oraz REGON: <strong>544558643</strong>.
+                  <strong>{operator || business}</strong> · {address}
                 </p>
                 <p>
-                  W sprawach związanych z ochroną danych osobowych mogą Państwo skontaktować się z nami drogą mailową pod adresem: <a href="mailto:namasteadmin.pl@gmail.com" className="text-primary hover:underline">namasteadmin.pl@gmail.com</a> lub telefonicznie: <strong>511984331</strong>.
+                  W sprawach związanych z ochroną danych osobowych mogą Państwo skontaktować się z nami drogą mailową pod adresem: <a href={"mailto:"+email} className="text-primary hover:underline">{email}</a> lub telefonicznie: <strong>{phone}</strong>.
                 </p>
               </section>
 
@@ -138,7 +141,7 @@ export default async function PrivacyPolicyPage({ params }: Props) {
             // English Version (Privacy Policy - GDPR)
             <>
               <p className="text-foreground">
-                This Privacy Policy defines the rules for processing and protecting personal data of users accessing the website and ordering services of Namaste Indian Restaurant.
+                This Privacy Policy defines the rules for processing and protecting personal data of users accessing the website and ordering services of {business}.
               </p>
 
               <section className="space-y-2">
@@ -146,10 +149,10 @@ export default async function PrivacyPolicyPage({ params }: Props) {
                   1. Data Controller
                 </h2>
                 <p>
-                  The controller of your personal data is <strong>LOUNGE AND LUXURY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ</strong> with its registered office at: ul. Warszawska 1/3, 06-400 Ciechanów, Poland, registered in the Register of Entrepreneurs of the National Court Register under KRS number: <strong>0001236476</strong>, NIP: <strong>5662043347</strong>, and REGON: <strong>544558643</strong>.
+                  <strong>{operator || business}</strong> · {address}
                 </p>
                 <p>
-                  In all matters regarding personal data protection, you can contact us via email at: <a href="mailto:namasteadmin.pl@gmail.com" className="text-primary hover:underline">namasteadmin.pl@gmail.com</a> or by phone: <strong>511984331</strong>.
+                  In all matters regarding personal data protection, you can contact us via email at: <a href={"mailto:"+email} className="text-primary hover:underline">{email}</a> or by phone: <strong>{phone}</strong>.
                 </p>
               </section>
 

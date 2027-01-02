@@ -204,11 +204,13 @@ export default function TablesManagement({
     });
   };
 
+  const [tender,setTender]=useState('recorded')
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
     message: string;
-    onConfirm: () => void;
+    settlement?:boolean;
+    onConfirm: (method:string) => void;
     confirmText?: string;
     cancelText?: string;
     variant?: 'danger' | 'warning' | 'primary';
@@ -217,11 +219,13 @@ export default function TablesManagement({
   const showConfirm = (options: {
     title: string;
     message: string;
-    onConfirm: () => void;
+    settlement?:boolean;
+    onConfirm: (method:string) => void;
     confirmText?: string;
     cancelText?: string;
     variant?: 'danger' | 'warning' | 'primary';
   }) => {
+    setTender('recorded');
     setConfirmModal({
       isOpen: true,
       ...options
@@ -252,8 +256,9 @@ export default function TablesManagement({
       message: pl ? 'Czy wszystkie zamówienia przy stoliku #'+tableNumber+' zostały opłacone? Zamkniesz sesję i oznaczysz zamówienia jako opłacone.' : 'Payment received for every order at table #'+tableNumber+'? This closes the session and marks orders paid.',
       confirmText: pl ? 'Opłacono · zamknij' : 'Paid · close table',
       variant: 'primary',
-      onConfirm: async () => {
-        const result=await closeTableSessionAction(sessionId, expectedOrderIds); if(!result.success)setError(result.error || 'Please retry');
+      settlement:expectedOrderIds.length>0,
+      onConfirm: async method => {
+        const result=await closeTableSessionAction(sessionId, expectedOrderIds,method); if(!result.success)setError(result.error || 'Please retry');
       }
     });
   };
@@ -751,6 +756,14 @@ export default function TablesManagement({
             <p className="text-xs text-muted-foreground font-sans leading-relaxed">
               {confirmModal.message}
             </p>
+            {confirmModal.settlement&&<label className="block my-3 space-y-1 text-sm font-medium">
+  {pl?'Płatność za nieopłacone zamówienia':'Payment received for unpaid orders'}
+  <select value={tender} onChange={e=>setTender(e.target.value)} className="block mt-2 w-full min-h-11 rounded-xl border bg-white text-stone-900 px-3">
+    <option value="recorded">{pl?'Zgodnie z zamówieniami':'Keep each recorded method'}</option>
+    <option value="cash_at_table">{pl?'Wszystko gotówką':'All cash'}</option>
+    <option value="card_at_table">{pl?'Wszystko kartą':'All card'}</option>
+  </select>
+</label>}
 
             <div className="flex justify-end gap-3 border-t border-border pt-4">
               <Button
@@ -765,7 +778,7 @@ export default function TablesManagement({
                 onClick={() => {
                   const onConf = confirmModal.onConfirm;
                   setConfirmModal(null);
-                  startTransition(onConf);
+                  startTransition(()=>onConf(tender));
                 }}
                 className={`text-white font-bold text-[10px] uppercase tracking-wider py-1.5 px-6 h-auto ${
                   confirmModal.variant === 'danger'

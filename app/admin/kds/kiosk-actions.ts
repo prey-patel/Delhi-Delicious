@@ -49,13 +49,14 @@ export async function setKioskPinAction(rawPin: string): Promise<{ success: bool
     }
 
     try {
-      await db.from('admin_audit_logs').insert({
-        actor_id: userId,
+      const {error:auditError}=await db.from('admin_activity_logs').insert({
+        admin_id: userId,
         action: 'kiosk_pin_updated',
-        metadata: { updatedAt: nowIso },
+        details: { updatedAt: nowIso },
       });
+      if(auditError) console.error('[Kiosk PIN] Audit write failed',auditError.code);
     } catch {
-      // Optional audit log insert must not block PIN update
+      console.error('[Kiosk PIN] Audit unavailable');
     }
 
     return { success: true };
@@ -77,11 +78,11 @@ export async function verifyKioskExitAction(input: {
     const secret =
       process.env.ORDER_IP_HASH_SECRET ||
       process.env.EMAIL_ACTION_TOKEN_SECRET ||
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      'kiosk-pin-fallback';
+      process.env.CONTACT_IP_HASH_SECRET;
+    if(!secret)return {unlocked:false,error:'Unlock service not configured.'};
 
     const rlId = hashRateLimitIdentifier('kds_kiosk_unlock', secret, `kiosk:${actorUserId}:${ip}`);
-    const rate = await isRateLimited(rlId, 'kds_kiosk_unlock', 5, 300, { failClosed: false });
+    const rate = await isRateLimited(rlId, 'kds_kiosk_unlock', 5, 300, { failClosed: true });
     if (rate.limited) {
       return {
         unlocked: false,

@@ -1,4 +1,5 @@
 'use client';
+import {beginIntent,finishIntent} from '@/lib/orders/intent';
 
 import TrackingCode from '@/components/public/tracking-code';
 import { restaurant } from "@/config/restaurant";
@@ -534,6 +535,7 @@ export default function OrderingWorkflowClient({
       return;
     }
 
+    payload.idempotency_key=await beginIntent(payload,Math.round(estimatedTotal*100));
     const handleOfflineFallback = async () => {
       try {
         const basketDetails = basket.map(b => ({
@@ -575,8 +577,9 @@ export default function OrderingWorkflowClient({
     }
 
     try {
-      const res = await createOrderRequestAction({...payload,route_proof:orderType==='delivery'?deliveryFeeInfo?.routeProof:undefined});
+      const res = await createOrderRequestAction({...payload,displayed_total_grosz:Math.round(estimatedTotal*100),route_proof:orderType==='delivery'?deliveryFeeInfo?.routeProof:undefined});
       if (res.success && res.id && res.token) {
+        finishIntent(payload.idempotency_key);
         if(!preview)try {
           localStorage.setItem(historyKey,JSON.stringify([{time:Date.now(),lines:snapshot(basket)},...readHistory()].slice(0,5)));
         } catch {}
@@ -666,7 +669,7 @@ export default function OrderingWorkflowClient({
 
         {/* Title & Description */}
         <div className="space-y-2">
-          <h3 className="text-2xl font-serif font-black tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-100 uppercase">
+          <h3 className="text-2xl font-serif font-black tracking-wide text-amber-950 uppercase">
             {successData.isOffline 
               ? (locale === 'pl' ? 'Zamówienie w Kolejce' : 'Order Queued')
               : t('successTitle')}
@@ -862,7 +865,7 @@ export default function OrderingWorkflowClient({
  <Promotions pl={pl} channel={orderType}/>
  <FoodFilters items={items} pl={pl} value={filters} count={filtered.length} change={next=>{setFilters(next);setSelectedCategoryId(null);setQuery('')}}/>
  <div className="catalog-start" id="catalog-start">
- <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null);if(document.activeElement===e.target)document.getElementById('catalog-start')?.scrollIntoView()}}/></label>
+ <label className="find-dish"><Search size={20}/><input type="search" aria-label={pl?'Szukaj':'Search'} placeholder={pl?'Szukaj dania lub składnika':'Search dishes or ingredients'} value={query} onChange={e=>{setQuery(e.target.value);setSelectedCategoryId(null)}}/></label>
  <DishPicker items={filtered} categories={categories} basket={basket} pl={pl} query={query} selected={selectedCategoryId} filter={filterDishes} add={handleAddToBasket} remove={handleDecreaseQuantity} save={saveDish} review={reviewBasket} total={estimatedTotal} phone={restaurantInfo.phone}/>
  </div></div>
       ) : (

@@ -71,6 +71,8 @@ export async function sendService(raw:z.infer<typeof input>){
     if(!(await tickets(visit)).some(o=>!['cancelled','rejected'].includes(o.status))) return false
     details={rating:request.rating,note:request.note}
   }else{
+    const assisting=visit && (kind==='waiter'||kind==='bill') && await readVisit(token,visit)
+    if(!assisting){
     const now=getWarsawParts()
     const day=now.dateStr
     const yDay=addDaysWarsaw(day,-1)
@@ -104,9 +106,10 @@ export async function sendService(raw:z.infer<typeof input>){
       return ySlots.some(s=>isTimeInWindow(time,s.open_time,s.close_time,true))
     })()
     if(!todayOpen&&!yesterdayCarryover) return false
+    }
     if(kind==='bill'){
       if(!visit||!request.bill) return false
-      const current=await readVisit(token,visit)
+      const current=assisting||await readVisit(token,visit)
       if(!current) return false
       const bill=calculateBill(current.orders,request.bill)
       if(!bill.valid||bill.total!==request.total||bill.ids.join()!==request.ids?.join()) return false

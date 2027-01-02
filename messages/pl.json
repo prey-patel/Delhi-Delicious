@@ -218,10 +218,6 @@
       "new": "Nowość"
     }
   },
-  "reservations": {
-    "title": "Rezerwacja Stolika",
-    "phaseNotice": "Zarezerwuj stolik online i otrzymaj potwierdzenie bezpośrednio od naszego zespołu."
-  },
   "legal": {
     "draftTitle": "Informacje Prawne",
     "draftDesc": "Prosimy o zapoznanie się z poniższymi zasadami i regulaminem restauracji."
@@ -312,6 +308,7 @@
     }
   },
   "reservations": {
+    "phaseNotice": "Zarezerwuj stolik online i otrzymaj potwierdzenie bezpośrednio od naszego zespołu.",
     "title": "Zarezerwuj Stolik",
     "subtitle": "Wyślij prośbę o rezerwację stolika. Nasz zespół skontaktuje się z Tobą w celu potwierdzenia.",
     "nameLabel": "Imię i Nazwisko",

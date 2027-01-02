@@ -6,7 +6,7 @@ function compile(file,load=require){
 }
 const model=compile('model'),sent=[]
 let result={success:true}
-const mail=compile('schedule-mail',n=>n==='server-only'?{}:n==='./model'?model:n==='@/lib/email/brevo'?{sendEmailViaBrevo:async payload=>{sent.push(payload);return result}}:require(n))
+const mail=compile('schedule-mail',n=>n==='@/lib/seo/site-url'?{getSiteUrl:()=> 'https://example.invalid'}:n==='server-only'?{}:n==='./model'?model:n==='@/lib/email/brevo'?{sendEmailViaBrevo:async payload=>{sent.push(payload);return result}}:require(n))
 const now=Date.now(),a=model.instant('2027-01-02T22:00'),hour=3600000
 const shift={employee:'A',start:a,end:a+3*hour,reason:'PRIVATE',breakMinutes:15}
 const version={kind:'plan_version',id:'version',created:now,changes:[
@@ -36,7 +36,7 @@ test('mock queue skips old publications, inactive and unconfirmed accounts, dedu
  const history=[]
  let active=true,confirmed=true
  const db={auth:{admin:{getUserById:async()=>({data:{user:{email:'a@example.org',email_confirmed_at:confirmed?'yes':null}}})}},from:()=>({
- select(){return this},eq(){return this},like(){return this},gte:async()=>({data:history.slice()}),
+ select(){return this},eq(){return this},like(){return this},gte(){return this},order(){return this},range:async(a,b)=>({data:history.slice(a,b+1)}),
  maybeSingle:async()=>({data:active?{full_name:'Alex'}:null}),
  upsert(r){return {select:async()=>{if(history.some(h=>h.key===r.key))return {data:[]};history.push({...r,created_at:new Date().toISOString()});return {data:[r]}}}},
  insert:async r=>{history.push(r);return {}},update(v){const q={eq(k,x){if(k==='key')Object.assign(history.find(h=>h.key===x),v);return q}};return q}

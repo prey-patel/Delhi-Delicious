@@ -874,7 +874,7 @@ export default function SettingsClient({
                 <div className="border border-border p-4 rounded-lg flex items-center justify-between bg-muted/5">
                   <div className="space-y-0.5">
                     <span className="text-xs font-bold text-foreground uppercase tracking-wider block">Kitchen Busy Mode</span>
-                    <span className="text-[10px] text-muted-foreground">Toggle delayed order timers when kitchen is backlogged.</span>
+                    <span className="text-[10px] text-muted-foreground">Show the estimated extra wait on the order and table pages. Confirmed times stay unchanged.</span>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input 

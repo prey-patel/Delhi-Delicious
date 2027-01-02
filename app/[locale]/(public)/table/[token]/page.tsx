@@ -1,3 +1,4 @@
+import {KitchenNotice} from '@/components/public/kitchen-notice';
 import React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -75,7 +76,7 @@ export default async function TableOrderingPage({ params }: Props) {
   const [{ data: opStatus }, { data: holidays }, { data: serviceHours }, { data: activeSession }, { categories, items }] = await Promise.all([
     adminClient
       .from('operational_status')
-      .select('dine_in_ordering_enabled, dine_in_status')
+      .select('dine_in_ordering_enabled, dine_in_status, kitchen_busy_mode, estimated_delay_minutes')
       .single(),
     adminClient
       .from('holiday_closures')
@@ -208,6 +209,7 @@ export default async function TableOrderingPage({ params }: Props) {
       </section>
 
       <SectionContainer className="py-6">
+        <KitchenNotice status={opStatus} pl={locale==='pl'}/>
         <DineInOrderClient
           table={{
             id: table.id,

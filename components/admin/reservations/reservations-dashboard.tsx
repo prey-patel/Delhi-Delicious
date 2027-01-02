@@ -108,7 +108,6 @@ export default function ReservationsDashboard({ initialReservations, tables, met
         'postgres_changes',
         { event: '*', schema: 'public', table: 'reservations' },
         (payload) => {
-          console.log('[Realtime] Reservation event payload:', payload);
           if (payload.eventType === 'UPDATE') {
             const updatedRes = payload.new as Reservation;
             latestReservationUpdates.current[updatedRes.id] = {

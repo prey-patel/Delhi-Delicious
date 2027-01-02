@@ -737,7 +737,7 @@ export default function DeliveryDispatchBoard({
       <h1>{pl?'Dostawy':'Delivery'}</h1>
       <div>
         {lastUpdated&&<small>{t('lastUpdated')} {lastUpdated.toLocaleTimeString('pl-PL',{timeZone:'Europe/Warsaw'})}</small>}
-        <span className="folio-live" data-live={isConnected}>{isConnected?t('live'):t('reconnecting')}</span>
+        <span className="folio-live" data-live={isConnected}>{isConnected?(pl?'Połączono':'Connected'):t('reconnecting')}</span>
         <button onClick={toggleTheme} aria-label={pl?'Zmień motyw':'Change theme'}>{isLight?<Moon size={18}/>:<Sun size={18}/>}</button>
       </div>
     </header>

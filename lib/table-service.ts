@@ -16,15 +16,32 @@ export function calculateBill(orders:Ticket[], bill:Bill) {
   const n=bill.mode==='together'?1:bill.people
   if(!Number.isInteger(n)||n<1||n>30) throw Error('Invalid party size')
   const shares:number[]=Array(n).fill(0)
-  const units=open.flatMap(o=>(o.order_items||[]).flatMap(line=>
+  const units=open.flatMap(o=>{
+    const group=(o.order_items||[]).flatMap(line=>
     Array.from({length:line.quantity},(_,i)=>{
       const key=line.id+'-'+i
       const seat=bill.mode==='items'?bill.seats[key]??0:0
       if(!Number.isInteger(seat)||seat<0||seat>=n) throw Error('Invalid seat')
       const price=Math.round(Number(line.unit_price)*100)
-      shares[seat]+=price
       return {key,seat,price,en:line.item_name_en,pl:line.item_name_pl}
-    })))
+    }))
+    // Apportion each round independently. Stable ties keep the client and server
+    // in agreement even if Postgres returns lines in a different order.
+    const gross=group.reduce((sum,u)=>sum+u.price,0)
+    const due=Math.round(Number(o.total_amount)*100)
+    if(due>=0 && due<gross && group.every(u=>u.price>=0 && Number.isSafeInteger(u.price*due))){
+      const ranked=group.map(u=>({u,remainder:(u.price*due)%gross}))
+        .sort((a,b)=>b.remainder-a.remainder || (a.u.key<b.u.key?-1:a.u.key>b.u.key?1:0))
+      let remaining=due
+      for(const u of group){
+        u.price=Math.floor(u.price*due/gross)
+        remaining-=u.price
+      }
+      for(let i=0;i<remaining;i++) ranked[i].u.price++
+    }
+    for(const u of group) shares[u.seat]+=u.price
+    return group
+  })
   const byItem=units.length>0 && shares.reduce((a,b)=>a+b,0)===total
   if(bill.mode!=='items') for(let i=0;i<n;i++) shares[i]=Math.floor(total/n)+(i<total%n?1:0)
   return {total,shares,units,byItem,ids:open.map(o=>o.id).sort(),

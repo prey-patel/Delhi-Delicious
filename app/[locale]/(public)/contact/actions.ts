@@ -19,7 +19,7 @@ function sanitizeString(str: string): string {
 
 /**
  * Server Action to handle secure contact form submissions.
- * Implements Zod validation, input sanitization, IP hashing with salt, rate-limiting, and Turnstile placeholder.
+ * Implements Zod validation, input sanitization, IP hashing with salt, rate-limiting, and optional Turnstile verification.
  */
 export async function submitContactInquiry(
   prevState: any,
@@ -94,12 +94,19 @@ export async function submitContactInquiry(
 
     const adminClient = createAdminClient();
 
-    // 5. Cloudflare Turnstile Verification Placeholder
-    // Note: In future production integrations, Turnstile validation should be performed here by calling
-    // the Cloudflare verification endpoint: https://challenges.cloudflare.com/turnstile/v0/siteverify
-    // using fetch with Turnstile secret keys.
-    if (formData.turnstileToken) {
-      console.log('Turnstile token received (placeholder check):', formData.turnstileToken);
+    // Do not accept client claims without a server-side challenge check.
+    const secret=process.env.TURNSTILE_SECRET_KEY
+    if(secret||process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY){
+      const token=formData.turnstileToken
+      if(!secret||!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY||typeof token!=='string'||!token||token.length>2048)
+        return {success:false,error:'challenge'}
+      const result=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
+        method:'POST',cache:'no-store',signal:AbortSignal.timeout(6000),
+        body:new URLSearchParams({secret,response:token})
+      })
+      const challenge=result.ok?await result.json():null
+      if(challenge?.success!==true||challenge.action!=='contact'||(process.env.TURNSTILE_HOSTNAME&&challenge.hostname!==process.env.TURNSTILE_HOSTNAME))
+        return {success:false,error:'challenge'}
     }
 
     // 6. DB Insertion using secure Server-Only Client

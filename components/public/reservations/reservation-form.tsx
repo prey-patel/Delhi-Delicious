@@ -1,5 +1,6 @@
 'use client';
 
+import {getWarsawDateStr,addDaysWarsaw} from '@/lib/time/warsaw';
 import TrackingCode from '@/components/public/tracking-code';
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -48,7 +49,15 @@ export default function ReservationForm({ locale, maxGuests = 8, minDate, maxDat
   });
 
   // Generate date bounds in Europe/Warsaw
-  const todayStr = minDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' });
+  const [todayStr,setToday]=useState(minDate||getWarsawDateStr());
+  React.useEffect(()=>{
+    const update=()=>{if(!document.hidden)setToday(getWarsawDateStr())}
+    update()
+    const interval=setInterval(update,60000)
+    document.addEventListener('visibilitychange',update)
+    return ()=>{clearInterval(interval);document.removeEventListener('visibilitychange',update)}
+  },[])
+  const lastDay=minDate&&maxDate?addDaysWarsaw(todayStr,Math.round((Date.parse(maxDate)-Date.parse(minDate))/86400000)):maxDate
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,7 +219,7 @@ export default function ReservationForm({ locale, maxGuests = 8, minDate, maxDat
             id="reservation_date"
             type="date"
             min={todayStr}
-            max={maxDate}
+            max={lastDay}
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required
@@ -270,7 +279,7 @@ export default function ReservationForm({ locale, maxGuests = 8, minDate, maxDat
             id="occasion"
             value={occasion}
             onChange={(e) => setOccasion(e.target.value)}
-            className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors cursor-pointer"
+            className="w-full bg-white border border-primary/10 rounded px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors cursor-pointer"
           >
             <option value="">--</option>
             {occasions.map((occ) => (
@@ -293,7 +302,7 @@ export default function ReservationForm({ locale, maxGuests = 8, minDate, maxDat
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
           placeholder={locale === 'pl' ? 'np. stolik przy oknie, krzesełko dla dziecka' : 'e.g. table near window, high chair for baby'}
-          className="w-full bg-[#070B1E] border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors resize-none"
+          className="w-full bg-white border border-primary/10 rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/40 transition-colors resize-none"
         />
       </div>
 
@@ -306,7 +315,7 @@ export default function ReservationForm({ locale, maxGuests = 8, minDate, maxDat
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
             required
-            className="mt-1 h-4 w-4 rounded border-primary/20 bg-[#070B1E] text-primary focus:ring-primary/40"
+            className="mt-1 h-4 w-4 rounded border-primary/20 bg-white text-primary focus:ring-primary/40"
           />
           <span>
             {t('consentLabel')} *
@@ -314,6 +323,10 @@ export default function ReservationForm({ locale, maxGuests = 8, minDate, maxDat
         </label>
       </div>
 
+      <div className="flex flex-wrap gap-4 text-sm underline">
+        <Link target="_blank" rel="noopener noreferrer" href={'/'+locale+'/privacy-policy'}>{locale==='pl'?'Polityka prywatności':'Privacy policy'}</Link>
+        <Link target="_blank" rel="noopener noreferrer" href={'/'+locale+'/terms'}>{locale==='pl'?'Regulamin':'Terms'}</Link>
+      </div>
       {/* Pending status warning message */}
       <p className="text-[10px] text-primary/75 italic leading-relaxed text-center py-2 border-y border-primary/5">
         {t('pendingNotice')}

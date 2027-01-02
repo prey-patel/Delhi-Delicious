@@ -19,13 +19,9 @@ import OrderReviewForm from '@/components/public/order/order-review-form';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Track Order Request | Delhi Delicious',
-  robots: {
-    index: false,
-    follow: false,
-  },
-};
+export async function generateMetadata({params}:{params:Promise<{locale:string}>}):Promise<Metadata>{
+  return {title:(await params).locale==='pl'?'Status zamówienia | Delhi Delicious':'Track Order Request | Delhi Delicious',robots:{index:false,follow:false}}
+}
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -281,7 +277,7 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
                 order.status === 'approved' || order.status === 'confirmed' || order.status === 'completed'
                   ? 'bg-green-500/5 border-green-500/20 text-green-400/95' 
                   : order.status === 'rejected' 
-                  ? 'bg-red-500/5 border-red-500/20 text-red-400/95' 
+                  ? 'bg-red-500/5 border-red-500/20 text-red-800/95' 
                   : order.status === 'cancelled' 
                   ? 'bg-orange-500/5 border-orange-500/20 text-orange-400/95' 
                   : 'bg-primary/5 border-primary/25 text-primary/95'
@@ -314,8 +310,8 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
                   }`}>
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
                       isOverdue
-                        ? 'bg-red-500/10 border border-red-500/20 text-red-400'
-                        : 'bg-amber-500/10 border border-amber-500/20 text-amber-400'
+                        ? 'bg-red-500/10 border border-red-500/20 text-red-800'
+                        : 'bg-amber-500/10 border border-amber-500/20 text-amber-800'
                     }`}>
                       <Clock className="w-5 h-5" />
                     </div>
@@ -327,7 +323,7 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
                         {locale === 'pl' ? `około ${etaTimeStr}` : `around ${etaTimeStr}`}
                       </span>
                       <span className={`text-[10px] block mt-0.5 ${
-                        isOverdue ? 'text-red-400' : 'text-muted-foreground/60'
+                        isOverdue ? 'text-red-800' : 'text-muted-foreground/60'
                       }`}>
                         {isOverdue
                           ? (locale === 'pl' ? 'Czas szacowany upłynął — zamówienie może być opóźnione.' : 'Estimated time has passed — order may be delayed.')
@@ -365,7 +361,7 @@ export default async function OrderStatusPage({ params, searchParams }: Props) {
               {/* Rejection / Cancellation Reason (If available) */}
               {order.status === 'rejected' && order.rejection_reason && (
                 <div className="p-4 rounded border border-red-500/25 bg-red-500/5 text-xs text-red-300/90 space-y-1">
-                  <span className="font-bold uppercase tracking-wider text-[9px] block text-red-400">
+                  <span className="font-bold uppercase tracking-wider text-[9px] block text-red-800">
                     {locale === 'pl' ? 'Powód odrzucenia:' : 'Reason for rejection:'}
                   </span>
                   <p className="italic font-light">&quot;{order.rejection_reason}&quot;</p>

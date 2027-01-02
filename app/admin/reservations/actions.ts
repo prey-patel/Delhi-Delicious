@@ -79,6 +79,7 @@ export async function confirmReservationAction(id: string, tableId?: string | nu
       .maybeSingle();
 
     if (updateError) {
+      if(updateError.code==='23P01') return {success:false,error:'This table is already booked for that time. Choose another table or time. / Stolik jest już zarezerwowany. Wybierz inny stolik lub godzinę.'};
       console.error(updateError);
       throw new Error('Database update failed');
     }
@@ -127,6 +128,7 @@ export async function rejectReservationAction(id: string, reason?: string | null
       .maybeSingle();
 
     if (updateError) {
+      if(updateError.code==='23P01') return {success:false,error:'This table is already booked for that time. Choose another table or time. / Stolik jest już zarezerwowany. Wybierz inny stolik lub godzinę.'};
       console.error(updateError);
       throw new Error('Database update failed');
     }
@@ -175,6 +177,7 @@ export async function cancelReservationAction(id: string, reason?: string | null
       .maybeSingle();
 
     if (updateError) {
+      if(updateError.code==='23P01') return {success:false,error:'This table is already booked for that time. Choose another table or time. / Stolik jest już zarezerwowany. Wybierz inny stolik lub godzinę.'};
       console.error(updateError);
       throw new Error('Database update failed');
     }
@@ -220,6 +223,7 @@ export async function completeReservationAction(id: string) {
       .maybeSingle();
 
     if (updateError) {
+      if(updateError.code==='23P01') return {success:false,error:'This table is already booked for that time. Choose another table or time. / Stolik jest już zarezerwowany. Wybierz inny stolik lub godzinę.'};
       console.error(updateError);
       throw new Error('Database update failed');
     }
@@ -258,6 +262,7 @@ export async function markNoShowAction(id: string) {
       .maybeSingle();
 
     if (updateError) {
+      if(updateError.code==='23P01') return {success:false,error:'This table is already booked for that time. Choose another table or time. / Stolik jest już zarezerwowany. Wybierz inny stolik lub godzinę.'};
       console.error(updateError);
       throw new Error('Database update failed');
     }
@@ -298,6 +303,7 @@ export async function assignReservationTableAction(id: string, tableId: string) 
       .maybeSingle();
 
     if (updateError) {
+      if(updateError.code==='23P01') return {success:false,error:'This table is already booked for that time. Choose another table or time. / Stolik jest już zarezerwowany. Wybierz inny stolik lub godzinę.'};
       console.error(updateError);
       throw new Error('Database table assignment failed');
     }
@@ -327,6 +333,7 @@ export async function removeReservationTableAction(id: string) {
       .eq('id', id);
 
     if (updateError) {
+      if(updateError.code==='23P01') return {success:false,error:'This table is already booked for that time. Choose another table or time. / Stolik jest już zarezerwowany. Wybierz inny stolik lub godzinę.'};
       console.error(updateError);
       throw new Error('Database table removal failed');
     }

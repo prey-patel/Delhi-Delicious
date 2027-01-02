@@ -138,9 +138,10 @@ export async function regenerateQrTokenAction(id: string) {
   }
 }
 
-export async function closeTableSessionAction(sessionId: string, expectedOrderIds?: string[]) {
+export async function closeTableSessionAction(sessionId: string, expectedOrderIds?: string[], method='recorded') {
   try {
-    await validateTableAccess();
+    const actor=await validateTableAccess();
+    z.enum(['recorded','cash_at_table','card_at_table']).parse(method);
     const adminClient = createAdminClient();
 
     const { data: activeOrders, error: checkErr } = await adminClient
@@ -176,16 +177,12 @@ export async function closeTableSessionAction(sessionId: string, expectedOrderId
       }
     }
 
-    const rpcArgs = Array.isArray(expectedOrderIds)
-      ? { p_visit: sessionId, p_expected_order_ids: expectedOrderIds }
-      : { p_visit: sessionId };
-
-    let { error } = await adminClient.rpc('settle_dining_visit', rpcArgs);
-    if (error && (error.code === 'PGRST202' || error.message?.includes('p_expected_order_ids'))) {
-      const retry = await adminClient.rpc('settle_dining_visit', { p_visit: sessionId });
-      error = retry.error;
-    }
-
+    const expected=expectedOrderIds ?? (activeOrders||[])
+      .filter(o=>o.payment_status!=='paid').map(o=>o.id).sort()
+    const args={p_visit:sessionId,p_expected_order_ids:expected}
+    const {error}=method==='recorded'
+      ? await adminClient.rpc('settle_dining_visit',args)
+      : await adminClient.rpc('settle_dining_tender',{...args,p_method:method,p_actor:actor})
     if (error) return { success: false, error: error.message || 'Could not settle table' };
     revalidatePath('/admin/tables', 'layout');
     revalidatePath('/admin/orders', 'layout');

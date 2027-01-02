@@ -43,6 +43,16 @@ export interface PerformanceData {
   };
 }
 
+async function collectPages<T>(load:(start:number,end:number)=>PromiseLike<{data:T[]|null;error:unknown}>){
+  const all:T[]=[]
+  for(;;){
+    const {data,error}=await load(all.length,all.length+499)
+    if(error||!data)throw error||Error('Report unavailable')
+    all.push(...data)
+    if(data.length<500)return all
+  }
+}
+
 export async function fetchPerformanceRawData(
   startDateUtc: string,
   endDateUtc: string,
@@ -66,41 +76,28 @@ export async function fetchPerformanceRawData(
       .lt("estimated_time", now),
   ]);
 
-  const liveActiveQueueSize = activeQueueRes.count || 0;
-  const liveOverdueCount = overdueRes.count || 0;
+  if(activeQueueRes.error||overdueRes.error||activeQueueRes.count==null||overdueRes.count==null)
+    throw Error('Live performance counts unavailable')
+  const liveActiveQueueSize=activeQueueRes.count
+  const liveOverdueCount=overdueRes.count
 
-  // 2. Fetch historical cohort data (based on created_at for orders)
-  const [ordersRes, reservationsRes] = await Promise.all([
-    adminClient
-      .from("orders")
-      .select("id, order_type, approved_at, preparing_at, ready_at, dispatched_at, completed_at, estimated_time, created_at")
-      .gte("created_at", startDateUtc)
-      .lte("created_at", endDateUtc),
-    adminClient
-      .from("reservations")
-      .select("id, status, created_at")
-      .gte("created_at", startDateUtc)
-      .lte("created_at", endDateUtc),
-  ]);
-
-  if (ordersRes.error) throw ordersRes.error;
-  if (reservationsRes.error) throw reservationsRes.error;
-
-  const orders = ordersRes.data || [];
-  const reservations = reservationsRes.data || [];
-
-  // 3. Fetch status transition events for reservation response times
-  let reservationEvents: any[] = [];
-  const resIds = reservations.map((r) => r.id);
-  if (resIds.length > 0) {
-    const { data: events, error: eventsErr } = await adminClient
-      .from("reservation_status_events")
-      .select("reservation_id, new_status, created_at")
-      .in("reservation_id", resIds)
-      .order("created_at", { ascending: true });
-    if (!eventsErr && events) {
-      reservationEvents = events;
-    }
+  // Order by a unique tie breaker and keep each filter below URL limits.
+  const [orders,reservations]=await Promise.all([
+    collectPages((start,end)=>adminClient.from('orders')
+      .select('id, order_type, approved_at, preparing_at, ready_at, dispatched_at, completed_at, estimated_time, created_at')
+      .gte('created_at',startDateUtc).lte('created_at',endDateUtc)
+      .order('created_at').order('id').range(start,end)),
+    collectPages((start,end)=>adminClient.from('reservations')
+      .select('id, status, created_at').gte('created_at',startDateUtc).lte('created_at',endDateUtc)
+      .order('created_at').order('id').range(start,end))
+  ])
+  const reservationEvents:any[]=[]
+  for(let offset=0;offset<reservations.length;offset+=80){
+    const ids=reservations.slice(offset,offset+80).map(r=>r.id)
+    const page=await collectPages((start,end)=>adminClient.from('reservation_status_events')
+      .select('id,reservation_id,new_status,created_at').in('reservation_id',ids)
+      .order('created_at').order('id').range(start,end))
+    reservationEvents.push(...page)
   }
 
   // Group events by reservation_id

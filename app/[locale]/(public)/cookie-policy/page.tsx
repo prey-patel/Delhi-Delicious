@@ -1,3 +1,5 @@
+import {getPublicSystemSettings} from '@/lib/supabase/settings';
+import {restaurant} from '@/config/restaurant';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { setRequestLocale } from 'next-intl/server';
 import PageTransition from '@/components/ui/page-transition';
@@ -16,11 +18,12 @@ export default async function CookiePolicyPage({ params }: Props) {
   setRequestLocale(locale);
 
   const isPl = locale === 'pl';
-  const currentDate = new Date().toLocaleDateString(isPl ? 'pl-PL' : 'en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const settings = await getPublicSystemSettings();
+  const business = settings.restaurant_name || restaurant.name;
+  const address = settings.restaurant_full_address || restaurant.address;
+  const email = settings.restaurant_email || restaurant.email;
+  const phone = settings.restaurant_phone || restaurant.phone;
+  const operator = process.env.RESTAURANT_LEGAL_OPERATOR?.trim();
 
   return (
     <PageTransition>
@@ -31,7 +34,7 @@ export default async function CookiePolicyPage({ params }: Props) {
           </h1>
           <div className="h-[1px] w-24 bg-primary/30" />
           <p className="text-xs text-muted-foreground">
-            {isPl ? `Ostatnia aktualizacja: ${currentDate}` : `Last updated: ${currentDate}`}
+            {business} · {address}
           </p>
         </div>
 
@@ -40,7 +43,7 @@ export default async function CookiePolicyPage({ params }: Props) {
             // Polish Version (Polityka Plików Cookies)
             <>
               <p className="text-foreground">
-                Niniejsza Polityka Cookies dotyczy serwisu internetowego Namaste Indian Restaurant, którego administratorem jest <strong>LOUNGE AND LUXURY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ</strong> z siedzibą w Ciechanowie przy ul. Warszawskiej 1/3 (KRS: 0001236476, NIP: 5662043347, REGON: 544558643).
+                Niniejsza polityka plików cookie dotyczy strony {business}. {operator}
               </p>
 
               <section className="space-y-2">
@@ -91,7 +94,7 @@ export default async function CookiePolicyPage({ params }: Props) {
             // English Version (Cookie Policy)
             <>
               <p className="text-foreground">
-                This Cookie Policy applies to the Namaste Indian Restaurant website, managed by <strong>LOUNGE AND LUXURY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ</strong> with its registered office in Ciechanów at ul. Warszawska 1/3 (KRS: 0001236476, NIP: 5662043347, REGON: 544558643).
+                This cookie policy applies to the {business} website. {operator}
               </p>
 
               <section className="space-y-2">

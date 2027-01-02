@@ -29,7 +29,16 @@ export async function assignDriver(id:string,target:string|null,previous:string|
   const {data,error}=await (previous?change.eq('assigned_driver_id',previous):change.is('assigned_driver_id',null))
     .select('id,status').maybeSingle();
   if(!data||error)return false;
-  await db.from('team_audit').insert({actor:actor.userId,event:'dispatch.assign',subject:id,details:{driver:target}});
+  const assignment=crypto.randomUUID()
+  const audit=await db.from('team_audit').insert({actor:actor.userId,event:'dispatch.assign',subject:id,details:{driver:target,previous,assignment}});
+  if(audit.error)console.warn('Dispatch assignment audit unavailable',audit.error.code)
+  if(target&&target!==previous&&data.status==='out_for_delivery'){
+    try{
+      const {notifyDriverHandoff}=await import('@/lib/push/dispatch-order-push')
+      const result=await notifyDriverHandoff(id,target,assignment)
+      if(!result.sent)console.warn('No driver device confirmed a handoff send',assignment)
+    }catch{console.warn('Driver handoff notification unavailable',assignment)}
+  }
   if(target && data.status==='ready_for_pickup'){
     const {dispatchOrderPush}=await import('@/lib/push/dispatch-order-push');
     await dispatchOrderPush(id,'delivery-ready').catch(()=>undefined);

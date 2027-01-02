@@ -52,6 +52,7 @@ export default function ServiceBoard() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<FloorFilter>('all');
+  const [tender,setTender]=useState('recorded')
   const [settleTarget, setSettleTarget] = useState<WaiterTableRow | null>(null);
 
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -221,7 +222,7 @@ export default function ServiceBoard() {
     setActionNotice(null);
 
     try {
-      const res = await closeTableSessionAction(settleTarget.session, settleTarget.unpaidOrderIds);
+      const res = await closeTableSessionAction(settleTarget.session, settleTarget.unpaidOrderIds,tender);
       if (!res.success) {
         setActionError(res.error || t('Could not settle table.', 'Nie udało się zamknąć stolika.'));
         return;
@@ -539,7 +540,7 @@ export default function ServiceBoard() {
                     <button
                       type="button"
                       disabled={Boolean(busyId) || !canSettleWaiterTable(r.row)}
-                      onClick={() => setSettleTarget(r.row)}
+                      onClick={()=>{setTender('recorded');setSettleTarget(r.row)}}
                       className="rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-xs font-bold text-white min-h-10 cursor-pointer disabled:opacity-50"
                       title={
                         !canSettleWaiterTable(r.row)
@@ -755,7 +756,7 @@ export default function ServiceBoard() {
                       <button
                         type="button"
                         disabled={Boolean(busyId) || !settleReady}
-                        onClick={() => setSettleTarget(row)}
+                        onClick={()=>{setTender('recorded');setSettleTarget(row)}}
                         className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-foreground hover:opacity-90 text-background font-bold text-xs py-2.5 px-3 min-h-10 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <CreditCard size={15} />
@@ -848,6 +849,14 @@ export default function ServiceBoard() {
                 </span>
               </div>
             </div>
+{settleTarget.unpaidOrderIds.length>0&&<label className="block my-3 space-y-1 text-sm font-medium">
+  {pl?'Płatność za nieopłacone zamówienia':'Payment received for unpaid orders'}
+  <select value={tender} onChange={e=>setTender(e.target.value)} className="block mt-2 w-full min-h-11 rounded-xl border bg-white text-stone-900 px-3">
+    <option value="recorded">{pl?'Zgodnie z zamówieniami':'Keep each recorded method'}</option>
+    <option value="cash_at_table">{pl?'Wszystko gotówką':'All cash'}</option>
+    <option value="card_at_table">{pl?'Wszystko kartą':'All card'}</option>
+  </select>
+</label>}
 
             <p className="text-xs text-muted-foreground leading-relaxed">
               {t(
