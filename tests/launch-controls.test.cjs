@@ -75,3 +75,17 @@ test('staff PIN audit, guest bot check and alert transport guard stay wired',()=
  assert.match(read('app/[locale]/(public)/contact/actions.ts'),/challenge.action!=='contact'/)
  assert.match(read('lib/push/dispatch-order-push.ts'),/STOP_ALARM.*transport.*fcm.*return false/)
 })
+
+test('busy notice is opt-in and reports only the configured additional wait',()=>{
+ const React=require('react')
+ const {renderToStaticMarkup}=require('react-dom/server')
+ const out={}
+ const code=ts.transpileModule(read('components/public/kitchen-notice.tsx'),{fileName:'notice.tsx',compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+ new Function('exports','require',code)(out,require)
+ const html=(status,pl=false)=>renderToStaticMarkup(React.createElement(out.KitchenNotice,{status,pl}))
+ assert.equal(html(null),'')
+ assert.equal(html({kitchen_busy_mode:false,estimated_delay_minutes:20}),'')
+ assert.match(html({kitchen_busy_mode:true,estimated_delay_minutes:20}),/20 min/)
+ assert.match(html({kitchen_busy_mode:true},true),/Kuchnia/)
+ assert.doesNotMatch(html({kitchen_busy_mode:true,estimated_delay_minutes:-1}),/-1/)
+})

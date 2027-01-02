@@ -40,7 +40,7 @@ export async function loadDesk(month?:string){
  manager&&enabled?db.from('order_status_events').select('changed_by,new_status',{count:'exact'}).gte('created_at',range[0]).lt('created_at',range[1]).not('changed_by','is',null).limit(1000):null
  ])
  return {siteLabel:site.label as string,me:actor.id,owner,manager,enabled,people:team,revision:site.revision as number,now,month:m,
- rows:allowed,restWarnings:restWarnings(allowed),draftRestWarnings:manager?restWarnings(plannedRows(rows)):[],policy:{...defaults,lat:coord("restaurant_latitude"),lon:coord("restaurant_longitude"),...allowed.find(r=>r.kind==='policy')},pay,
+ rows:allowed,restWarnings:restWarnings(allowed),draftRestWarnings:manager?restWarnings(plannedRows(rows)):[],policy:{...defaults,lat:owner?coord("restaurant_latitude"):0,lon:owner?coord("restaurant_longitude"):0,...allowed.find(r=>r.kind==='policy')},pay,
  alerts:notices(rows,people,now).filter(a=>a.recipient===actor.id).map(a=>a.label),
  audit:(log?.data??[]).map(({changes,...entry})=>({...entry,shiftChanges:Array.isArray(changes)?changes.filter(v=>v?.after?.kind==='shift').map(v=>({employee:v.after.employee,start:v.after.start,end:v.after.end,previousStart:v.before?.start,previousEnd:v.before?.end,previousEmployee:v.before?.employee,reason:v.after.reason,cancelled:!!v.after.cancelled})):[]})),sales:sales?.data?.paidRevenue??null,
  stats:stats?.data&&stats.data.length===stats.count?team.map(u=>({id:u.id,events:stats.data.filter(r=>r.changed_by===u.id).map(r=>String(r.new_status))})):null}

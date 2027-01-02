@@ -278,3 +278,13 @@ test('owner calendar counts submitted hours, applies date exceptions and hides t
  for(const label of ['09:00–22:00','Preferred','Unavailable','Not submitted','1 / 1','0 / 1'])assert.ok(html.includes(label),label)
  assert.ok(!render(false).includes('<table'))
 })
+
+test('only the policy editor receives the precise clock location',()=>{
+ for(const user of [worker,mgr,driver]){
+  const row=visible([p],user)[0]
+  assert.equal(row.lat,undefined)
+  assert.equal(row.lon,undefined)
+  assert.equal(row.secret,undefined)
+ }
+ assert.equal(visible([p],boss)[0].lat,52)
+})

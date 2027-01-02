@@ -323,7 +323,7 @@ export async function createDineInOrderAction(rawData: any) {
 
     // Prices and items are committed. Let Next keep these independent tasks alive
     // after returning the receipt instead of holding checkout open for providers.
-    after(async () => {
+    if(!(newOrder as {replayed?:boolean}).replayed) after(async () => {
       const results = await Promise.allSettled([
         sendOrderNewAdminEmail(newOrder.id),
         import('@/lib/push/dispatch-order-push').then(m => m.dispatchOrderPush(newOrder.id, 'approved-kds')),

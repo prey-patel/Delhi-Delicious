@@ -58,7 +58,7 @@ export function Promotions({pl,channel,initialOffers}:{pl:boolean;channel?:strin
  return <section aria-label={pl?'Oferty specjalne':'Specials and offers'} className={'offer-strip'+(channel?' compact':'')}>{visible.map(c=><Offer key={c.id} card={c} pl={pl} channel={channel}/>)}</section>
 }
 export function usePromotion(basket:{menuItem:{id:string};quantity:number}[],channel:string,phone:string,fee:number,pl:boolean){
- const [code,type]=useState(''),[quote,set]=useState<{key:string;result:OfferQuote|null}>()
+ const [code,type]=useState(''),[quote,set]=useState<{key:string;result:OfferQuote|null;stale?:boolean}>()
  const key=basket.length?JSON.stringify({channel,phone,code:code.trim(),fee,lines:basket.map(i=>({menu_item_id:i.menuItem.id,quantity:i.quantity}))}):''
  useEffect(()=>{
   if(!key)return
@@ -69,9 +69,10 @@ export function usePromotion(basket:{menuItem:{id:string};quantity:number}[],cha
    busy=true
    try{
     const r=await post(key,ctrl.signal)
-    const result=r.ok?await r.json():null
+    if(!r.ok)throw Error('Offer check unavailable')
+    const result=await r.json()
     if(!ctrl.signal.aborted)set({key,result})
-   }catch{if(!ctrl.signal.aborted)set({key,result:null})}finally{busy=false}
+   }catch{if(!ctrl.signal.aborted)set(prev=>({key,result:prev?.key===key?prev.result:null,stale:true}))}finally{busy=false}
   }
   const timer=setTimeout(refresh,320),retry=setInterval(refresh,30000)
   document.addEventListener('visibilitychange',refresh)
@@ -80,7 +81,8 @@ export function usePromotion(basket:{menuItem:{id:string};quantity:number}[],cha
  const current=quote?.key===key?quote?.result:undefined
  const discount=current?.discount||0
  const pending=!!key&&current===undefined
- const invalid=!!code.trim()&&!discount
- const message=pending?(pl?'Sprawdzamy oferty…':'Checking offers…'):current===null?(pl?'Nie można sprawdzić ofert.':'Offer check unavailable.'):discount?(pl?current?.pl:current?.en)+' · −'+cash(discount):invalid?(pl?'Kod nie pasuje do koszyka. Zmień lub usuń kod.':'Code not eligible. Change or remove the code.'):''
+ const stale=!!key&&quote?.key===key&&quote.stale===true
+ const invalid=(!!code.trim()&&!discount)||(stale&&discount>0)
+ const message=stale&&discount>0?(pl?'Ostatni rabat wymaga potwierdzenia. Spróbujemy ponownie.':'Waiting to reconfirm the last discount. Retrying automatically.'):pending?(pl?'Sprawdzamy oferty…':'Checking offers…'):current===null?(pl?'Nie można sprawdzić ofert.':'Offer check unavailable.'):discount?(pl?current?.pl:current?.en)+' · −'+cash(discount):invalid?(pl?'Kod nie pasuje do koszyka. Zmień lub usuń kod.':'Code not eligible. Change or remove the code.'):''
  return {discount,code,pending,invalid,message,field:<div className="offer-code"><label>{pl?'Kod promocyjny':'Promo code'}<input value={code} autoComplete="off" maxLength={30} onChange={e=>type(e.target.value.toUpperCase())} placeholder={pl?'Opcjonalnie':'Optional'}/></label><div role="status">{message}</div></div>}
 }

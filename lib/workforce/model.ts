@@ -574,7 +574,13 @@ export function visible(rows:Row[],actor:Person){
    if(r.kind==='open_shift')return manager||r.state==='open'&&r.role===actor.role
    if(r.kind==='plan_draft'||r.kind==='plan_version'||r.kind==='staffing'||r.kind==='template')return manager
    return manager||r.employee===actor.id||r.target===actor.id||['post','period'].includes(r.kind)
- }).map(({secret,hash,salt,...r})=>r)
+ }).map(({secret,hash,salt,...r})=>{
+   if(!owner&&r.kind==='policy'){
+     const {lat,lon,...publicPolicy}=r
+     return publicPolicy
+   }
+   return r
+ })
 }
 export function notices(rows:Row[],people:Person[],now:number){
  const p=rows.find(r=>r.kind==='policy')

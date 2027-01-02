@@ -196,8 +196,7 @@ export default function ContactMap({ address, phone, coordinates, locale }: Cont
 
           <div className="text-[10px] text-muted-foreground/60 italic font-mono pt-2">
             {locale === 'pl'
-              ? 'Współrzędne zostaną zweryfikowane w bazie danych. / Coordinates validation pending in settings.'
-              : 'Coordinates validation pending in database system settings.'}
+              ? 'Wybierz mapę powyżej, aby wyznaczyć trasę.' : 'Choose a map above for directions.'}
           </div>
         </div>
       </GoldFrame>

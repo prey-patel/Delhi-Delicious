@@ -9,7 +9,7 @@ import { getPublicOpeningHours } from '@/lib/public/opening-hours';
 async function fetchOrderCatalogStatic() {
   const adminClient = createAdminClient();
   const [opStatusRes, packagingRulesRes, menuItemPackagingRulesRes] = await Promise.all([
-    adminClient.from('operational_status').select('delivery_enabled, takeaway_enabled').single(),
+    adminClient.from('operational_status').select('delivery_enabled, takeaway_enabled, kitchen_busy_mode, estimated_delay_minutes').single(),
     adminClient
       .from('packaging_fee_rules')
       .select('id, fee_type, name_pl, name_en, amount, applies_to_delivery, applies_to_takeaway, applies_to_dine_in, is_active')

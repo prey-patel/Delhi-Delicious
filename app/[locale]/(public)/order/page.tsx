@@ -1,3 +1,4 @@
+import {KitchenNotice} from '@/components/public/kitchen-notice';
 import { pageMetadata } from '@/lib/seo/metadata';
 import { restaurant } from "@/config/restaurant";
 import React from 'react';
@@ -39,6 +40,7 @@ export default async function PublicOrderPage({ params }: Props) {
   return (
     <PageTransition>
       <SectionContainer className="dd-shop">
+        <KitchenNotice status={opStatus} pl={locale==='pl'}/>
         <OrderingWorkflowClient routingConfigured={Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.ROUTING_PROVIDER_API_KEY)} preview={preview}
           categories={categories}
           items={availableItems}
