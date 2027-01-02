@@ -56,7 +56,7 @@ export default function MaintenanceScreen({
         <div className="flex items-center gap-3">
           <div className="relative w-10 h-10 rounded-full overflow-hidden border border-[#C5A880]/30 bg-[#0A192F] shadow-lg flex items-center justify-center p-1">
             <Image
-              src="/images/logo.png"
+              src="/images/logo.webp"
               alt="Delhi Delicious Logo"
               width={36}
               height={36}
@@ -115,7 +115,7 @@ export default function MaintenanceScreen({
         <div className="relative mb-6">
           <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-[#0F2642] to-[#0A192F] border border-[#C5A880]/40 flex items-center justify-center shadow-2xl p-4">
             <Image
-              src="/images/logo.png"
+              src="/images/logo.webp"
               alt="Delhi Delicious"
               width={72}
               height={72}

@@ -1,4 +1,5 @@
 'use client';
+import {beginIntent,finishIntent} from '@/lib/orders/intent';
 
 import {Promotions,usePromotion} from '../promotions'
 import TrackingCode from '@/components/public/tracking-code';
@@ -264,9 +265,11 @@ export default function DineInOrderClient({
       idempotency_key: idempotencyKey
     };
 
+    payload.idempotency_key=await beginIntent(payload,payload.displayed_total_grosz);
     try {
       const res = await createDineInOrderAction(payload);
       if (res.success && res.id) {
+        finishIntent(payload.idempotency_key);
         if(res.referenceCode&&res.token)setLatest({code:res.referenceCode,url:'/'+locale+'/order/status?id='+res.id+'&token='+res.token});
         // Reset idempotency key for the next order in the session
         setAccepted(false);

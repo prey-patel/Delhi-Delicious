@@ -197,14 +197,6 @@ export async function createDineInOrderAction(rawData: any) {
       }
     }
 
-    // 6. Manage Active Table Session
-    const { data: tableSessionId, error: visitError } = await adminClient.rpc('join_dining_visit', {
-      p_table: table.id, p_token: data.table_qr_token,
-      p_expected: data.table_session_id || null, p_name: data.customer_name
-    });
-    if (visitError || !tableSessionId) return { success: false, error: data.source_language === 'pl'
-      ? 'Sprawdź sesję stolika. Zeskanuj kod ponownie.' : 'Check your table session. Please scan the QR code again.' };
-
     // 7. Server-side Pricing Recalculation
     const pricingResult = await calculateOrderTotalServerSide(
       data.items.map(i => ({ menu_item_id: i.menu_item_id, quantity: i.quantity })),
@@ -218,6 +210,14 @@ export async function createDineInOrderAction(rawData: any) {
     const finalAmount=(Math.round(pricingResult.itemsSubtotal*100)-offer.discount)/100
     if(data.displayed_total_grosz!==undefined && data.displayed_total_grosz!==Math.round(finalAmount*100))
       return {success:false,error:data.source_language==='pl'?'Cena uległa zmianie. Odśwież menu i sprawdź koszyk.':'The total changed. Refresh the menu and review your basket.'}
+    // 6. Manage Active Table Session
+    const { data: tableSessionId, error: visitError } = await adminClient.rpc('join_dining_visit', {
+      p_table: table.id, p_token: data.table_qr_token,
+      p_expected: data.table_session_id || null, p_name: data.customer_name
+    });
+    if (visitError || !tableSessionId) return { success: false, error: data.source_language === 'pl'
+      ? 'Sprawdź sesję stolika. Zeskanuj kod ponownie.' : 'Check your table session. Please scan the QR code again.' };
+
     const sanitizedCustomerNotes = data.customer_notes
       ? data.customer_notes.replace(/<[^>]*>/g, '')
       : null;

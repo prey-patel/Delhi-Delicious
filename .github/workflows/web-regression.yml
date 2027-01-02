@@ -26,3 +26,30 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only
+          SUPABASE_SERVICE_ROLE_KEY: build-only
+          CONTACT_IP_HASH_SECRET: build-only
+          ORDER_IP_HASH_SECRET: build-only
+          EMAIL_ACTION_TOKEN_SECRET: build-only
+          RESERVATION_IP_HASH_SECRET: build-only
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable
+          POSTGRES_DB: dd_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 4s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: psql -h localhost -U postgres -d dd_fixture -f tests/launch-postgres.sql
+        env:
+          PGPASSWORD: disposable

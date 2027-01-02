@@ -49,6 +49,7 @@ const groups = [
     {href:a.performance,icon:Activity,label:['Performance','Wydajność']},
     {href:'/admin/workforce',icon:CalendarDays,label:['Workforce','Czas pracy']},
     {href:a.users,icon:Users,label:['Team & roles','Zespół i role']},
+    {href:'/admin/promotions',icon:Star,label:['Promotions & specials','Promocje']},
     {href:a.settings.root,icon:Settings,label:['Settings','Ustawienia']},
   ]}
 ];

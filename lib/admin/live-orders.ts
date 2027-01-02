@@ -1,3 +1,4 @@
+import {getWarsawDateStr,getWarsawDayUtcBounds} from '../time/warsaw'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // Use the caller's authenticated client for both server rendering and live updates.
@@ -12,8 +13,7 @@ const deliveryFields = `
 ` as const
 
 export async function loadDeliveryOrders(db: SupabaseClient, driverId?: string) {
-  const todayStart = new Date()
-  todayStart.setHours(0, 0, 0, 0)
+  const todayStart=getWarsawDayUtcBounds(getWarsawDateStr()).startUtcIso
   const deliveries = () => {
     const query = db.from('orders').select(deliveryFields).eq('order_type','delivery')
     return driverId ? query.eq('assigned_driver_id',driverId) : query
@@ -22,7 +22,7 @@ export async function loadDeliveryOrders(db: SupabaseClient, driverId?: string) 
     deliveries().in('status', ['ready_for_pickup', 'out_for_delivery'])
       .order('ready_at', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: true }),
-    driverId ? Promise.resolve({data:[],error:null}) : deliveries().eq('status', 'completed').gte('completed_at', todayStart.toISOString())
+    driverId ? Promise.resolve({data:[],error:null}) : deliveries().eq('status', 'completed').gte('completed_at', todayStart)
       .order('completed_at', { ascending: false }).limit(50),
   ])
   if (active.error || completed.error) throw active.error || completed.error

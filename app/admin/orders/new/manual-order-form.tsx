@@ -1,10 +1,11 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
+import {useRouter} from 'next/navigation'
 import {useLocale} from 'next-intl'
 import {ShoppingBag,Utensils,Phone,Truck,Search,Plus,Minus,X,Pause,Clock3,ChevronRight,Check,SlidersHorizontal,Banknote,CreditCard,Columns2,ShoppingBasket} from 'lucide-react'
 import {menuName} from '@/lib/admin/menu-name'
 import {blank,addDish,tender,type Draft,type Mode,type Table,type Tender} from './pos'
-import {listTables,findCustomer,quoteOrder,createManualOrderAction} from './actions'
+import {recoverReceipt,listTables,findCustomer,quoteOrder,createManualOrderAction} from './actions'
 
 type Category={id:string;name_en:string;name_pl:string}
 type Item=Category&{price:number|string;is_available:boolean;category_id:string}
@@ -14,15 +15,34 @@ type Held={draft:Draft;time:number;ticket:string}
 const modes=[['takeaway',ShoppingBag,'Takeaway','Na wynos'],['dine_in',Utensils,'Dine-in','Na miejscu'],
   ['phone',Phone,'Telephone','Telefon'],['delivery',Truck,'Delivery','Dostawa']] as const
 
-export default function ManualOrderForm({menu,categories,full}:{menu:Item[];categories:Category[];full:boolean;user:string}){
+export default function ManualOrderForm({menu,categories,full,user}:{menu:Item[];categories:Category[];full:boolean;user:string}){
   const locale=useLocale(),pl=locale==='pl'
   const t=(en:string,pol:string)=>pl?pol:en
   const label=(c:Category)=>menuName(locale,c.name_en,c.name_pl)
   const money=(n:number)=>n.toLocaleString(pl?'pl-PL':'en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł'
   const initial:Mode=full?'takeaway':'dine_in'
   const [d,set]=useState(()=>blank(initial))
+  const router=useRouter()
+  useEffect(()=>{
+    let last=Date.now()
+    const refreshMenu=()=>{
+      if(!document.hidden&&Date.now()-last>=60000){
+        last=Date.now()
+        router.refresh()
+      }
+    }
+    const timer=setInterval(refreshMenu,120000)
+    window.addEventListener('focus',refreshMenu)
+    document.addEventListener('visibilitychange',refreshMenu)
+    return ()=>{clearInterval(timer);window.removeEventListener('focus',refreshMenu);document.removeEventListener('visibilitychange',refreshMenu)}
+  },[router])
   const ticket=useRef(''), locked=useRef(false)
   const [busy,setBusy]=useState(false),[uncertain,freeze]=useState(false)
+  const receiptKey='dd:pending-pos:'+user
+  const [lost,setLost]=useState('')
+  useEffect(()=>{
+    try{setLost(sessionStorage.getItem(receiptKey)||'')}catch{}
+  },[receiptKey])
   const [held,hold]=useState<Held[]>([])
   const [panel,show]=useState<Panel>(null),[index,select]=useState(0)
   const [tables,updateTables]=useState<Table[]|null>(null)
@@ -106,16 +126,20 @@ export default function ManualOrderForm({menu,categories,full}:{menu:Item[];cate
     return !!q
   }
   async function send(paid:boolean){
-    if(locked.current||!ready()||!q||(paid&&!pay))return
+    if(lost||locked.current||!ready()||!q||(paid&&!pay))return
     locked.current=true;setBusy(true);warn('')
     ticket.current ||= crypto.randomUUID()
+    try{sessionStorage.setItem(receiptKey,ticket.current)}catch{}
     try{
       const res=await createManualOrderAction({...d,ticket:ticket.current,expected:q.total,proof:q.proof,
         paid,method,received,portion})
+      if(res.reference||res.error!=='save'){
+        try{sessionStorage.removeItem(receiptKey)}catch{}
+      }
       freeze(false)
       if(!res.reference){
         if(res.error==='table'){open('tables');warn(t('Table changed. Select again.','Wybierz stolik ponownie.'))}
-        else if(res.error==='price'){open(null);retry(n=>n+1);warn(t('Check the updated total','Sprawdź nową kwotę'))}
+        else if(res.error==='price'){router.refresh();open(null);retry(n=>n+1);warn(t('Check the updated total','Sprawdź nową kwotę'))}
         else warn(res.error==='invalid'?t('Check contact details and quantities','Sprawdź dane i ilości'):t('Could not save. Check the order and retry.','Nie zapisano. Sprawdź zamówienie.'))
         return
       }
@@ -145,6 +169,16 @@ export default function ManualOrderForm({menu,categories,full}:{menu:Item[];cate
         }}><Icon size={18}/>{t(en,pol)}</button>)}</nav>
       <button className="p-held" disabled={busy||uncertain} onClick={()=>open('held')}><Clock3 size={17}/>{t('Held','Wstrzymane')} · {held.length}</button>
     </header>
+    {lost&&<div role="alert" className="p-error">
+      {t('Previous ticket has no confirmed receipt. Check before ordering again.','Poprzednie zamówienie nie ma potwierdzenia. Sprawdź przed ponowieniem.')}
+      <button onClick={async()=>{
+        const reference=await recoverReceipt(lost).catch(()=>null)
+        if(!reference){warn(t('Check the orders board before resubmitting.','Sprawdź listę zamówień przed ponowieniem.'));return}
+        try{if(sessionStorage.getItem(receiptKey)===lost)sessionStorage.removeItem(receiptKey)}catch{}
+        setLost('');notify(reference+' · '+t('Already submitted','Już wysłano'))
+      }}>{t('Check receipt','Sprawdź potwierdzenie')}</button>
+      <button onClick={()=>{try{if(sessionStorage.getItem(receiptKey)===lost)sessionStorage.removeItem(receiptKey)}catch{};setLost('')}}>{t('Checked manually','Sprawdzono ręcznie')}</button>
+    </div>}
     {notice&&<div className="p-success" role="status"><Check size={18}/>{notice}</div>}
     <div className="p-work">
       <fieldset className="p-catalog" disabled={busy||uncertain}>

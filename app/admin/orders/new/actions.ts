@@ -45,7 +45,7 @@ export async function listTables():Promise<Table[]>{
 
 export async function findCustomer(raw:string){
   const actor=await authorize('phone')
-  const phone=z.string().max(25).parse(raw).replace(/\D/g,'').replace(/^48(\d{9})$/,'$1')
+  const phone=z.string().max(25).parse(raw).replace(/\D/g,'').replace(/^(?:00)?48(\d{9})$/,'$1')
   if(!/^\d{9,15}$/.test(phone))return null
   const db=createAdminClient()
   const {data,error}=await db.rpc('pos_customer',{p_phone:phone}).maybeSingle()
@@ -145,4 +145,14 @@ export async function createManualOrderAction(raw:unknown){
   })
   for(const path of ['/admin/orders','/admin/kds','/admin/tables'])revalidatePath(path)
   return {reference:data.reference_code,replayed:data.replayed} as const
+}
+
+// Look up a lost response only within the authenticated staff member's namespace.
+export async function recoverReceipt(raw:unknown){
+  const actor=await requirePermission('pos','pos_table')
+  const ticket=z.string().uuid().parse(raw)
+  const {data,error}=await createAdminClient().from('orders').select('reference_code')
+    .eq('created_by_admin_id',actor.userId).eq('idempotency_key','pos:'+actor.userId+':'+ticket).maybeSingle()
+  if(error)throw Error('Receipt unavailable')
+  return data?.reference_code??null
 }

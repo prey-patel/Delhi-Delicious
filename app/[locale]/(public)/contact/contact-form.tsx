@@ -1,5 +1,6 @@
 'use client';
 
+import Script from 'next/script';
 import React, { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
@@ -16,6 +17,12 @@ export default function ContactForm({ locale }: ContactFormProps) {
   const t = useTranslations('contact');
   const [isPending, startTransition] = useTransition();
 
+  const sitekey=process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+  const widget=React.useRef<HTMLDivElement>(null)
+  const [ready,setReady]=useState(false)
+  const [token,setToken]=useState('')
+  const [attempt,setAttempt]=useState(0)
+
   // Form states
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -28,6 +35,14 @@ export default function ContactForm({ locale }: ContactFormProps) {
   const [success, setSuccess] = useState(false);
   const [errorState, setErrorState] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+
+  React.useEffect(()=>{
+    if(!ready||!widget.current||!sitekey||success)return
+    const api=(window as any).turnstile
+    const id=api.render(widget.current,{sitekey,action:'contact',callback:setToken,
+      'expired-callback':()=>setToken(''),'error-callback':()=>{setToken('');setErrorState('challenge')}})
+    return ()=>api.remove(id)
+  },[sitekey,ready,attempt,success])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,8 +58,9 @@ export default function ContactForm({ locale }: ContactFormProps) {
         message,
         consent,
         sourceLanguage: locale,
-        turnstileToken: 'mock-turnstile-token', // Turnstile placeholder
+        turnstileToken:token||undefined,
       });
+      if(sitekey){setToken('');setAttempt(n=>n+1)}
 
       if (response.success) {
         setSuccess(true);
@@ -57,7 +73,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
       } else if (response.errors) {
         setValidationErrors(response.errors);
         setErrorState('validation');
-      } else if (response.error === 'rate-limit') {
+      } else if(response.error==='challenge'){setErrorState('challenge')} else if (response.error === 'rate-limit') {
         setErrorState('rate-limit');
       } else {
         setErrorState('server-error');
@@ -257,6 +273,8 @@ export default function ContactForm({ locale }: ContactFormProps) {
           </div>
 
 
+          {sitekey&&<><Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" onReady={()=>setReady(true)} onError={()=>setErrorState('challenge')}/><div ref={widget}/></>}
+          {errorState==='challenge'&&<p role="alert">{locale==='pl'?'Weryfikacja nie powiodła się. Odśwież stronę.':'Verification failed. Please reload the page.'}</p>}
           {/* Submit Button */}
           <div className="pt-2">
             <PremiumButton
@@ -264,7 +282,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
               variant="primary"
               size="md"
               className="w-full bg-[#ff962f] border-none text-[#271610] font-extrabold uppercase tracking-widest text-xs py-4 min-h-[46px] rounded-full"
-              disabled={isPending}
+              disabled={isPending||Boolean(sitekey&&!token)}
             >
               {isPending ? t('submittingButton') : t('submitButton')}
             </PremiumButton>

@@ -17,6 +17,7 @@ test('POS renders both languages and keeps non-table controls out of waiter mode
    const ui=load('app/admin/orders/new/manual-order-form.tsx',{
      './pos':pos,'./actions':{},'@/lib/admin/menu-name':load('lib/admin/menu-name.ts'),
      'lucide-react':new Proxy({},{get:()=>()=>null}),
+     'next/navigation':{useRouter:()=>({refresh(){}})},
      'next-intl':{useLocale:()=>full?'en':'pl'}
    })
    const html=renderToStaticMarkup(createElement(ui.default,{full,user:'test',categories:[],

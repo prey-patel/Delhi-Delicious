@@ -84,7 +84,7 @@ export const DishPicker = memo(function DishPicker({pl,items,categories,basket,q
  {dish&&<div><button className="dismiss" aria-label={pl?'Zamknij':'Close'} onClick={()=>dialog.current?.close()}><X/></button>
  {dish.signed_image_url&&<Image src={dish.signed_image_url} width={600} height={320} sizes="(max-width:600px) 94vw, 560px" alt={name(dish)} unoptimized={dish.signed_image_url.endsWith('.avif')}/>}
  <div className="sheet-content"><h2>{name(dish)}</h2><p>{pl?dish.description_pl:dish.description_en}</p>
- <p>{dish.allergens?.length>0&&(pl?'Alergeny · ':'Allergens · ')}{dish.allergens?.join(', ')}</p>
+ <p>{dish.allergens?.length ? (pl?'Alergeny · ':'Allergens · ')+dish.allergens.join(', ') : (pl?'Brak potwierdzonej listy alergenów.':'Allergen details have not been verified.')}</p>
  <p>{pl?'W sprawie alergii zadzwoń przed zamówieniem.':'For allergies, call before ordering.'} <a href={'tel:'+phone}>{phone}</a></p>
  <label>{pl?'Uwagi dla kuchni':'Kitchen notes'}<textarea rows={2} maxLength={200} value={note} onChange={e=>setNote(e.target.value)} placeholder={pl?'Np. sos osobno':'E.g. sauce on the side'}/></label>
  </div><div className="sheet-end"><div className="counter"><button disabled={qty<=1} onClick={()=>setQty(qty-1)} aria-label="-"><Minus size={18}/></button><b>{qty}</b><button aria-label="+" disabled={qty>=50} onClick={()=>setQty(qty+1)}><Plus size={18}/></button></div>

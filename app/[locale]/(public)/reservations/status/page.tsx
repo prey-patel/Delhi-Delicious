@@ -14,13 +14,9 @@ import ReservationStatusRealtimeListener from '@/components/public/reservations/
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Reservation Tracking | Delhi Delicious',
-  robots: {
-    index: false,
-    follow: false,
-  },
-};
+export async function generateMetadata({params}:{params:Promise<{locale:string}>}):Promise<Metadata>{
+  return {title:(await params).locale==='pl'?'Status rezerwacji | Delhi Delicious':'Reservation Tracking | Delhi Delicious',robots:{index:false,follow:false}}
+}
 
 import styles from '@/components/public/guest.module.css';
 
@@ -252,7 +248,7 @@ export default async function ReservationStatusPage({ params, searchParams }: Pr
                   <span className="uppercase tracking-wider text-muted-foreground/60 font-semibold block text-sm">
                     {locale === 'pl' ? 'Twoje uwagi:' : 'Your requests:'}
                   </span>
-                  <p className="p-3 bg-[#070B1E] border border-primary/10 rounded text-muted-foreground/80 font-light italic leading-relaxed">
+                  <p className="p-3 bg-orange-50 border border-primary/10 rounded text-muted-foreground/80 font-light italic leading-relaxed">
                     {reservation.customer_notes}
                   </p>
                 </div>

@@ -110,6 +110,7 @@ export async function deliver(
   const key = [kind, id, slot, sub.id].join(':');
   const alertKey = buildAlertKey(kind, id);
   const transport = sub.transport || (sub.fcm_token ? 'fcm' : 'webpush');
+  if(msg.action==='STOP_ALARM'&&(transport!=='fcm'||!sub.fcm_token))return false
   const logs = () => db.from('push_notification_logs');
   const nowIso = new Date().toISOString();
 
@@ -227,16 +228,6 @@ export async function deliver(
         throw Error(fcmRes.errorMessage || 'FCM delivery failed');
       }
     } else {
-      if (msg.action === 'STOP_ALARM') {
-        await logs()
-          .update({
-            status: 'sent',
-            sent_at: new Date().toISOString(),
-          })
-          .eq('id', log.id);
-        return true;
-      }
-
       await sendWebPush(
         { endpoint: sub.endpoint, keys: { auth: sub.auth, p256dh: sub.p256dh } },
         msg.title,

@@ -149,7 +149,7 @@ export default function OfflineSyncManager() {
       syncingRef.current = false;
       setIsSyncing(false);
     }
-  }, [isPl, addToast, refreshFailedOrders,expire]);
+  }, [isPl, addToast, refreshFailedOrders]);
 
   const handleRetryFailed = async (orderId: string) => {
     try {

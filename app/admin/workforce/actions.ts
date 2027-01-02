@@ -1,4 +1,5 @@
 'use server'
+import {getSiteUrl} from '@/lib/seo/site-url'
 import {report,windowFor,type Sale,type Event} from '@/lib/workforce/overview'
 import {validateUserAccess} from '@/lib/auth/guards'
 import {snapshot,commit} from '@/lib/workforce/store'
@@ -124,7 +125,7 @@ export async function station(){
  try{
    const {people,p}=await terminal()
    const now=Date.now(),value=code(p.secret,now)
-   return {people:people.filter(u=>u.is_active).map(u=>({id:u.id,name:u.full_name||u.id.slice(0,6)})),qr:p.qr?await QRCode.toDataURL('https://delhi-delicious.vercel.app/admin/workforce#'+value,{width:320}):'',value,ttl:30000-now%30000}
+   return {people:people.filter(u=>u.is_active).map(u=>({id:u.id,name:u.full_name||u.id.slice(0,6)})),qr:p.qr?await QRCode.toDataURL(getSiteUrl()+'/admin/workforce#'+value,{width:320}):'',value,ttl:30000-now%30000}
  }catch{return null}
 }
 export async function punch(employee:string,pin:string,op:string){

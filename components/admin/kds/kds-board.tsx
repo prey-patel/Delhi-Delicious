@@ -658,7 +658,7 @@ export default function KdsBoard({ initialOrders, userRole, canReadEvents }: Pro
                 ? 'Offline (kopia)'
                 : 'Offline (Cached)'
               : isConnected
-                ? t('live')
+                ? (pl?'Połączono':'Connected')
                 : t('reconnecting')}
           </span>
           {nativeAndroid && (

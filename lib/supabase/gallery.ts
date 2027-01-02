@@ -25,7 +25,6 @@ function isFrameworkControlFlowError(err: unknown): boolean {
 
 const fetchCachedGalleryImages = unstable_cache(
   async (): Promise<PublicGalleryImage[]> => {
-    try {
       const adminClient = createAdminClient();
       const { data: assets, error } = await adminClient
         .from('media_assets')
@@ -38,7 +37,7 @@ const fetchCachedGalleryImages = unstable_cache(
 
       if (error || !assets || assets.length === 0) {
         if (error) {
-          console.error('[Public Gallery] Failed to query media_assets:', error.message);
+          throw error;
         }
         return [];
       }
@@ -51,8 +50,7 @@ const fetchCachedGalleryImages = unstable_cache(
         .createSignedUrls(paths, GALLERY_URL_TTL_SECONDS);
 
       if (signError) {
-        console.error('[Public Gallery] Failed to batch-sign gallery URLs:', signError.message);
-        return [];
+        throw signError;
       }
 
       const urlByPath = new Map<string, string>();
@@ -74,13 +72,6 @@ const fetchCachedGalleryImages = unstable_cache(
           };
         })
         .filter((item): item is PublicGalleryImage => item !== null);
-    } catch (err) {
-      if (isFrameworkControlFlowError(err)) {
-        throw err;
-      }
-      console.error('[Public Gallery] Unexpected error loading gallery:', err);
-      return [];
-    }
   },
   ['public-gallery-images-v1'],
   {
@@ -90,5 +81,9 @@ const fetchCachedGalleryImages = unstable_cache(
 );
 
 export async function getPublicGalleryImages(): Promise<PublicGalleryImage[]> {
-  return fetchCachedGalleryImages();
+  try {return await fetchCachedGalleryImages()} catch(err){
+    if(isFrameworkControlFlowError(err))throw err
+    console.error('[Public Gallery] Gallery unavailable')
+    return []
+  }
 }

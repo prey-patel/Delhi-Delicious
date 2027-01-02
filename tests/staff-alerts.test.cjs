@@ -263,7 +263,10 @@ test('multi-transport dispatch supports Web Push and FCM, cross-device acknowled
   assert.ok(deactivated.includes('android-b'));
 });
 
-test('6-digit Kitchen PIN hashing, verification, and rate-limited unlock enforcement', async () => {
+test('6-digit Kitchen PIN hashing, verification, and rate-limited unlock enforcement', async (t) => {
+  const original=process.env.ORDER_IP_HASH_SECRET
+  process.env.ORDER_IP_HASH_SECRET='isolated-kiosk-limit-fixture'
+  t.after(()=>{if(original===undefined)delete process.env.ORDER_IP_HASH_SECRET;else process.env.ORDER_IP_HASH_SECRET=original})
   assert.equal(kioskPin.isValidSixDigitPin('482910'), true);
   assert.equal(kioskPin.isValidSixDigitPin('12345'), false);
   assert.equal(kioskPin.isValidSixDigitPin('12345a'), false);

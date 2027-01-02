@@ -47,6 +47,7 @@ function from(table) {
     lt(key, value) { filters.push(r => r[key] < value); return this },
     gt(key, value) { filters.push(r => r[key] > value); return this },
     is(key, value) { filters.push(r => (value === null ? r[key] == null : r[key] === value)); return this },
+    match(fields){for(const [k,v] of Object.entries(fields))this.eq(k,v);return this},
     or() { return this },
     order() { return this },
     limit(n) { void n; return this },
@@ -91,7 +92,16 @@ function from(table) {
 
 const db = {
   from,
-  async rpc(fnName, params) {
+  rpc(fnName, params) {
+    if(fnName==='pos_submit')return {single:async()=>db.rpc('create_order_atomic',params)}
+    if(fnName==='promotion_quote')return {data:{discount:0},error:null}
+    if(fnName==='create_order_atomic'){
+      const id=randomUUID()
+      const order={...params.p_order,id}
+      ;(rows.orders??=[]).push(order)
+      ;(rows.order_items??=[]).push(...params.p_items.map(i=>({...i,order_id:id})))
+      return {data:order,error:null}
+    }
     if (fnName === 'join_dining_visit') {
       const table = (rows.dining_tables || []).find(t => t.id === params?.p_table && t.qr_token === params?.p_token && t.is_active)
       if (!table) return { data: null, error: { message: 'Invalid table token' } }
@@ -140,6 +150,8 @@ const stubs = {
   '@/lib/supabase/server': { createClient: async () => db },
   '@/lib/supabase/menu': {},
   '@/lib/auth/guards': {
+    requirePermission:async()=>({userId:'test-admin',role:'owner',permissions:['orders','drive','dispatch']}),
+    validateTableAccess:guards,
     validateAdminAccess: guards,
     validateDeliveryAccess: guards,
     validateKdsAccess: guards,
@@ -153,13 +165,14 @@ const stubs = {
     rememberTracking: async () => {},
     recentTracking: async () => [],
   },
-  '@/lib/delivery/distance': { calculateDeliveryDistance: async () => {} },
-  '@/lib/delivery/google-maps': {},
+  '@/lib/delivery/distance': { geocodeRestaurantAddress:async()=>({lat:52,lng:21}),calculateDeliveryDistance: async () => {} },
+  '@/lib/delivery/google-maps': {geocodeRestaurantAddress:async()=>({lat:52,lng:21}),geocodeAddressGoogle:async()=>({lat:52.1,lng:21.1}),calculateRouteGoogle:async()=>({distanceMeters:1000,durationSeconds:120})},
   '@/lib/push/dispatch-order-push': { dispatchOrderPush: async (id, stage) => events.push(stage) },
 }
 
 const cache = new Map()
 function load(key) {
+  if(key==='./pos')return load('@/app/admin/orders/new/pos')
   if (Object.hasOwn(stubs, key)) return stubs[key]
   if (key.startsWith('@/lib/email/')) return new Proxy({}, { get: (_, name) => async () => events.push(name) })
   if (['crypto', 'zod'].includes(key)) return require(key)
@@ -204,7 +217,9 @@ async function test() {
   assert.equal((await create({...pickup,offline_created_at:Date.now()-121000,expected_total_grosz:5400})).success,false)
   assert.equal((await create({...pickup,offline_created_at:Date.now(),expected_total_grosz:5300})).success,false)
   assert.equal(rows.orders?.length ?? 0,0)
-  const { id } = await ok(create(pickup))
+  assert.equal((await create({...pickup,displayed_total_grosz:5200})).success,false)
+  assert.equal(rows.orders?.length??0,0)
+  const { id } = await ok(create({...pickup,displayed_total_grosz:5400}))
   assert.match(rows.orders[0].reference_code, /^T[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   assert.equal(rows.orders[0].total_amount, 54)
   assert.equal(rows.order_items[0].line_total, 54)
@@ -225,12 +240,21 @@ async function test() {
   assert.equal(rows.orders[1].status, 'rejected')
   assert.equal((await k.kdsStartPreparingAction(reject.id)).success, false)
 
-  const { orderId } = await ok(admin('orders/new').createManualOrderAction({ ...customer, items, customer_language: 'en', order_type: 'delivery', delivery_address: 'Test 12', delivery_postal_code: '05-091', delivery_city: 'Zabki', delivery_fee: 5, payment_method: 'cash_on_delivery', status: 'pending', source: 'phone' }))
+  rows.delivery_fee_rules=[{min_distance_km:0,max_distance_km:10,fee_amount:5,rule_action:'allow',is_active:true}]
+  const pos=admin('orders/new')
+  async function submit(mode,expected){
+    const sale={...load('@/app/admin/orders/new/pos').blank(mode),name:customer.customer_name,phone:customer.customer_phone,email:customer.customer_email,language:'en',lines:items,street:'Test 12',city:'Zabki',postalCode:'05-091',paid:false,method:'cash',received:'',portion:'',ticket:randomUUID(),expected}
+    const result=await pos.createManualOrderAction(sale)
+    assert.ok(result.reference,JSON.stringify(result))
+    return result.reference
+  }
+  const reference=await submit('delivery',5900)
   const delivery = rows.orders[2]
-  assert.match(delivery.reference_code, /^P[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
+  const orderId=delivery.id
+  assert.match(reference,/^M[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   assert.equal(delivery.total_amount, 59)
   assert.equal(delivery.customer_language, 'en')
-  await ok(o.confirmOrderAction(orderId, 35))
+  assert.equal(delivery.status,'approved')
   await ok(k.kdsMarkReadyAction(orderId))
   assert.equal(delivery.status, 'ready_for_pickup')
   assert.equal((await o.completeOrderAction(orderId, true)).success, false)
@@ -255,6 +279,9 @@ async function test() {
   assert.ok((await require('qrcode').toDataURL('https://example.invalid/pl/table/' + qr.table_qr_token)).startsWith('data:image/png'))
   await ok(tables.regenerateQrTokenAction(table.id))
   assert.equal((await dine(qr)).success, false)
+  assert.equal((await dine({...qr,table_qr_token:table.qr_token,displayed_total_grosz:5200})).success,false)
+  assert.equal(rows.table_sessions?.length??0,0,'stale quote must not open a table')
+  assert.equal((await dine({...qr,table_qr_token:table.qr_token,consent:false})).success,false)
   const session = await ok(dine({ ...qr, table_qr_token: table.qr_token }))
   assert.match(session.referenceCode, /^Q[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   assert.equal(session.tableNumber, 7)
@@ -265,6 +292,7 @@ async function test() {
   await ok(k.kdsMarkReadyAction(session.id))
   assert.equal(rows.orders.at(-1).status, 'ready_for_pickup')
   assert.equal((await tables.closeTableSessionAction(session.tableSessionId, [])).success, false)
+  assert.equal((await tables.closeTableSessionAction(session.tableSessionId,[session.id],'invalid')).success,false)
   await ok(tables.closeTableSessionAction(session.tableSessionId, [session.id]))
   assert.equal(rows.orders.at(-1).status, 'completed')
   assert.equal(rows.orders.at(-1).payment_status, 'paid')
@@ -287,11 +315,9 @@ async function test() {
   assert.deepEqual(dupOrderItems.map(oi => oi.customer_notes), ['Mild', 'Extra spicy'])
 
   // Verify Manual (M) and Catering (C) prefixes as well
-  const manualRes = await ok(admin('orders/new').createManualOrderAction({ ...customer, items, customer_language: 'pl', order_type: 'takeaway', payment_method: 'cash_on_pickup', status: 'pending', source: 'walk_in' }))
-  assert.match(manualRes.referenceCode, /^M[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
-  const cateringRes = await ok(admin('orders/new').createManualOrderAction({ ...customer, items, customer_language: 'pl', order_type: 'takeaway', payment_method: 'cash_on_pickup', status: 'pending', source: 'catering' }))
-  assert.match(cateringRes.referenceCode, /^C[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
-
+  assert.match(await submit('takeaway',5400),/^M[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
+  assert.match(await submit('phone',5400),/^P[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
+  assert.match(load('@/lib/tracking').generateOrderReference({kind:'order',source:'catering'}),/^C[0-9]{6}[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{3}$/)
   const pricing = load('@/lib/orders/pricing')
   await assert.rejects(pricing.calculateOrderTotalServerSide([
     { menu_item_id: item.id, quantity: 30 },

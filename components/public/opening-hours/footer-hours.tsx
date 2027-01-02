@@ -52,7 +52,7 @@ export default function FooterHours({ dineIn, delivery }: Props) {
       <div className="pt-2">
         <Link 
           href={ROUTES.contact}
-          className="text-xs font-bold text-primary hover:text-white transition-colors inline-flex items-center gap-1.5 group"
+          className="text-xs font-bold text-primary hover:underline min-h-11 transition-colors inline-flex items-center gap-1.5 group"
         >
           <span>{isPl ? 'Zobacz godziny otwarcia' : 'View full opening hours'}</span>
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />

@@ -4,9 +4,11 @@ const ts = require('typescript')
 const fs = require('node:fs')
 const api = {}
 const code = fs.readFileSync('lib/admin/live-orders.ts', 'utf8')
-new Function('exports', ts.transpileModule(code, {
+const warsaw={}
+new Function('exports',ts.transpileModule(fs.readFileSync('lib/time/warsaw.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(warsaw)
+new Function('exports','require', ts.transpileModule(code, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-}).outputText)(api)
+}).outputText)(api,id=>{assert.equal(id,'../time/warsaw');return warsaw})
 
 // Simulate PostgREST with manually released replies to detect serial waits.
 function database() {
@@ -42,6 +44,7 @@ test('delivery starts both queues before either responds and embeds items', asyn
   assert.deepEqual(active.sort, ['ready_at','created_at'])
   assert.equal(completed.filters.status, 'completed')
   assert.equal(completed.since[0],'completed_at')
+  assert.equal(completed.since[1],warsaw.getWarsawDayUtcBounds(warsaw.getWarsawDateStr()).startUtcIso)
   assert.equal(completed.limit,50)
   completed.resolve({data:[{id:2,items:[]}]})
   active.resolve({data:[{id:1,items:[{quantity:2}]}]})

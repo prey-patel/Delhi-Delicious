@@ -4,23 +4,19 @@ import { unstable_cache } from 'next/cache';
 import { createAnonClient } from './anon';
 
 async function fetchSiteContent(key: string): Promise<{ value_pl: any; value_en: any } | null> {
-  try {
     const supabase = createAnonClient();
     const { data, error } = await supabase
       .from('site_content')
       .select('value_pl, value_en')
       .eq('key', key)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
+    if(error)throw error;
+    if (!data) {
       return null;
     }
 
     return data as { value_pl: any; value_en: any };
-  } catch (err) {
-    console.error(`Failed to load site content for key "${key}":`, err);
-    return null;
-  }
 }
 
 /**
@@ -34,5 +30,5 @@ export const getSiteContent = cache(async (key: string): Promise<{ value_pl: any
       revalidate: 600,
       tags: ['site-content', 'public-system-settings']
     }
-  )();
+  )().catch(()=>{console.error('Public content unavailable',key);return null});
 });
